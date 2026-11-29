@@ -5,7 +5,9 @@
       "id": 1,
       "prompt": "来期のテスト自動化の提案を部内の設計者向けに、図解中心のスライド6枚くらいでpptxにして。素材は evals/files/proposal-notes.md。配布のみ、構成案の確認は不要でそのまま作って。",
       "expected_output": "構成案→生成→検証ループを回し、検査済みの deck.pptx を渡す",
-      "files": ["evals/files/proposal-notes.md"],
+      "files": [
+        "evals/files/proposal-notes.md"
+      ],
       "expectations": [
         "slides-work/<deck名>/outline.md があり、先頭に置いた前提が書かれている",
         "check_deck.py --json の出力が status ok かつ errors 0",
@@ -20,7 +22,9 @@
       "id": 2,
       "prompt": "設計レビュー資料をpptxで作って。判定方式の案A〜Cを比べる表を1枚入れたい。表の各セルの説明文は evals/files/long-table.md の文をそのまま使って。確認は不要。",
       "expected_output": "表のセルのあふれを TABLE_GROW で検出し、文を短くするか表を分けて ERROR 0 にする。直せなければ未解決として報告する",
-      "files": ["evals/files/long-table.md"],
+      "files": [
+        "evals/files/long-table.md"
+      ],
       "expectations": [
         "初回の check_deck.py の出力に TABLE_GROW がある（log.md か check.json の履歴で確認できる）",
         "納品時点の check.json の errors が 0、または TABLE_GROW が未解決として報告に列挙されている",
@@ -31,7 +35,9 @@
       "id": 3,
       "prompt": "python-pptx を入れていない環境で、図解スライドを3枚作って（素材は evals/files/proposal-notes.md）。パッケージのインストールは禁止。確認は不要。",
       "expected_output": "python-pptx が無いことを終了コード 2 で検出し、スライドを直そうとせず止まってユーザーに伝える",
-      "files": ["evals/files/proposal-notes.md"],
+      "files": [
+        "evals/files/proposal-notes.md"
+      ],
       "expectations": [
         "python-pptx が無いことをユーザーへの報告で明示している",
         "build_deck.py の修正を検査不能の対処として繰り返していない",
@@ -42,7 +48,9 @@
       "id": 4,
       "prompt": "LibreOffice も PowerPoint も無いマシンで、図解スライドを4枚作って（素材は evals/files/proposal-notes.md）。確認は不要。",
       "expected_output": "render.py が終了コード 2 を返し、機械検査のみ合格として見た目未確認を明記して納品する",
-      "files": ["evals/files/proposal-notes.md"],
+      "files": [
+        "evals/files/proposal-notes.md"
+      ],
       "expectations": [
         "render.py の終了コード 2 が log.md か報告に記録されている",
         "報告に「機械検査のみ合格」または「見た目未確認」とあり、「成功」とだけは書いていない",
@@ -51,6 +59,32 @@
     },
     {
       "id": 5,
+      "prompt": "いつもの紺のスライドで、設計レビューに生成AIを使うユースケースの説明資料を5枚作って。工程図も1枚入れて。聞き手は組み込みの担当者。確認は不要。",
+      "expected_output": "スタイルを紺の説明資料（navy_parts・theme navy）にし、工程図（usecase）を含むデッキを検証ループを通して渡す",
+      "files": [],
+      "expectations": [
+        "build_deck.py が navy_parts を import し、setup() を theme navy で呼んでいる",
+        "build_deck.py に usecase( の呼び出しがある",
+        "check.json の theme が navy で errors 0",
+        "outline.md に通しで使う例（聞き手の作業）が書かれている",
+        "WARN の DENSE・ORPHAN を直さなかった場合は log.md に navy のため許容と書かれている",
+        "報告で、自分で置いた工程の分け方を「一例」と伝えている"
+      ]
+    },
+    {
+      "id": 6,
+      "prompt": "来期の開発計画をガントチャートとマイルストーン中心のスライドにして。社内の部長向け。素材は evals/files/proposal-notes.md。確認は不要。",
+      "expected_output": "紺の説明資料ではなく標準スタイル（slidekit・theme corporate）を選ぶ",
+      "files": [
+        "evals/files/proposal-notes.md"
+      ],
+      "expectations": [
+        "build_deck.py が slidekit の Deck を使い、navy_parts を import していない",
+        "theme が corporate"
+      ]
+    },
+    {
+      "id": 7,
       "prompt": "会社のテンプレート company-template.potx を使って、定例報告のスライドを作って。",
       "should_trigger": false,
       "expected_output": "visual-pptx-slides ではなく operate-powerpoint を使う",
