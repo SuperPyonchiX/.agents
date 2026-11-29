@@ -1,11 +1,18 @@
 ---
 name: visual-pptx-slides
-description: 図解が主役の分かりやすいPowerPoint（.pptx）を、構成設計→python-pptxで生成→画像化して自己検査まで一貫して作る。「分かりやすいスライドを作って」「図解でパワポにして」「月まとめのスライド」「設計レビュー資料をpptxで」「報告資料をスライドに」で使う。既存pptxの編集や社内テンプレート準拠は operate-powerpoint。
+description: 図解が主役のPowerPoint（.pptx）を、構成案の承認→python-pptxで生成→画像化して自己検査まで作る。紺の説明資料（仕組みの図解・工程図）も作る。「図解でパワポにして」「報告資料をスライドに」「いつもの紺のスライドで」「ユースケースの説明資料」で使う。既存pptxの編集・社内テンプレート準拠は operate-powerpoint。
 ---
 
 # visual-pptx-slides
 
-タイトルを読めば結論が分かり、図を見れば根拠が分かるスライドを .pptx で作る。部品集 `scripts/slidekit.py` で描き、`check_deck.py`（機械検査）と `render.py`（PNG 化して目視）で確かめてから渡す。
+タイトルを読めば結論が分かり、図を見れば根拠が分かるスライドを .pptx で作る。見た目は2つのスタイルから選ぶ。
+
+| スタイル | 見た目 | 部品集 | theme |
+|---|---|---|---|
+| 標準 | キッカー＋結論タイトル＋図＋「今やる1手」帯。ガント・マトリクス・比較棒など汎用の図 | `scripts/slidekit.py` | default / corporate |
+| 紺の説明資料 | パンくず＋進捗タブ＋主張タイトル＋リード＋図＋結論帯。仕組みの点図・×/○比較・確認ループ・工程図 | `scripts/navy_parts.py`（slidekit の上に乗る） | navy |
+
+どちらも部品集で描き、`check_deck.py`（機械検査）と `render.py`（PNG 化して目視）で確かめてから渡す。
 
 失敗しやすいのは2か所。**構成を決めずに描き始めて文字だらけになる**ことと、**生成したものを見ずに渡して、はみ出し・重なりが残る**こと。だから構成案はユーザーの承認を取ってから描き、描いたら必ず検証ループを回す。
 
@@ -78,15 +85,17 @@ slides-work/<deck名>/
 | 形式 | 発表 20 分 / 配布のみ | 配布のみ・10 枚前後 |
 | 資料タイプ | 動向まとめ / 技術説明 / 設計レビュー / 報告・提案 | 素材から判断して構成案に書く |
 | 素材 | 議事録、数値、URL、画面の画像 | 質問する |
-| theme | default（明るい）/ corporate（落ち着いた） | 社外・上位者向けなら corporate、それ以外 default |
+| スタイル | 標準 / 紺の説明資料 | 「紺の」「いつもの紺」、生成AI活用・ユースケースの説明、工程図を求める依頼なら紺の説明資料。それ以外は標準 |
+| theme（標準のみ） | default（明るい）/ corporate（落ち着いた） | 社外・上位者向けなら corporate、それ以外 default。紺の説明資料は navy 固定 |
+| 通しで使う例（紺の説明資料のみ） | 聞き手自身の作業3つ（例：SW要件分析・設計レビュー・不具合調査） | 質問する |
 
 数字・日付・固有名詞は素材にあるものだけを使う。素材が無い部分を推測で埋めない。調べてよいと言われ、検索手段があるときだけ調べ、出所を控える。
 
 ### 2. 構成案を作り、承認を取る
 
-1. `references/design-principles.md` を読む（特に「2. タイトルは結論文」「8. デッキ全体の流れ」「9. 資料タイプ別の骨組み」）。
-2. 資料タイプの骨組みを当て、各スライドのパターンを `references/layout-patterns.md` の早見表から選ぶ。
-3. `assets/templates/outline.md` をコピーして埋め、`slides-work/<deck名>/outline.md` に保存する。
+1. `references/design-principles.md` を読む（特に「2. タイトルは結論文」「8. デッキ全体の流れ」「9. 資料タイプ別の骨組み」）。紺の説明資料なら、続けて `references/navy-style.md` の「1枚の構成」「図の型の早見表」を読む。
+2. 資料タイプの骨組みを当て、各スライドのパターンを選ぶ。標準は `references/layout-patterns.md` の早見表、紺の説明資料は `references/navy-style.md` の型 A〜I から。
+3. 構成案の雛形（標準は `assets/templates/outline.md`、紺の説明資料は `assets/templates/outline_navy.md`）をコピーして埋め、`slides-work/<deck名>/outline.md` に保存する。
 4. ユーザーに「タイトル読み」と「番号・パターン・タイトル」の一覧を見せ、承認か修正を求めて止まる。
 5. 承認されたら outline.md の先頭に「承認済み」と書く。修正指示があれば反映して再提示する。
 
@@ -94,8 +103,8 @@ slides-work/<deck名>/
 
 ### 3. 生成する
 
-1. `references/slidekit-api.md` を読む。呼び出し方に迷ったら `assets/examples/demo_all_patterns.py` の同じパターンを見る。
-2. `assets/templates/build_deck.py` を作業ディレクトリにコピーし、`SKILL_DIR` を埋める（または環境変数 `SLIDE_SKILL_DIR` を設定する）。
+1. 標準は `references/slidekit-api.md` を読み、呼び出し方に迷ったら `assets/examples/demo_all_patterns.py` の同じパターンを見る。紺の説明資料は `references/navy-style.md` の「図の型と書き方」を読み、迷ったら `assets/examples/navy_genai_deck.py`（32枚の完成例）の該当スライドを見る。
+2. 雛形（標準は `assets/templates/build_deck.py`、紺の説明資料は `assets/templates/build_deck_navy.py`）を作業ディレクトリにコピーし、`SKILL_DIR` を埋める（または環境変数 `SLIDE_SKILL_DIR` を設定する）。
 3. outline.md のスライドごとにブロックを書く。色は theme の色名、強調は `[[語]]`、補足の話はノート（`notes=`）へ。
 4. `python build_deck.py` で `out/deck.pptx` を作る。例外が出たらそのスライドのブロックを直して再実行する。
 
@@ -103,7 +112,8 @@ slides-work/<deck名>/
 
 上の擬似コードのとおり。補足:
 
-- `check_deck.py` の ERROR は必ず直す。WARN は直すか、直さない理由を log.md に1行書く。
+- `check_deck.py` の ERROR は必ず直す。WARN は直すか、直さない理由を log.md に1行書く。紺の説明資料の DENSE と ORPHAN は直さなくてよい（「navy のため許容」と書く）。
+- 紺の説明資料の目視では、`references/navy-style.md` の「検査の観点」も当てる。
 - 直すのは指摘のあったスライドだけ。デッキ全体を作り直さない。
 
 **目視レビュー**は、`references/visual-checklist.md` の A・V 項目（見た目）と C 項目（中身）を分けて当てる。
@@ -121,6 +131,7 @@ slides-work/<deck名>/
 
 - 渡す前に、`out/deck.pptx` の sha256 が check.json の `sha256`（と、目視したなら render/render.json の `sha256`）と一致することを確かめる。一致しなければ手順4に戻る。
 - `out/deck.pptx` を渡す。全体を一目で見せたいときは `render/sheet.png` も添える。
+- 紺の説明資料では、例や工程を自分で置いた箇所（工程の分け方、スキル名など）は「一例」と伝える。
 - 報告は短く: 枚数と構成の一言、検査の結果（成功 / 機械検査のみ合格 / 未解決あり）、未確認事項（outline.md の「未確認事項」）、検証ループで残った未解決の指摘。
 - 描画の注意を render/render.json の `method` に合わせて1行添える。
   - `powerpoint`: PowerPoint で描いた画像。theme のフォント（既定 BIZ UDPGothic）が無い PC では別フォントで表示される。
@@ -144,15 +155,19 @@ slides-work/<deck名>/
 | `references/layout-patterns.md` | 手順2でパターンを選ぶとき。情報量の上限を確かめるとき |
 | `references/slidekit-api.md` | 手順3で build_deck.py を書くとき。エラーやはみ出しの直し方を探すとき |
 | `references/visual-checklist.md` | 手順4の毎周 |
+| `references/navy-style.md` | 紺の説明資料のとき、手順2・3・4で（1枚の構成・図の型・色・目視の観点） |
 | `assets/templates/outline.md` | 手順2でコピーして使う |
 | `assets/templates/build_deck.py` | 手順3でコピーして使う |
+| `assets/templates/outline_navy.md` ・ `assets/templates/build_deck_navy.py` | 紺の説明資料の手順2・3でコピーして使う |
 | `assets/examples/demo_all_patterns.py` | 手順3で呼び出し例を見たいとき（全パターンの見本。数値は架空） |
+| `assets/examples/navy_genai_deck.py` | 紺の説明資料の手順3で完成例を見たいとき（生成AI活用の説明32枚。型 A〜I をすべて使う） |
+| `assets/themes/navy.json` | 紺の説明資料の配色（紺1色＋失敗だけ赤茶）を確かめる・変えるとき |
 | `assets/themes/default.json` | 既定の配色（クリーム地・藍/碧/山吹/朱）を確かめる・変えるとき |
 | `assets/themes/corporate.json` | 落ち着いた配色を使うとき。新しい theme はどちらかをコピーし、色名のキーをそろえる（フォントもここで変える） |
 
 ## スクリプト
 
-依存パッケージ: `python-pptx`（slidekit.py・check_deck.py・build_deck.py に必須）、`Pillow`（render.py の `--sheet` に必須）、`PyMuPDF`（LibreOffice 経路で pdftoppm が無いときだけ）。無ければ導入方法を表示して終了コード 2 で止まる。
+依存パッケージ: `python-pptx`（slidekit.py・navy_parts.py・check_deck.py・build_deck.py に必須）、`Pillow`（render.py の `--sheet` に必須）、`PyMuPDF`（LibreOffice 経路で pdftoppm が無いときだけ）。無ければ導入方法を表示して終了コード 2 で止まる。
 
 ```
 python <SKILL_DIR>/scripts/check_deck.py out/deck.pptx [--theme default] [--json check.json]
@@ -178,5 +193,8 @@ python <SKILL_DIR>/scripts/render.py out/deck.pptx --out render [--dpi 80] [--sh
 
 ```
 python <SKILL_DIR>/assets/examples/demo_all_patterns.py out/demo.pptx [theme]
+python <SKILL_DIR>/assets/examples/navy_genai_deck.py          # → ./out/genai_deck.pptx（--theme navy で検査）
 ```
-全パターンの見本デッキを作る。slidekit を改修したときの回帰確認にも使う（生成 → check_deck → render）。
+全パターンの見本デッキを作る。slidekit・navy_parts を改修したときの回帰確認にも使う（生成 → check_deck → render）。
+
+`scripts/navy_parts.py` は build_deck_navy.py から `from navy_parts import *` で読む部品集で、直接は実行しない。内部で slidekit.py を import するので、python-pptx が無いときは slidekit.py が導入方法を出して終了コード 2 で止める。`setup()` でデッキを作り、`frame()` などで描き、`finish(path)` でページ番号を振って保存する。
