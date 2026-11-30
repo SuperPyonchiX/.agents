@@ -113,7 +113,9 @@ def lead_links(s, parts):
             run.hyperlink.address = url
 
 
-def frame(crumb, title, lead=None, band=None, tab=None, source=None, notes=None):
+def frame(crumb, title, lead=None, band=None, tab=None, source=None, notes=None, title_size=30):
+    """1枚の枠。lead と band は省略できる（省くと本文を y=1.6 から使える。図を大きく見せたい説明資料向け）。
+    title_size を下げると長めの主張タイトルも1行に収まる（24pt で全角約36字）。"""
     s = deck.blank(page=False)
     _bg(s)
     s.text(MX, 0.3, 7.6, 0.4, f"{SERIES} ｜ {crumb}", size=14, color="sub", name="T:crumb")
@@ -125,7 +127,7 @@ def frame(crumb, title, lead=None, band=None, tab=None, source=None, notes=None)
             s.box(x0 + i * (tw + gap), 0.28, tw, 0.44, fill="primary" if act else "panel",
                   line=None if act else "rule", lw=1, radius=0.04, text=f"{i + 1} {t}", size=14,
                   bold=act, color="white" if act else "sub")
-    s.text(MX, 0.78, CW, 0.72, title, size=30, bold=True, color="primary", name="TITLE",
+    s.text(MX, 0.78, CW, 0.72, title, size=title_size, bold=True, color="primary", name="TITLE",
            valign="middle")
     if lead:
         s.text(MX, 1.5, CW, 0.5, lead, size=17, color="ink", name="T:lead")

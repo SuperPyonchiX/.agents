@@ -10,9 +10,9 @@ description: 図解が主役のPowerPoint（.pptx）を、構成案の承認→p
 | スタイル | 見た目 | 部品集 | theme |
 |---|---|---|---|
 | 標準 | キッカー＋結論タイトル＋図＋「今やる1手」帯。ガント・マトリクス・比較棒など汎用の図 | `scripts/slidekit.py` | default / corporate |
-| 紺の説明資料 | パンくず＋進捗タブ（または工程の現在地）＋主張タイトル＋リード＋図＋結論帯。仕組みの点図・×/○比較・確認ループ・工程図に加え、全体像・照合・ふるい・ランプ・メーター・分かれ道・輪・分解（型 J〜Q） | `scripts/navy_parts.py` ＋ `scripts/diagram_parts.py`（slidekit の上に乗る） | navy |
+| 紺の説明資料 | パンくず＋進捗タブ（または工程の現在地）＋主張タイトル＋リード＋図＋結論帯。仕組みの点図・×/○比較・確認ループ・工程図に加え、全体像・照合・ふるい・ランプ・メーター・分かれ道・輪・分解・推移（型 J〜R） | `scripts/navy_parts.py`（枠）＋ `scripts/diagram_core.py`（図。PPTX と SVG の両方に出せる） | navy |
 
-どちらも部品集で描き、`check_deck.py`（機械検査）と `render.py`（PNG 化して目視）で確かめてから渡す。
+どちらも部品集で描き、`check_deck.py`（機械検査）と `render.py`（PNG 化して目視）で確かめてから渡す。図は `diagram_core` で描くと、同じ図を SVG にも出せる（HTML やスライド作成ツールに貼る用）。実行環境ごとの違いは `references/environments.md`。
 
 失敗しやすいのは3か所。**構成を決めずに描き始めて文字だらけになる**こと、**図のつもりで表やコードの抜粋を並べて、結局文字を読ませる**こと、**生成したものを見ずに渡して、はみ出し・重なりが残る**こと。2つ目を防ぐため、仕組みを説明するデッキでは「全体図を1枚決め、以降はその一部を拡大して現在地を示す」「物は物として描く」を守る（`references/navy-style.md` の「図解の考え方」）。だから構成案はユーザーの承認を取ってから描き、描いたら必ず検証ループを回す。
 
@@ -95,7 +95,7 @@ slides-work/<deck名>/
 
 1. `references/design-principles.md` を読む（特に「2. タイトルは結論文」「3. 図が主役、文はラベル」「8. デッキ全体の流れ」「9. 資料タイプ別の骨組み」）。紺の説明資料なら、続けて `references/navy-style.md` の「図解の考え方」「1枚の構成」「図の型の早見表」を読む。
    - 仕組み・工程の説明なら、構成案の3枚目までに型J（全体像）を置き、工程ごとのスライドには stepmap で現在地を出す前提で組む。
-   - 各スライドの図の型を決めるとき、表（型H）やコード（型I）を選ぶ前に、物の図（型 J〜Q）にできないかを先に考える。
+   - 各スライドの図の型を決めるとき、表（型H）やコード（型I）を選ぶ前に、物の図（型 J〜R。`references/diagram-api.md`）にできないかを先に考える。型に無い図は基本要素（path など）で描く。
 2. 資料タイプの骨組みを当て、各スライドのパターンを選ぶ。標準は `references/layout-patterns.md` の早見表、紺の説明資料は `references/navy-style.md` の型 A〜I から。
 3. 構成案の雛形（標準は `assets/templates/outline.md`、紺の説明資料は `assets/templates/outline_navy.md`）をコピーして埋め、`slides-work/<deck名>/outline.md` に保存する。
 4. ユーザーに「タイトル読み」と「番号・パターン・タイトル」の一覧を見せ、承認か修正を求めて止まる。
@@ -105,7 +105,7 @@ slides-work/<deck名>/
 
 ### 3. 生成する
 
-1. 標準は `references/slidekit-api.md` を読み、呼び出し方に迷ったら `assets/examples/demo_all_patterns.py` の同じパターンを見る。紺の説明資料は `references/navy-style.md` の「図の型と書き方」「物のアイコンと線」を読み、迷ったら `assets/examples/navy_genai_deck.py`（32枚の完成例。型 A〜I）か `assets/examples/navy_diagram_deck.py`（11枚の完成例。型 J〜Q）の該当スライドを見る。
+1. 標準は `references/slidekit-api.md` を読み、呼び出し方に迷ったら `assets/examples/demo_all_patterns.py` の同じパターンを見る。紺の説明資料は `references/navy-style.md` の「図の型と書き方」と `references/diagram-api.md` を読み、迷ったら `assets/examples/navy_genai_deck.py`（32枚の完成例。型 A〜I）か `assets/examples/navy_diagram_deck.py`（12枚の完成例。型 J〜R）の該当スライドを見る。
 2. 雛形（標準は `assets/templates/build_deck.py`、紺の説明資料は `assets/templates/build_deck_navy.py`）を作業ディレクトリにコピーし、`SKILL_DIR` を埋める（または環境変数 `SLIDE_SKILL_DIR` を設定する）。
 3. outline.md のスライドごとにブロックを書く。色は theme の色名、強調は `[[語]]`、補足の話はノート（`notes=`）へ。
 4. `python build_deck.py` で `out/deck.pptx` を作る。例外が出たらそのスライドのブロックを直して再実行する。
@@ -163,7 +163,9 @@ slides-work/<deck名>/
 | `assets/templates/outline_navy.md` ・ `assets/templates/build_deck_navy.py` | 紺の説明資料の手順2・3でコピーして使う |
 | `assets/examples/demo_all_patterns.py` | 手順3で呼び出し例を見たいとき（全パターンの見本。数値は架空） |
 | `assets/examples/navy_genai_deck.py` | 紺の説明資料の手順3で完成例を見たいとき（生成AI活用の説明32枚。型 A〜I をすべて使う） |
-| `assets/examples/navy_diagram_deck.py` | 型 J〜Q と物のアイコンの完成例を見たいとき（単体テストの仕組みの説明11枚。例は架空） |
+| `references/diagram-api.md` | 型 J〜R と物のアイコン、基本要素（自由な線・面）で図を描くとき |
+| `references/environments.md` | 実行環境（コードを実行できるか、SVG で別のツールに貼るか）で手順が変わるとき |
+| `assets/examples/navy_diagram_deck.py` | 型 J〜R の完成例を見たいとき（単体テストの仕組みの説明12枚。PPTX と SVG を両方出す。例は架空） |
 | `assets/themes/navy.json` | 紺の説明資料の配色（紺1色＋失敗だけ赤茶。担当の3色 ai / human / machine は型 J・L・P と stepmap だけで使う）を確かめる・変えるとき |
 | `assets/themes/default.json` | 既定の配色（クリーム地・藍/碧/山吹/朱）を確かめる・変えるとき |
 | `assets/themes/corporate.json` | 落ち着いた配色を使うとき。新しい theme はどちらかをコピーし、色名のキーをそろえる（フォントもここで変える） |
@@ -197,8 +199,8 @@ python <SKILL_DIR>/scripts/render.py out/deck.pptx --out render [--dpi 80] [--sh
 ```
 python <SKILL_DIR>/assets/examples/demo_all_patterns.py out/demo.pptx [theme]
 python <SKILL_DIR>/assets/examples/navy_genai_deck.py          # → ./out/genai_deck.pptx（--theme navy で検査）
-python <SKILL_DIR>/assets/examples/navy_diagram_deck.py        # → ./out/diagram_deck.pptx（--theme navy で検査）
+python <SKILL_DIR>/assets/examples/navy_diagram_deck.py        # → ./out/diagram_deck.pptx と ./out/svg/（--theme navy で検査）
 ```
 全パターンの見本デッキを作る。slidekit・navy_parts を改修したときの回帰確認にも使う（生成 → check_deck → render）。
 
-`scripts/navy_parts.py` は build_deck_navy.py から `from navy_parts import *` で読む部品集で、直接は実行しない。`scripts/diagram_parts.py` は図の型 J〜Q と物のアイコン（書類・人・目・✓/×・札・曲線の矢印・現在地マップ）で、navy_parts のあとに `from diagram_parts import *` で読む。内部で slidekit.py を import するので、python-pptx が無いときは slidekit.py が導入方法を出して終了コード 2 で止める。`setup()` でデッキを作り、`frame()` などで描き、`finish(path)` でページ番号を振って保存する。
+`scripts/navy_parts.py` は build_deck_navy.py から `from navy_parts import *` で読む部品集で、直接は実行しない。`scripts/diagram_core.py` は作図の土台（基本要素・物のアイコン・型 J〜R）。`Canvas` に描いて `to_pptx(slide)` で PowerPoint に、`to_svg()` で SVG に出す。標準ライブラリだけで動き、to_pptx のときだけ python-pptx を使う。内部で slidekit.py を import するので、python-pptx が無いときは slidekit.py が導入方法を出して終了コード 2 で止める。`setup()` でデッキを作り、`frame()` などで描き、`finish(path)` でページ番号を振って保存する。
