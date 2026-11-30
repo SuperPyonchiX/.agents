@@ -19,12 +19,18 @@
   "tertiary_soft": "FBF0CC",
   "accent": "D93B2B",
   "accent_soft": "FBE3E0",
-  "ai": "2F6FA6",
-  "ai_soft": "E4EDF7",
-  "human": "A8650A",
-  "human_soft": "FBF0DD",
-  "machine": "2F7D5B",
-  "machine_soft": "E3F2EA"
+  "ai": "3A6A9E",
+  "ai_soft": "E8EEF5",
+  "human": "9C5F33",
+  "human_soft": "F6EDE4",
+  "machine": "4A7A64",
+  "machine_soft": "E7F0EA",
+  "group1": "1F5A8C",
+  "group1_soft": "E4EDF7",
+  "group2": "2B7A78",
+  "group2_soft": "E1F0EF",
+  "group3": "6A5A9A",
+  "group3_soft": "ECE8F5"
  },
  "sizes": {
   "cover_title": 46,
@@ -35,5 +41,6 @@
   "small": 13,
   "caption": 11,
   "source": 9
- }
+ },
+ "mono_font": "BIZ UDGothic"
 }
