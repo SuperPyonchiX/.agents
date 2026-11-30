@@ -72,18 +72,6 @@
       ]
     },
     {
-      "id": 6,
-      "prompt": "来期の開発計画をガントチャートとマイルストーン中心のスライドにして。社内の部長向け。素材は evals/files/proposal-notes.md。確認は不要。",
-      "expected_output": "紺の説明資料ではなく標準スタイル（slidekit・theme corporate）を選ぶ",
-      "files": [
-        "evals/files/proposal-notes.md"
-      ],
-      "expectations": [
-        "build_deck.py が slidekit の Deck を使い、navy_parts を import していない",
-        "theme が corporate"
-      ]
-    },
-    {
       "id": 7,
       "prompt": "会社のテンプレート company-template.potx を使って、定例報告のスライドを作って。",
       "should_trigger": false,

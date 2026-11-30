@@ -5,7 +5,7 @@
     import sys; sys.path.insert(0, "<スキルのディレクトリ>/scripts")
     from slidekit import Deck
 
-    deck = Deck(theme="default")                 # assets/themes/<name>.json か JSON のパス
+    deck = Deck(theme="navy")                 # assets/themes/<name>.json か JSON のパス
     s = deck.slide(chapter=1, kicker="章名",
                    title="結論文の中で[[変化点]]だけ朱にする",
                    source="出典: ...")
@@ -96,7 +96,7 @@ def split_area(area, ratios, gap=0.35, direction="h"):
 
 
 class Deck:
-    def __init__(self, theme="default"):
+    def __init__(self, theme="navy"):
         self.theme = load_theme(theme)
         self.C = self.theme["colors"]
         self.S = self.theme["sizes"]

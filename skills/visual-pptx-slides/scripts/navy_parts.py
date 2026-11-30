@@ -114,7 +114,8 @@ def lead_links(s, parts):
 
 
 def frame(crumb, title, lead=None, band=None, tab=None, source=None, notes=None, title_size=30):
-    """1枚の枠。lead と band は省略できる（省くと本文を y=1.6 から使える。図を大きく見せたい説明資料向け）。
+    """1枚の枠。band（下部の薄緑の結論帯＝そのスライドのポイント1文）は表紙以外で必ず書く。
+    lead（タイトル下の1行）は省ける。省くと本文を y=1.6 から使え、図を大きく描ける。
     title_size を下げると長めの主張タイトルも1行に収まる（24pt で全角約36字）。"""
     s = deck.blank(page=False)
     _bg(s)
