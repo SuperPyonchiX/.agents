@@ -2,6 +2,8 @@
 
     python build_deck.py              # → out/deck.pptx
 各ブロックは references/navy-style.md の「図の型」に対応する。使わない型は消す。
+型 J〜Q（全体像・照合・ふるい・ランプ・メーター・分かれ道・輪・分解）の書き方は
+assets/examples/navy_diagram_deck.py を見る。
 """
 import os
 import sys
@@ -11,6 +13,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 SKILL_DIR = os.environ.get("SLIDE_SKILL_DIR", "〔スキルのディレクトリの絶対パス〕")
 sys.path.insert(0, os.path.join(SKILL_DIR, "scripts"))
 from navy_parts import *  # noqa: E402,F401,F403
+from diagram_parts import *  # noqa: E402,F401,F403  図の型 J〜Q と物のアイコン（references/navy-style.md）
+import navy_parts as NP  # noqa: E402  NP.BY / NP.BH を使う
 
 OUT = os.path.join(HERE, "out", "deck.pptx")
 setup(series="シリーズ名", tabs=["章1", "章2", "章3", "実践"])
