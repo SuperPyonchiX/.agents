@@ -23,7 +23,13 @@
   "accent_soft": "F8E5DA",
   "accent_line": "D9A88F",
   "warn": "A9442C",
-  "primary_dark": "174A75"
+  "primary_dark": "174A75",
+  "ai": "2F6FA6",
+  "ai_soft": "E4EDF7",
+  "human": "A8650A",
+  "human_soft": "FBF0DD",
+  "machine": "2F7D5B",
+  "machine_soft": "E3F2EA"
  },
  "sizes": {
   "cover_title": 44,
