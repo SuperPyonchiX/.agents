@@ -207,11 +207,25 @@ def check_m365(name, skill_md_text, files):
         raise SkillError(f"ファイルが {len(files) + 1} 個。M365 の上限は {M365_MAX_FILES} 個")
     warnings = []
     for _, rel in files:
+        if m365_arcname(rel) != rel.as_posix():
+            continue  # LICENSE などは .txt を付けて入れる（m365_arcname）
         if len(rel.parts) - 1 > M365_MAX_DEPTH:
             raise SkillError(f"{rel.as_posix()} の階層が深い。M365 の上限は {M365_MAX_DEPTH}")
         if rel.suffix.lower() not in M365_ALLOWED_SUFFIXES:
             warnings.append(f"{rel.as_posix()} は M365 の対応拡張子にない（アップロードで弾かれうる）")
     return warnings
+
+
+# 拡張子の無いライセンス表記。M365 は拡張子で受け付けを決めるので .txt を付けて入れる。
+# 中身は変えない（MIT / Apache-2.0 の表示義務はファイル名に依らない）。
+M365_RENAME_TO_TXT = {"LICENSE", "NOTICE", "COPYING"}
+
+
+def m365_arcname(rel):
+    """M365 用 zip の中でのパス。拡張子の無いライセンス表記にだけ .txt を付ける。"""
+    if rel.name in M365_RENAME_TO_TXT and not rel.suffix:
+        return rel.with_name(rel.name + ".txt").as_posix()
+    return rel.as_posix()
 
 
 def pack(skill_dir, out_dir, target="claude-ai"):
@@ -237,7 +251,8 @@ def pack(skill_dir, out_dir, target="claude-ai"):
     with zipfile.ZipFile(out_path, "w", zipfile.ZIP_DEFLATED) as zf:
         zf.writestr(f"{prefix}SKILL.md", web_md)
         for path, rel in files:
-            zf.write(path, f"{prefix}{rel.as_posix()}")
+            arc = m365_arcname(rel) if target == "m365" else rel.as_posix()
+            zf.write(path, f"{prefix}{arc}")
     return out_path, warnings
 
 

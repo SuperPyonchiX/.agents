@@ -98,6 +98,13 @@ MIT / BSD / Apache-2.0 の条件は著作権表示とライセンス全文を残
 - **改変してよい。** ただし移植性の規約は取り込んだスキルにも適用する。Claude Code 独自拡張（`agents/` のサブエージェント定義など）は `references/` の手順へ移し替えてから取り込む
 - **記述言語の規約（日本語）は取り込んだスキルの本文には適用しない。** 上流との差分を無用に増やす。ただし `description` だけは日本語で書く。発火は日本語の依頼で起きる
 
+## desktop-skills/（claude.ai・M365 Copilot 用の書き換え版）
+
+- `skills/` のスキルを claude.ai・M365 Copilot のサンドボックス（PC のファイル・手元の CLI に触れない。M365 は通信もインストールも不可）で動かすために書き換えた版を置く。書き換えが要らないものは置かず、`skills/` から直接 zip にする
+- `name` とディレクトリ名は `skills/` 側と同じにする。description は200文字以内（両方に通る）
+- `skills/` 側を直したら、`desktop-skills/` 側に同じ直しが要るかを確かめる
+- 検証は `validate_skill.py` に加えて `python desktop-skills/workflow-skill-architect/scripts/check_platform.py desktop-skills/<name> --target both` を通す
+
 ## 変更後に必ず実行すること
 
 ```bash

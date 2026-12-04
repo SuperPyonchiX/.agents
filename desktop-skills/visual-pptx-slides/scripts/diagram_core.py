@@ -1,0 +1,675 @@
+"""diagram_core — 出力先に依存しない作図の土台。同じ図を PowerPoint（図形）と SVG の両方に出す。
+
+    from diagram_core import Canvas, lane_flow, chip, ...   # 部品と型は関数
+    c = Canvas(theme="navy")            # 座標はインチ（既定 13.333 x 7.5）、文字は pt
+    lane_flow(c, 0.6, 2.15, 12.13, 4.0, steps=[...])
+    c.to_pptx(slide)                    # slidekit の Slide（navy_parts.frame() の戻り値）に描く
+    svg = c.to_svg(view=(0.6, 2.0, 12.13, 4.3))   # 文字列。HTML やスライドの <svg> に貼る
+
+設計:
+- 一番下は5つの基本要素だけ: rect / ellipse / path（M・L・C・Z）/ line / text。
+  PowerPoint では path を自由図形（custGeom）で描くので、既定の図形の種類に縛られない。
+- 部品（書類・人・目・✓/×・札・担当の帯・現在地…）と型（J〜R）は基本要素の組み合わせ。
+- 色は theme の色名。担当の色は OWN（AI=ai, 人=human, 機械=machine）。失敗は warn / accent_soft。
+- 依存は標準ライブラリだけ（to_pptx を使うときだけ python-pptx が要る）。
+API の一覧は references/diagram-api.md。
+"""
+import json
+import math
+import os
+from html import escape
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+THEMES = os.path.normpath(os.path.join(HERE, "..", "assets", "themes"))
+OWN = {"AI": ("ai", "ai_soft"), "人": ("human", "human_soft"), "機械": ("machine", "machine_soft")}
+DOC_STY = {"w": ("panel", "primary", "primary"), "g": ("primary_soft", "primary", "primary"),
+           "h": ("human_soft", "human", "human"), "m": ("machine_soft", "machine", "machine"),
+           "a": ("ai_soft", "ai", "ai"), "b": ("accent_soft", "warn", "warn"),
+           "d": ("tertiary_soft", "muted", "muted")}
+
+
+def units(text):
+    """表示幅の単位（全角=1、半角=0.62）。BIZ UDPゴシックの太字の英数字に合わせて広めに見積もる。"""
+    return sum(1.0 if ord(ch) > 0x2000 else 0.62 for ch in str(text))
+
+
+def text_w(text, size):
+    """1行の文字幅の見積もり（インチ）。複数行は最長の行。"""
+    return max(units(ln) for ln in str(text).split("\n")) * size / 72 * 1.06
+
+
+# ================================================================ Canvas
+class Canvas:
+    def __init__(self, theme="navy", w=13.333, h=7.5):
+        path = theme if str(theme).endswith(".json") else os.path.join(THEMES, f"{theme}.json")
+        with open(path, encoding="utf-8") as f:
+            t = json.load(f)
+        self.colors = t["colors"]
+        self.font = t.get("font", "sans-serif")
+        self.mono = t.get("mono_font", "BIZ UDGothic")
+        self.w, self.h = w, h
+        self.ops = []
+
+    def col(self, c):
+        if c is None:
+            return None
+        return self.colors.get(c, c).lstrip("#")
+
+    # ---- 基本要素
+    def rect(self, x, y, w, h, fill="panel", line=None, lw=1.25, radius=0.0, dash=False,
+             text=None, size=14, color="ink", bold=False, align="center"):
+        self.ops.append(dict(k="rect", x=x, y=y, w=w, h=h, fill=fill, line=line, lw=lw, r=radius,
+                             dash=dash, text=text, size=size, color=color, bold=bold, align=align))
+
+    def ellipse(self, cx, cy, w, h=None, fill="primary", line=None, lw=1.25, text=None, size=14,
+                color="white", bold=True):
+        h = h or w
+        self.ops.append(dict(k="ellipse", x=cx - w / 2, y=cy - h / 2, w=w, h=h, fill=fill, line=line,
+                             lw=lw, text=text, size=size, color=color, bold=bold))
+
+    def path(self, cmds, fill=None, line="primary", lw=1.75, dash=False, head=False, text=None,
+             size=14, color="white", bold=True):
+        """cmds = [("M",x,y), ("L",x,y), ("C",x1,y1,x2,y2,x,y), ("Z",)]。閉じた形は fill を付ける。"""
+        self.ops.append(dict(k="path", cmds=cmds, fill=fill, line=line, lw=lw, dash=dash, head=head,
+                             text=text, size=size, color=color, bold=bold))
+
+    def line(self, x1, y1, x2, y2, color="primary", lw=1.75, dash=False, head=False):
+        self.ops.append(dict(k="line", x1=x1, y1=y1, x2=x2, y2=y2, line=color, lw=lw, dash=dash, head=head))
+
+    def text(self, x, y, w, h, text, size=14, color="ink", bold=False, align="left", valign="top", mono=False):
+        """mono=True で等幅（コード）。theme の mono_font を使う。"""
+        self.ops.append(dict(k="text", x=x, y=y, w=w, h=h, text=text, size=size, color=color, bold=bold,
+                             align=align, valign=valign, mono=mono))
+
+    def poly(self, pts, fill="primary", line=None, lw=1.25, text=None, size=14, color="white", bold=True):
+        cmds = [("M",) + tuple(pts[0])] + [("L",) + tuple(p) for p in pts[1:]] + [("Z",)]
+        self.path(cmds, fill=fill, line=line, lw=lw, text=text, size=size, color=color, bold=bold)
+
+    # ---- 出力: PowerPoint
+    def to_pptx(self, s):
+        """slidekit の Slide に描く。文字は T: の名前で置くので check_deck.py の検査対象になる。"""
+        from lxml import etree
+        from pptx.enum.dml import MSO_LINE_DASH_STYLE
+        from pptx.enum.shapes import MSO_CONNECTOR, MSO_SHAPE
+        from pptx.oxml.ns import qn
+        from pptx.util import Inches, Pt
+        E = lambda v: int(Inches(v))  # noqa: E731
+
+        def style_line(shp, o):
+            if o.get("line") is None:
+                shp.line.fill.background()
+                return
+            shp.line.color.rgb = s.d.rgb(self.col(o["line"]))
+            shp.line.width = Pt(o["lw"])
+            if o.get("dash"):
+                shp.line.dash_style = MSO_LINE_DASH_STYLE.DASH
+            if o.get("head"):
+                te = etree.SubElement(shp.line._get_or_add_ln(), qn("a:tailEnd"))
+                te.set("type", "triangle"); te.set("w", "med"); te.set("len", "med")
+
+        def style_fill(shp, fill):
+            if fill is None:
+                shp.fill.background()
+            else:
+                shp.fill.solid()
+                shp.fill.fore_color.rgb = s.d.rgb(self.col(fill))
+
+        def put_text(shp, o, align="center"):
+            if o.get("text"):
+                s._write(shp.text_frame, o["text"], o["size"], self.col(o["color"]), o["bold"],
+                         o.get("align", align), "middle", 1.05, margin=(0.04, 0.02))
+                if "\n" not in str(o["text"]):
+                    shp.text_frame.word_wrap = False   # 1行のラベル（ID・札）は途中で折り返さない
+
+        from slidekit import _strip_style
+        for i, o in enumerate(self.ops):
+            k = o["k"]
+            if k in ("rect", "ellipse"):
+                kind = MSO_SHAPE.OVAL if k == "ellipse" else (MSO_SHAPE.ROUNDED_RECTANGLE if o.get("r") else MSO_SHAPE.RECTANGLE)
+                shp = s.shapes.add_shape(kind, E(o["x"]), E(o["y"]), E(o["w"]), E(o["h"]))
+                _strip_style(shp)
+                if k == "rect" and o.get("r"):
+                    shp.adjustments[0] = min(0.5, o["r"] / max(min(o["w"], o["h"]), 0.01))
+                style_fill(shp, o["fill"]); style_line(shp, o); put_text(shp, o)
+                shp.name = f"B:dc{i}"
+            elif k == "line":
+                shp = s.shapes.add_connector(MSO_CONNECTOR.STRAIGHT, E(o["x1"]), E(o["y1"]), E(o["x2"]), E(o["y2"]))
+                _strip_style(shp); style_line(shp, o)
+                shp.name = f"L:dc{i}"
+            elif k == "path":
+                pts = [(c[j], c[j + 1]) for c in o["cmds"] for j in range(1, len(c), 2)]
+                xs, ys = [p[0] for p in pts], [p[1] for p in pts]
+                left, top = min(xs), min(ys)
+                W, H = max(max(xs) - left, 0.01), max(max(ys) - top, 0.01)
+                b = s.shapes.build_freeform(E(left), E(top), scale=1.0)
+                b.add_line_segments([(E(left + W), E(top + H))], close=False)
+                shp = b.convert_to_shape()
+                _strip_style(shp)
+                p = shp._element.spPr.find(qn("a:custGeom")).find(qn("a:pathLst")).find(qn("a:path"))
+                for ch in list(p):
+                    p.remove(ch)
+                p.set("w", str(E(W))); p.set("h", str(E(H)))
+                tag = {"M": "a:moveTo", "L": "a:lnTo", "C": "a:cubicBezTo", "Z": "a:close"}
+                for c in o["cmds"]:
+                    el = etree.SubElement(p, qn(tag[c[0]]))
+                    for j in range(1, len(c), 2):
+                        pt = etree.SubElement(el, qn("a:pt"))
+                        pt.set("x", str(E(c[j] - left))); pt.set("y", str(E(c[j + 1] - top)))
+                xf = shp._element.spPr.find(qn("a:xfrm"))
+                xf.find(qn("a:off")).set("x", str(E(left))); xf.find(qn("a:off")).set("y", str(E(top)))
+                xf.find(qn("a:ext")).set("cx", str(E(W))); xf.find(qn("a:ext")).set("cy", str(E(H)))
+                style_fill(shp, o["fill"]); style_line(shp, o); put_text(shp, o)
+                shp.name = f"F:dc{i}" if o["fill"] is None else f"B:dc{i}"
+            elif k == "text":
+                tb = s.text(o["x"], o["y"], o["w"], o["h"], o["text"], size=o["size"], color=self.col(o["color"]),
+                            bold=o["bold"], align=o["align"], valign=o["valign"], name=f"T:dc{i}")
+                if o.get("mono"):
+                    for p_ in tb.text_frame.paragraphs:
+                        for r in p_.runs:
+                            for tg in ("a:latin", "a:ea", "a:cs"):
+                                el = r._r.get_or_add_rPr().find(qn(tg))
+                                if el is not None:
+                                    el.set("typeface", self.mono)
+
+    # ---- 出力: SVG
+    def to_svg(self, view=None, px_per_in=144, label="図"):
+        """SVG の文字列。view=(x, y, w, h) で切り出す範囲（インチ）。1in=144px（16:9 で 1920px 幅）。"""
+        vx, vy, vw, vh = view or (0, 0, self.w, self.h)
+        S = px_per_in
+        out = [f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {vw*S:.0f} {vh*S:.0f}" '
+               f'width="{vw*S:.0f}" height="{vh*S:.0f}" aria-label="{escape(label)}" '
+               f'font-family="{escape(self.font)}, sans-serif">']
+        heads = sorted({self.col(o["line"]) for o in self.ops if o.get("head")})
+        if heads:
+            out.append("<defs>" + "".join(
+                f'<marker id="h{c}" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="5.5" markerHeight="5.5" '
+                f'orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#{c}"/></marker>' for c in heads) + "</defs>")
+        X = lambda v: (v - vx) * S  # noqa: E731
+        Y = lambda v: (v - vy) * S  # noqa: E731
+
+        def paint(o):
+            f = f'fill="#{self.col(o["fill"])}"' if o.get("fill") else 'fill="none"'
+            if o.get("line"):
+                f += f' stroke="#{self.col(o["line"])}" stroke-width="{o["lw"]*S/72:.2f}" stroke-linejoin="round"'
+                if o.get("dash"):
+                    f += f' stroke-dasharray="{o["lw"]*S/72*4:.1f} {o["lw"]*S/72*3:.1f}"'
+                if o.get("head"):
+                    f += f' marker-end="url(#h{self.col(o["line"])})"'
+            return f
+
+        def txt(x, y, w, h, text, size, color, bold, align="center", valign="middle", mono=False):
+            lines = wrap(text, w - 0.08, size)
+            fs = size * S / 72
+            lh = fs * 1.2
+            total = lh * len(lines)
+            top = {"top": Y(y) + 0.03 * S, "middle": Y(y) + (h * S - total) / 2,
+                   "bottom": Y(y) + h * S - total}[valign]
+            ax = {"left": X(x) + 0.05 * S, "center": X(x + w / 2), "right": X(x + w) - 0.05 * S}[align]
+            anchor = {"left": "start", "center": "middle", "right": "end"}[align]
+            fam = f' font-family="{escape(self.mono)}, monospace" xml:space="preserve"' if mono else ""
+            r = [f'<text font-size="{fs:.1f}" fill="#{self.col(color)}" font-weight="{700 if bold else 400}" '
+                 f'text-anchor="{anchor}"{fam}>']
+            for n, ln in enumerate(lines):
+                r.append(f'<tspan x="{ax:.1f}" y="{top + lh * n + fs * 0.92:.1f}">{escape(ln)}</tspan>')
+            return "".join(r) + "</text>"
+
+        for o in self.ops:
+            k = o["k"]
+            if k == "rect":
+                out.append(f'<rect x="{X(o["x"]):.1f}" y="{Y(o["y"]):.1f}" width="{o["w"]*S:.1f}" height="{o["h"]*S:.1f}" '
+                           f'rx="{o["r"]*S:.1f}" {paint(o)}/>')
+            elif k == "ellipse":
+                out.append(f'<ellipse cx="{X(o["x"]+o["w"]/2):.1f}" cy="{Y(o["y"]+o["h"]/2):.1f}" rx="{o["w"]*S/2:.1f}" '
+                           f'ry="{o["h"]*S/2:.1f}" {paint(o)}/>')
+            elif k == "line":
+                out.append(f'<line x1="{X(o["x1"]):.1f}" y1="{Y(o["y1"]):.1f}" x2="{X(o["x2"]):.1f}" y2="{Y(o["y2"]):.1f}" {paint(o)}/>')
+            elif k == "path":
+                d = []
+                for c in o["cmds"]:
+                    d.append(c[0] + " ".join(f"{X(c[j]):.1f},{Y(c[j+1]):.1f}" for j in range(1, len(c), 2)))
+                out.append(f'<path d="{" ".join(d)}" {paint(o)}/>')
+            if k in ("rect", "ellipse") and o.get("text"):
+                out.append(txt(o["x"], o["y"], o["w"], o["h"], o["text"], o["size"], o["color"], o["bold"], o.get("align", "center")))
+            elif k == "path" and o.get("text"):
+                pts = [(c[j], c[j + 1]) for c in o["cmds"] for j in range(1, len(c), 2)]
+                xs, ys = [p[0] for p in pts], [p[1] for p in pts]
+                out.append(txt(min(xs), min(ys), max(xs) - min(xs), max(ys) - min(ys), o["text"], o["size"], o["color"], o["bold"]))
+            elif k == "text":
+                out.append(txt(o["x"], o["y"], o["w"], o["h"], o["text"], o["size"], o["color"], o["bold"], o["align"],
+                               o["valign"], o.get("mono", False)))
+        out.append("</svg>")
+        return "".join(out)
+
+
+def wrap(text, w, size):
+    """SVG 用の折り返し（PowerPoint は自分で折り返す）。明示の改行を優先し、幅を超えたら文字単位で折る。"""
+    lines = []
+    lim = max(w * 72 / size / 1.06, 1)
+    for para in str(text).split("\n"):
+        cur, u = "", 0.0
+        for ch in para:
+            cu = 1.0 if ord(ch) > 0x2000 else 0.62
+            if u + cu > lim and cur:
+                lines.append(cur); cur, u = "", 0.0
+            cur += ch; u += cu
+        lines.append(cur)
+    return lines
+
+
+# ================================================================ 部品
+def box(c, x, y, w, h, text="", fill="panel", line="primary", lw=1.5, radius=0.08, size=14, color="ink", bold=True, dash=False):
+    c.rect(x, y, w, h, fill=fill, line=line, lw=lw, radius=radius, dash=dash, text=text, size=size, color=color, bold=bold)
+    return (x, y, w, h)
+
+
+def arrow_to(c, x1, y1, x2, y2, color="primary", lw=1.75, dash=False):
+    c.line(x1, y1, x2, y2, color=color, lw=lw, dash=dash, head=True)
+
+
+def curve(c, x1, y1, x2, y2, color="primary", lw=1.75, head=True, dash=False, bend=0.5):
+    """横向きに膨らむ曲線の矢印（分解・集約）。"""
+    dx = (x2 - x1) * bend
+    c.path([("M", x1, y1), ("C", x1 + dx, y1, x2 - dx, y2, x2, y2)], line=color, lw=lw, head=head, dash=dash)
+
+
+def elbow(c, pts, color="primary", lw=1.75, dash=False, head=True):
+    """折れ線の矢印。差し戻しは dash=True で下を通す。"""
+    c.path([("M",) + tuple(pts[0])] + [("L",) + tuple(p) for p in pts[1:]], line=color, lw=lw, dash=dash, head=head)
+
+
+def link(c, a, b, color="primary", lw=1.75, gap=0.04, dash=False):
+    """箱 a の縁から箱 b の縁へ矢印。線の中点を返す（受け渡す物を置く用）。"""
+    ax, ay, aw, ah = a
+    bx, by, bw, bh = b
+    acx, acy, bcx, bcy = ax + aw / 2, ay + ah / 2, bx + bw / 2, by + bh / 2
+    if (bx >= ax + aw or bx + bw <= ax) and abs(bcy - acy) < (ah + bh) / 4:
+        p1, p2 = ((ax + aw + gap, acy), (bx - gap, bcy)) if bcx > acx else ((ax - gap, acy), (bx + bw + gap, bcy))
+    elif bx >= ax + aw or bx + bw <= ax:
+        sx = 1 if bcx > acx else -1
+        if bcy < acy:
+            p1, p2 = (acx + sx * aw / 4, ay - gap), (bcx - sx * bw / 4, by + bh + gap)
+        else:
+            p1, p2 = (acx + sx * aw / 4, ay + ah + gap), (bcx - sx * bw / 4, by - gap)
+    else:
+        p1, p2 = ((acx, ay + ah + gap), (bcx, by - gap)) if bcy > acy else ((acx, ay - gap), (bcx, by + bh + gap))
+    arrow_to(c, p1[0], p1[1], p2[0], p2[1], color, lw, dash)
+    return (p1[0] + p2[0]) / 2, (p1[1] + p2[1]) / 2
+
+
+def chip(c, x, y, text, fill="primary", color="white", size=12, h=None, line=None, anchor="left"):
+    """文字幅に合わせた札。幅を返す。"""
+    h = h or size / 72 * 1.8
+    w = text_w(text, size) * 1.1 + 0.34
+    x = x - w / 2 if anchor == "center" else (x - w if anchor == "right" else x)
+    c.rect(x, y, w, h, fill=fill, line=line, lw=1.25, radius=h / 2, text=text, size=size, color=color, bold=True)
+    return w
+
+
+def doc(c, x, y, w, h, title=None, sub=None, st="w", size=14, bars=0, center=False, lw=1.75):
+    """書類の形（右上が折れた紙）。"""
+    fill, line, col = DOC_STY[st]
+    f = min(0.2, w / 3, h / 3)
+    c.poly([(x, y), (x + w - f, y), (x + w, y + f), (x + w, y + h), (x, y + h)], fill=fill, line=line, lw=lw)
+    c.path([("M", x + w - f, y), ("L", x + w - f, y + f), ("L", x + w, y + f)], line=line, lw=lw)
+    ty = y + 0.08
+    if title:
+        if center:
+            c.text(x + 0.08, y + h * 0.16, w - 0.16, 0.45, title, size + 4, col, True, "center", "middle")
+        else:
+            c.text(x + 0.12, ty, w - f - 0.14, 0.36, title, size, col, True)
+            ty += 0.4
+    if sub:
+        if center:
+            c.text(x + 0.08, y + h * 0.16 + 0.48, w - 0.16, 0.6, sub, size - 1, "sub", False, "center")
+        else:
+            c.text(x + 0.12, ty, w - 0.24, min(0.62, y + h - ty - 0.05), sub, size - 1, "sub")
+            ty += 0.62
+    for i in range(bars):
+        by = ty + 0.06 + i * 0.13
+        if by + 0.05 > y + h - 0.06:
+            break
+        c.rect(x + 0.14, by, (w - 0.3) * (0.55 + 0.4 * ((i * 37) % 10) / 10), 0.05, fill="rule")
+
+
+def doc_icon(c, cx, cy, w=0.42, h=0.52, st="w", label=None, size=12, lcolor="ink"):
+    """小さな書類アイコン＋下にラベル。"""
+    fill, line, _ = DOC_STY[st]
+    x, y, f = cx - w / 2, cy - h / 2, w * 0.3
+    c.poly([(x, y), (x + w - f, y), (x + w, y + f), (x + w, y + h), (x, y + h)], fill=fill, line=line, lw=1.5)
+    c.path([("M", x + w - f, y), ("L", x + w - f, y + f), ("L", x + w, y + f)], line=line, lw=1.5)
+    for i in range(2):
+        c.rect(x + 0.07, y + h * 0.42 + i * 0.1, (w - 0.18) * (1 - 0.3 * i), 0.04, fill=line)
+    if label:
+        n = label.count("\n") + 1
+        c.text(cx - 0.8, y + h + 0.02, 1.6, 0.25 * n + 0.06, label, size, lcolor, True, "center")
+
+
+def person(c, cx, cy, size=0.5, color="human"):
+    """人（頭の丸＋上が丸い胴）。"""
+    c.ellipse(cx, cy - size * 0.27, size * 0.42, fill=color)
+    w, h, r = size * 0.76, size * 0.48, size * 0.3
+    x, y = cx - w / 2, cy - size * 0.02
+    c.path([("M", x, y + h), ("L", x, y + r), ("C", x, y, x, y, x + r, y), ("L", x + w - r, y),
+            ("C", x + w, y, x + w, y, x + w, y + r), ("L", x + w, y + h), ("Z",)], fill=color, line=None)
+
+
+def eye(c, cx, cy, w=0.55, color="human"):
+    """目（「人が見る」の印）。"""
+    c.ellipse(cx, cy, w, w * 0.44, fill="panel", line=color, lw=2)
+    c.ellipse(cx, cy, w * 0.28, fill=color)
+
+
+def mark(c, cx, cy, kind="ok", d=0.32, color=None):
+    """✓（ok）/ ×（ng）の丸。色だけでなく形でも区別する。"""
+    col = color or ("machine" if kind == "ok" else "warn")
+    c.ellipse(cx, cy, d, fill=col)
+    r, lw = d / 2, max(1.5, d * 9)
+    if kind == "ok":
+        c.path([("M", cx - r * 0.45, cy + r * 0.02), ("L", cx - r * 0.12, cy + r * 0.38), ("L", cx + r * 0.5, cy - r * 0.35)],
+               line="white", lw=lw)
+    else:
+        k = r * 0.38
+        c.line(cx - k, cy - k, cx + k, cy + k, "white", lw)
+        c.line(cx + k, cy - k, cx - k, cy + k, "white", lw)
+
+
+def chevron(c, x, y, w, h, text="", fill="primary_soft", line="primary", color="primary", size=14, first=False):
+    """矢羽根（段階）。first=True で左端を平らに。"""
+    t = h * 0.35
+    pts = [(x, y), (x + w - t, y), (x + w, y + h / 2), (x + w - t, y + h), (x, y + h)]
+    if not first:
+        pts.append((x + t, y + h / 2))
+    c.poly(pts, fill=fill, line=line, lw=1.25, text=text, size=size, color=color)
+
+
+def lanes(c, x, y, w, h, names=(("人", "人"), ("AI", "AI"), ("機械", "機械")), gap=0.08, label_w=0.75, size=16):
+    """担当の帯。{表示名: 中心 y} を返す。"""
+    n = len(names)
+    lh = (h - gap * (n - 1)) / n
+    ys = {}
+    for i, (lab, key) in enumerate(names):
+        col, soft = OWN[key]
+        ly = y + i * (lh + gap)
+        c.rect(x, ly, w, lh, fill=soft, radius=0.08)
+        c.text(x + 0.08, ly, label_w, lh, lab, size, col, True, "center", "middle")
+        ys[lab] = ly + lh / 2
+    return ys
+
+
+def stepmap(c, steps, cur, x_right=12.733, y=0.3, cw=1.12, size=12):
+    """現在地マップ。steps=[(担当, 名前)]、cur は 1 始まり（0 で強調なし）。"""
+    gap = 0.05
+    x0 = x_right - len(steps) * cw - (len(steps) - 1) * gap
+    for i, (o, name) in enumerate(steps, 1):
+        col, soft = OWN[o]
+        on = i == cur
+        c.rect(x0 + (i - 1) * (cw + gap), y, cw, 0.4, fill=col if on else soft, line=col, lw=1, radius=0.05,
+               text=f"{i} {name}", size=size, color="white" if on else col, bold=True)
+
+
+def code_block(c, x, y, w, title, lines, hl=None, size=12, line_h=None, mark_w=None):
+    """コードの抜粋。lines=[文字列]、hl={行番号(0始まり): "link"|"bad"} で行を帯で強調する。
+    行の中心 y のリストと枠 (x, y, w, h) を返す（表の行と線で結ぶ用）。字下げは全角/半角スペースのまま残る。"""
+    lh = line_h or size / 72 * 1.55
+    h = 0.5 + lh * len(lines) + 0.15
+    c.rect(x, y, w, h, fill="primary_dark", radius=0.1)
+    if title:
+        c.text(x + 0.18, y + 0.08, w - 0.36, 0.3, title, size - 1, "tertiary", True)
+    ys = []
+    for i, ln in enumerate(lines):
+        ly = y + 0.45 + i * lh
+        kind = (hl or {}).get(i)
+        if kind:
+            c.rect(x + 0.08, ly, (mark_w or w - 0.16), lh, fill="primary_mid" if kind == "link" else "warn", radius=0.03)
+        c.text(x + 0.18, ly, w - 0.3, lh, ln.replace(" ", "\u00a0"), size,
+               "accent_soft" if kind else "primary_soft", False, "left", "middle", mono=True)
+        ys.append(ly + lh / 2)
+    return ys, (x, y, w, h)
+
+
+# ================================================================ 型 J〜R
+def lane_flow(c, x, y, w, h, steps, artifacts=(), inputs=None, output=None, loop=None,
+              lane_names=(("人", "人"), ("AI", "AI"), ("機械", "機械")), size=13):
+    """J 全体像。steps=[(担当, 名前)]、artifacts=[(名前, 様式)] は工程 i→i+1 の線の途中、
+    inputs=(ラベル, 様式)、output=文字、loop=(戻り元, 戻り先, ラベル)。工程の箱のリストを返す。"""
+    ys = lanes(c, x, y, w, h, lane_names)
+    n = len(steps)
+    lane_h = (h - 0.08 * (len(lane_names) - 1)) / len(lane_names)
+    left = x + 0.8 + (0.95 if inputs else 0)
+    colw = (x + w - 0.08 - left) / n
+    bw, bh = min(1.8, colw - 0.2), min(0.8, lane_h - 0.3)
+    boxes = []
+    for i, (o, name) in enumerate(steps):
+        col, _ = OWN[dict(lane_names)[o]]
+        boxes.append(box(c, left + colw * i + (colw - bw) / 2, ys[o] - bh / 2, bw, bh, name, line=col, lw=2.25,
+                         size=size, color=col))
+    if inputs:
+        lab, st = inputs
+        ic = boxes[0][1] + bh / 2 - 0.08
+        doc_icon(c, x + 1.2, ic, st=st, label=lab)
+        arrow_to(c, x + 1.45, ic, boxes[0][0] - 0.05, ic)
+    for i in range(n - 1):
+        mx, my = link(c, boxes[i], boxes[i + 1])
+        if i < len(artifacts) and artifacts[i]:
+            lab, st = artifacts[i]
+            doc_icon(c, mx, my, 0.34, 0.42, st=st)
+            col = DOC_STY[st][1]
+            chip(c, mx + 0.22, my - 0.14, lab, fill="panel", color=col, line=col)
+    if loop:
+        a, b, lab = loop
+        A, B = boxes[a - 1], boxes[b - 1]
+        bcx = B[0] + B[2] / 2
+        if A[1] > B[1] + B[3]:
+            ya = A[1] + A[3] * 0.7
+            elbow(c, [(A[0] - 0.03, ya), (bcx, ya), (bcx, B[1] + B[3] + 0.05)], color="warn", dash=True)
+            chip(c, A[0] - 0.12, ya + 0.06, lab, fill="accent_soft", color="warn", line="warn", anchor="right")
+        else:
+            yb = max(A[1] + A[3], B[1] + B[3]) + 0.22
+            elbow(c, [(A[0] + A[2] * 0.3, A[1] + A[3] + 0.03), (A[0] + A[2] * 0.3, yb), (bcx, yb),
+                      (bcx, B[1] + B[3] + 0.05)], color="warn", dash=True)
+            chip(c, (A[0] + bcx) / 2, yb + 0.02, lab, fill="accent_soft", color="warn", line="warn", anchor="center")
+    if output:
+        L = boxes[-1]
+        ow, oh = 1.3, 0.62
+        ox, oy = x + w - ow - 0.12, y + h - oh - 0.12
+        ax = max(L[0] + L[2] * 0.75, ox + 0.2)
+        arrow_to(c, ax, L[1] + L[3] + 0.04, ax, oy - 0.04)
+        box(c, ox, oy, ow, oh, output, fill="primary", line=None, size=13, color="white")
+    return boxes
+
+
+def match(c, x, y, w, left, right, left_title="", right_title="", left_sub="", right_sub="",
+          row_h=0.42, gap=0.1, miss_label="相手がいない", size=14):
+    """K 照合。left=[ID]、right=[(ID|None, 説明, "ok"|"ng:札の文字")]。左だけの ID に ×。"""
+    lw, rw = 1.45, 4.4
+    if left_title:
+        c.text(x, y, 4, 0.34, left_title, size + 1, "human", True)
+        c.text(x, y + 0.32, 4, 0.3, left_sub, 12, "sub")
+    if right_title:
+        c.text(x + w - 5, y, 5, 0.34, right_title, size + 1, "primary", True, "right")
+        c.text(x + w - 5, y + 0.32, 5, 0.3, right_sub, 12, "sub", False, "right")
+    y0 = y + 0.8
+    ly, ry = {}, {}
+    for i, idv in enumerate(left):
+        yy = y0 + i * (row_h + gap)
+        box(c, x, yy, lw, row_h, idv, fill="human_soft", line="human", radius=row_h / 2, size=size, color="human")
+        ly[idv] = yy + row_h / 2
+    rx = x + w - rw
+    rgap = gap + (len(left) - len(right)) * (row_h + gap) / max(len(right), 1) * 0.5
+    for i, (idv, desc, st) in enumerate(right):
+        yy = y0 + i * (row_h + rgap)
+        ok = st == "ok"
+        c.rect(rx, yy, rw, row_h, fill="panel", line="primary" if ok else "warn", lw=1.5, radius=0.06,
+               text=desc, size=12, color="ink", align="left")
+        chip(c, rx - 0.1, yy + (row_h - 0.36) / 2, idv if ok else st.split(":", 1)[-1], fill="primary" if ok else "warn",
+             h=0.36, anchor="right")
+        if ok:
+            ry[idv] = yy + row_h / 2
+    tag_x = rx - 1.3
+    for idv in left:
+        if idv in ry:
+            c.line(x + lw + 0.04, ly[idv], tag_x - 0.05, ry[idv], "machine", 2)
+            mark(c, (x + lw + tag_x) / 2, (ly[idv] + ry[idv]) / 2, "ok", 0.26)
+        else:
+            c.line(x + lw + 0.04, ly[idv], x + lw + 0.6, ly[idv], "warn", 1.5, dash=True)
+            mark(c, x + lw + 0.75, ly[idv], "ng", 0.26)
+    miss = [i for i in left if i not in ry]
+    if miss and miss_label:
+        chip(c, x + lw + 1.0, ly[miss[len(miss) // 2]] - 0.18, miss_label, fill="accent_soft", color="warn", size=13,
+             h=0.36, line="warn")
+
+
+def sieve(c, x, y, w, h, kinds, stages, size=13):
+    """L ふるい。kinds=[(項目, 担当キー)]、stages=[(担当キー, 見出し, 補足)]。"""
+    kw = 2.55
+    c.text(x, y, kw, 0.3, "とらえる対象", 12, "sub", True)
+    rh = min(0.46, (h - 0.4) / len(kinds) - 0.08)
+    for i, (t, key) in enumerate(kinds):
+        yy = y + 0.38 + i * (rh + 0.08)
+        c.rect(x, yy, kw, rh, fill="panel", line="rule", lw=1, radius=0.06)
+        c.ellipse(x + 0.2, yy + rh / 2, 0.14, fill=OWN[key][0])
+        c.text(x + 0.35, yy, kw - 0.4, rh, t, size - 1, "ink", True, "left", "middle")
+    n, gap = len(stages), 0.3
+    sx0 = x + kw + 0.45
+    sw = (x + w - sx0 - gap * (n - 1)) / n
+    arrow_to(c, x + kw + 0.06, y + h / 2, sx0 - 0.06, y + h / 2)
+    for j, (key, head, note) in enumerate(stages):
+        col, soft = OWN[key]
+        xx = sx0 + j * (sw + gap)
+        c.rect(xx, y, sw, h, fill=soft, line=col, lw=2, radius=0.12)
+        c.text(xx + 0.15, y + 0.08, sw - 0.3, 0.36, head, size + 2, col, True)
+        c.text(xx + 0.15, y + 0.44, sw - 0.3, 0.3, note, 12, "sub")
+        for k, t in enumerate([t for t, kk in kinds if kk == key]):
+            yy = y + 0.85 + k * (rh + 0.1)
+            c.rect(xx + 0.15, yy, sw - 0.3, rh, fill="panel", line=col, lw=1.5, radius=0.06)
+            mark(c, xx + 0.36, yy + rh / 2, "ok", 0.24, color=col)
+            c.text(xx + 0.55, yy, sw - 0.75, rh, t, size - 1, "ink", True, "left", "middle")
+        if j < n - 1:
+            arrow_to(c, xx + sw + 0.04, y + h / 2, xx + sw + gap - 0.04, y + h / 2, "muted", 1.5)
+
+
+def lamps(c, x, y, w, items, title=None, key="機械", results=None, size=14):
+    """M ランプ。results=None で仕組み（枠に丸いランプ）、[("ok"|"ng", 理由)] で結果の行。枠を返す。"""
+    col, soft = OWN[key]
+    if results is None:
+        h = 2.05
+        c.rect(x, y, w, h, fill=soft, line=col, lw=2, radius=0.14)
+        if title:
+            c.text(x + 0.2, y + 0.1, w - 0.4, 0.36, title, size + 2, col, True)
+        cw = (w - 0.4) / len(items)
+        for i, (sym, lab) in enumerate(items):
+            cx = x + 0.2 + cw * (i + 0.5)
+            c.ellipse(cx, y + 0.95, 0.62, fill="panel", line=col, lw=2.5, text=sym, size=size, color=col)
+            c.text(cx - cw / 2, y + 1.32, cw, 0.62, lab, size - 1, "ink", True, "center")
+        return (x, y, w, h)
+    rh, gap = 0.56, 0.12
+    for i, ((sym, lab), (st, why)) in enumerate(zip(items, results)):
+        yy = y + i * (rh + gap)
+        ok = st == "ok"
+        c.rect(x, yy, w, rh, fill=soft if ok else "accent_soft", line=col if ok else "warn", lw=1.5, radius=0.08)
+        mark(c, x + 0.3, yy + rh / 2, "ok" if ok else "ng", 0.32)
+        c.text(x + 0.55, yy, 2.6, rh, f"{sym} {lab}", size, "primary", True, "left", "middle")
+        chip(c, x + 3.2, yy + (rh - 0.34) / 2, "PASS" if ok else "FAIL", fill=col if ok else "warn", h=0.34)
+        if why:
+            c.text(x + 4.05, yy, w - 4.15, rh, why, size - 1, "ink", False, "left", "middle")
+    return (x, y, w, len(items) * (rh + gap) - gap)
+
+
+def gauge(c, x, y, levels, level, w=1.6, seg_h=0.32, gap=0.06, key="AI", note=None, size=12):
+    """N メーター。levels は下から順、level は 0 始まり（None で「設定なし」）。"""
+    col, _ = OWN[key]
+    n = len(levels)
+    if level is None:
+        c.rect(x, y, w, n * (seg_h + gap), fill="tertiary_soft", radius=0.08, text=note or "設定なし", size=size + 1,
+               color="muted", bold=True)
+        return
+    for k in range(n):
+        yy = y + (n - 1 - k) * (seg_h + gap)
+        c.rect(x, yy, 0.5, seg_h, fill=col if k <= level else "panel", line=col, lw=1.25, radius=0.05)
+        c.text(x + 0.58, yy - 0.02, w - 0.58, seg_h + 0.04, levels[k], size, col if k == level else "muted",
+               k == level, "left", "middle")
+    chip(c, x + w / 2, y + n * (seg_h + gap) + 0.06, levels[level], size=size + 1, anchor="center")
+    if note:
+        c.text(x - 0.2, y + n * (seg_h + gap) + 0.5, w + 0.4, 0.8, note, size, "ink", False, "center")
+
+
+def branch(c, x, y, w, question, options, size=14, opt_h=0.62):
+    """O 分かれ道。options=[(答え, 進み先, 様式)]、様式 b は注意が要る進み先。下端の y を返す。"""
+    qh = 0.55
+    c.poly([(x, y + qh / 2), (x + 0.25, y), (x + w - 0.25, y), (x + w, y + qh / 2), (x + w - 0.25, y + qh),
+            (x + 0.25, y + qh)], fill="primary", text=question, size=size)
+    n, gap = len(options), 0.15
+    ow = (w - gap * (n - 1)) / n
+    yj = y + qh + 0.18
+    c.line(x + w / 2, y + qh, x + w / 2, yj, "primary", 1.5)
+    if n > 1:
+        c.line(x + ow / 2, yj, x + w - ow / 2, yj, "primary", 1.5)
+    for i, (ans, dest, st) in enumerate(options):
+        cx = x + i * (ow + gap) + ow / 2
+        arrow_to(c, cx, yj, cx, yj + 0.32, lw=1.5)
+        if ans:
+            c.text(cx + 0.05, yj, ow / 2 - 0.05, 0.3, ans, 12, "primary", True)
+        fill, line, col = DOC_STY[st]
+        box(c, x + i * (ow + gap), yj + 0.36, ow, opt_h, dest, fill=fill, line=line, size=size - 1, color=col)
+    return yj + 0.36 + opt_h
+
+
+def cycle(c, cx, cy, r, nodes, center=None, d=1.15, size=12):
+    """P 輪。nodes=[(担当キー, 文字)]。人の工程は塗り。"""
+    c.ellipse(cx, cy, r * 2, fill=None, line="rule", lw=2)
+    n = len(nodes)
+    for i, (key, t) in enumerate(nodes):
+        a = -math.pi / 2 + i * 2 * math.pi / n
+        col, soft = OWN[key]
+        human = key == "人"
+        c.ellipse(cx + r * math.cos(a), cy + r * math.sin(a), d, fill=col if human else soft, line=col, lw=2,
+                  text=t, size=size, color="white" if human else col)
+    if center:
+        c.text(cx - r * 0.7, cy - 0.5, r * 1.4, 1.0, center, size + 2, "human", True, "center", "middle")
+
+
+def fanout(c, sources, targets, color_of=None, lw=1.5):
+    """Q 分解。sources={名前: 箱}、targets=[(元の名前, 箱)]。元の右端 → 先の左端を曲線で。"""
+    for src, b in targets:
+        a = sources[src]
+        curve(c, a[0] + a[2] + 0.03, a[1] + a[3] / 2, b[0] - 0.05, b[1] + b[3] / 2,
+              color=(color_of or {}).get(src, "primary"), lw=lw)
+
+
+def phases(c, x, y, w, h, steps, bands, switch=None, size=14):
+    """R 段階と範囲の推移。steps=[(見出し, 補足)] を矢羽根で並べ、その下に帯を描く。
+    bands=[(ラベル, 色キー（OWN か色名）, [各段の境目での太さ 0〜1 を len(steps)+1 個])]
+    太さが変わる区間は台形でつながる。switch=(段の番号 1 始まり, ラベル) で切り替えの縦線。"""
+    n = len(steps)
+    cw, ch = w / n, 0.78
+    for i, (t, sub) in enumerate(steps):
+        last = i == n - 1
+        chevron(c, x + i * cw, y, cw - 0.04, ch, "", fill="primary" if last else "primary_soft",
+                line="primary", first=i == 0)
+        col = "white" if last else "primary"
+        c.text(x + i * cw + 0.38, y + 0.06, cw - 0.75, 0.36, f"{i + 1}  {t}", size, col, True)
+        c.text(x + i * cw + 0.38, y + 0.4, cw - 0.75, 0.32, sub, size - 2, "white" if last else "sub")
+    by = y + ch + 0.25
+    bh = (y + h - by - 0.2 * (len(bands) - 1)) / len(bands)
+    for j, (lab, key, prof) in enumerate(bands):
+        col, soft = OWN.get(key, (key, key + "_soft" if not key.endswith("_soft") else key))
+        top = by + j * (bh + 0.2)
+        mid = top + bh / 2 + 0.12
+        pts_top, pts_bot = [], []
+        for i, v in enumerate(prof):
+            xx = x + i * cw
+            half = (bh - 0.32) * v / 2
+            pts_top.append((xx, mid - half)); pts_bot.append((xx, mid + half))
+        c.text(x, top - 0.02, 5, 0.3, lab, size - 1, col, True)
+        c.poly(pts_top + pts_bot[::-1], fill=soft, line=col, lw=1.5)
+    if switch:
+        k, lab = switch
+        sx = x + (k - 1) * cw + cw * 0.35
+        c.line(sx, y + ch + 0.05, sx, y + h, "primary", 1.5, dash=True)
+        chip(c, sx - 0.08, y + h - 0.4, lab, size=12, anchor="right")
+
+
+__all__ = ["Canvas", "OWN", "DOC_STY", "units", "text_w", "wrap",
+           "box", "arrow_to", "curve", "elbow", "link", "chip", "doc", "doc_icon", "person", "eye", "mark",
+           "chevron", "lanes", "stepmap", "code_block",
+           "lane_flow", "match", "sieve", "lamps", "gauge", "branch", "cycle", "fanout", "phases"]

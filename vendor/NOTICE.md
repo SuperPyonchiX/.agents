@@ -110,6 +110,18 @@
 
 **更新するとき**: 上流を clone し、上の範囲をコピーし直してから改変を当て直す。`grep -rn "agents-repo" skills/last30days/scripts` で印を付けた改変箇所（`env.py` 3か所、`providers.py`・`pipeline.py`・`rust_accel.py` 各1か所）が揃っていることを確かめる。
 
+### desktop-skills/markdown-doc の mermaid.min.js
+
+| | |
+|---|---|
+| 出典 | npm の `mermaid`（https://github.com/mermaid-js/mermaid） |
+| ライセンス | MIT（Copyright (c) 2014 - 2022 Knut Sveidqvist）。全文は `desktop-skills/markdown-doc/assets/mermaid-LICENSE.txt` |
+| 取り込んだ版 | 11.17.2（`npm pack mermaid@11` の `dist/mermaid.min.js`、取得日 2026-12-04） |
+| 改変 | なし |
+
+claude.ai・M365 Copilot のサンドボックス（M365 は実行時に通信できない）で mermaid 図を検査するために同梱した。
+CLI 版の `skills/markdown-doc` は従来どおり npm から入れる。更新するときは同じ手順で取り直し、版をここに書く。
+
 ## コミットしていないもの
 
 ライセンスが無い、または再配布の許諾が確認できないもの。**`.gitignore` で除外し、手元にだけ置く。**

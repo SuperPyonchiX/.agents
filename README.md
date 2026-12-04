@@ -41,7 +41,8 @@ graph LR
 ├── AGENTS.md                  ← エージェント向け規約（実体）
 ├── CLAUDE.md                  ← AGENTS.md への参照のみ
 ├── tools/
-│   └── pack_skill.py          ← claude.ai（WEB版）へアップロードする zip を作る
+│   └── pack_skill.py          ← claude.ai・M365 Copilot へアップロードする zip を作る（--target）
+├── desktop-skills/            ← claude.ai・M365 Copilot のサンドボックス用に書き換えた版（後述）
 ├── vendor/
 │   └── NOTICE.md              ← 外部から取り込んだスキルの出典・ライセンス・改変の記録
 └── skills/
@@ -180,6 +181,34 @@ Claude Code を起動し、上の「収録スキル」の一覧が出ること�
 - 深い階層は作らない。迷ったら `00_受信箱`
 - 書く前に関連ファイルを検索し、あれば本文でファイル名に触れる
 ```
+
+## デスクトップアプリ（claude.ai・M365 Copilot）用のスキル
+
+claude.ai（Web・デスクトップアプリ）と Microsoft 365 Copilot は、どちらも SKILL.md 形式のスキルをアップロードして使える。どちらも PC のファイルや手元の CLI に触れないサンドボックスで動くので、そのままでは止まるスキルだけを `desktop-skills/` に書き換えて置く。
+
+- `desktop-skills/<name>/` の name は `skills/` 側と同じにする。CLI 系は `desktop-skills/` を読まないので、発火が競合しない
+- `pack_skill.py --all` は同じ名前があれば `desktop-skills/` 側を zip にする
+- `skills/` 側を直したら、`desktop-skills/` 側に同じ直しが要るかを確かめる（手で追従させる）
+
+| スキル | 置き場 | 載せ先 | 書き換えた点 |
+| --- | --- | --- | --- |
+| `visual-pptx-slides` | desktop-skills | 両方 | 和文フォントの有無を `check_fonts.py` で調べて目視の範囲を変える。画像化は LibreOffice だけ。成果物と続きの材料（outline.md・build_deck.py）をダウンロードで渡す |
+| `drawio-diagram` | desktop-skills | 両方 | draw.io Desktop の代わりに `render_preview.py` で確認用の SVG・PNG を描き、`check_layout.py` で検査する。成果物は .drawio と spec.json |
+| `markdown-doc` | desktop-skills | 両方 | mermaid.min.js（v11、MIT）を同梱し、Python 版の Playwright でも描けるようにした。依存は既定で入れない |
+| `workflow-skill-architect` | desktop-skills | 両方 | 載せ先を最初に決め、`check_platform.py` で制約を検査し、`pack_desktop_skill.py` で zip にする。発火の確認は確認シート |
+| `japanese-prose-polish` | skills | M365（claude.ai は導入済み） | なし |
+| `implementation-plan-grill` | skills | M365 | なし |
+
+載せないもの: operate-*（M365 はアプリの中の Copilot、claude.ai は組み込みの docx・pptx・xlsx・pdf と重なる）、コード系（Claude Code で使う）、手元の CLI・フォルダ・外部サービスが本体のもの。判断の経緯はプロジェクトの方針案（2026-12-04）にある。
+
+```bash
+# M365 Copilot 用（SKILL.md を zip のルートに置く形）
+python tools/pack_skill.py desktop-skills/visual-pptx-slides desktop-skills/drawio-diagram desktop-skills/markdown-doc desktop-skills/workflow-skill-architect skills/japanese-prose-polish skills/implementation-plan-grill --target m365
+# claude.ai 用（書き換えた4本を上げ直す）
+python tools/pack_skill.py desktop-skills/visual-pptx-slides desktop-skills/drawio-diagram desktop-skills/markdown-doc desktop-skills/workflow-skill-architect
+```
+
+M365 の zip は `dist/m365/` に出る。Copilot の Agents > More agents > Add の横の一覧 > Upload skill から上げる。`--target m365` は M365 の制約（name の形式、本文 20,000 字未満、階層3、350 ファイル、受け付ける拡張子）を検査し、拡張子の無い LICENSE・NOTICE には .txt を付けて入れる。
 
 ## WEB版 Claude（claude.ai）へ反映する
 
