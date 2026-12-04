@@ -76,7 +76,8 @@ def main():
                     os.makedirs(png_dir, exist_ok=True)
                     page.locator("#o svg").screenshot(path=os.path.join(png_dir, item["id"] + ".png"))
                 results.append(r)
-            return emit({"results": results, "blocked": blocked[0]}, 0)
+            glyphs = page.evaluate("(c) => window.__glyphs(c)", data.get("glyphs") or [])
+            return emit({"results": results, "blocked": blocked[0], "glyphs": glyphs}, 0)
         except Exception as e:  # noqa: BLE001
             return emit({"error": "runtime", "message": repr(e)}, 1)
         finally:

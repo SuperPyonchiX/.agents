@@ -88,3 +88,31 @@ window.__measure = async function ({ item, font }) {
     nodes, clusters, edges, labels, clips,
   };
 };
+
+// 文字が本当に描けるかを画素で確かめる（和文フォントが無い環境では、豆腐か空白になる）。
+// 字ごとに canvas へ描き、何も描かれない（blank）か、どのフォントにも無い字 U+10FFFD と同じ形（tofu）かを返す
+window.__glyphs = function (chars) {
+  const fam = '"trebuchet ms", verdana, arial, sans-serif';
+  const c = document.createElement("canvas");
+  c.width = 48; c.height = 48;
+  const g = c.getContext("2d", { willReadFrequently: true });
+  const shot = (ch) => {
+    g.clearRect(0, 0, 48, 48);
+    g.font = `32px ${fam}`;
+    g.fillStyle = "#000";
+    g.textBaseline = "middle";
+    g.fillText(ch, 4, 24);
+    const d = g.getImageData(0, 0, 48, 48).data;
+    let ink = 0, sig = "";
+    for (let i = 3; i < d.length; i += 4) { if (d[i] > 64) ink++; sig += d[i] > 64 ? "1" : "0"; }
+    return { ink, sig };
+  };
+  const notdef = shot(String.fromCodePoint(0x10fffd));
+  const blank = [], tofu = [];
+  for (const ch of chars) {
+    const s = shot(ch);
+    if (s.ink === 0) blank.push(ch);
+    else if (s.sig === notdef.sig) tofu.push(ch);
+  }
+  return { checked: chars.length, blank, tofu };
+};

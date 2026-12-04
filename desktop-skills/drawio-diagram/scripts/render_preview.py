@@ -27,14 +27,14 @@ draw.io と違うもの（目視ではここを割り引く）:
     1  描けない要素がある（source / target の無い線など）か、同梱フォントに無い字がある（その字は PNG で豆腐）。
        SVG は書き出す
     2  読めない・引数の誤り・ページ番号が範囲外
-    3  NO_JA_FONT: --png で、和文フォントが無く同梱フォントも使えなかった。PNG の日本語は描かれていない
-       （豆腐か空白）。PNG で文字を目視してはいけない。配置の検査（check_layout.py）は SVG で行えるので有効
+    3  NO_TEXT: --png で描いた PNG に、文字が描かれていない文字列がある（画素で判定）。
+       PNG で文字を目視してはいけない。配置の検査（check_layout.py）は SVG で行えるので有効
 
-和文フォント: --png のときは、先に ja_font.py で和文フォントを探し、無ければ同梱の Noto Sans JP
-（assets/fonts/。SIL OFL 1.1）を入れてから PNG にする。
-
-依存は標準ライブラリのみ。PNG 化には rsvg-convert・inkscape・magick（ImageMagick 7）・convert（6）・
-LibreOffice のどれかを使う（この順に試し、最初に成功したもの）。どれも無ければ SVG だけにする。
+PNG の描き方（--png）:
+  1. Pillow があれば、和文フォントのファイルを直接渡して自前で描く（raster.py）。フォントは同梱の
+     Noto Sans JP（assets/fonts/。SIL OFL 1.1）。fontconfig にも外部の変換器にも左右されない
+  2. Pillow が無ければ外部の変換器（下記）。その前に ja_font.py で和文フォントを fontconfig に入れる
+  3. どちらで描いても、<text> ごとに PNG の画素を数え、文字が描けたかを確かめる（raster.text_ink）
 """
 import argparse
 import html
@@ -50,6 +50,8 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from check_drawio import load_models  # noqa: E402
 from check_layout import abs_rects, cells_of  # noqa: E402
 import ja_font  # noqa: E402
+import raster  # noqa: E402
+from zlib import error as zlib_error  # noqa: E402
 
 for _stream in (sys.stdout, sys.stderr):
     try:
@@ -368,7 +370,6 @@ def main(argv=None):
         return 2
     prefix = args.out or os.path.splitext(args.drawio)[0]
     status = 0
-    font = None
     for p in pages:
         _, model = models[p - 1]
         svg, problems = render_page(model)
@@ -383,25 +384,47 @@ def main(argv=None):
         print(f"OK     {svg_path}")
         if args.png:
             png_path = f"{prefix}-{p}.png"
-            # 和文フォントが無いと PNG の日本語は豆腐か空白になる（M365 Copilot で実際に起きた）。
-            # 変換の前に用意し、用意できなければ「文字を目視できない」ことを終了コード 3 で返す
             text = "".join(html.unescape(t) for t in re.findall(r"<text[^>]*>([^<]*)</text>", svg))
-            needs_ja = any(ord(c) > 0x7E for c in text)
-            if needs_ja:
-                font = ja_font.ensure(text)
-                if font["status"] == "bundled":
-                    print(f"INFO   {font['detail']}", file=sys.stderr)
-            used = to_png(svg_path, png_path, args.scale)
+            used = None
+            # 1. Pillow があれば、フォントのファイルを直接渡して描く（fontconfig にも外部の変換器にも左右されない）。
+            #    M365 Copilot では確認用 PNG の日本語が1文字も出なかった（2026-12-04。描画手段は未特定）
+            ffile = ja_font.font_file()
+            if raster.pillow_available() and ffile:
+                try:
+                    raster.draw_png(svg, png_path, args.scale, ffile)
+                    used = f"pillow, {os.path.basename(ffile)}"
+                except Exception as e:  # noqa: BLE001  描けなければ外部の変換器に回す
+                    print(f"WARN   Pillow で描けなかった（外部の変換器を試す）: {e}", file=sys.stderr)
+            # 2. 無ければ外部の変換器。fontconfig 経由で和文フォントを探すので、先に用意する
+            if not used:
+                if any(ord(c) > 0x7E for c in text):
+                    font = ja_font.ensure(text)
+                    if font["status"] == "bundled":
+                        print(f"INFO   {font['detail']}", file=sys.stderr)
+                used = to_png(svg_path, png_path, args.scale)
             if used:
                 print(f"OK     {png_path}（{used}）")
-                if needs_ja and font["status"] == "none":
-                    print(f"ERROR  NO_JA_FONT p{p}: 和文フォントが無く、PNG の日本語は描かれていない（豆腐か空白）。"
-                          f"PNG で文字を目視しない。{font['detail']}", file=sys.stderr)
-                    status = 3
-                elif needs_ja and font["missing"]:
-                    print("WARN   MISSING_GLYPH p{}: 同梱フォントに無い字は PNG で豆腐になる: {}".format(
-                        p, "".join(font["missing"][:40])), file=sys.stderr)
+                # 3. 文字が本当に描けたかを画素で確かめる（フォントの有無の自己申告には頼らない）
+                try:
+                    ink = raster.text_ink(svg, png_path, text_width)
+                except (ValueError, OSError, KeyError, zlib_error) as e:
+                    print(f"WARN   TEXT_UNCHECKED p{p}: PNG の画素を読めず、文字が描けたかを確かめていない: {e}",
+                          file=sys.stderr)
                     status = max(status, 1)
+                    ink = []
+                blank = [s for s, r in ink if r < raster.INK_MIN_RATIO]
+                if blank:
+                    print(f"ERROR  NO_TEXT p{p}: PNG の {len(ink)} 個の文字列のうち {len(blank)} 個が描かれていない"
+                          f"（{', '.join(blank[:5])}{' ほか' if len(blank) > 5 else ''}）。描画器: {used}。"
+                          "PNG で文字を目視しない", file=sys.stderr)
+                    status = 3
+                if ffile and ffile.endswith(ja_font.TTF_NAME):
+                    have = ja_font.bundled_chars()
+                    missing = sorted({c for c in text if ord(c) > 0x7E and not c.isspace() and c not in have})
+                    if missing:
+                        print(f"WARN   MISSING_GLYPH p{p}: 同梱フォントに無い字は PNG で豆腐になる: {''.join(missing[:40])}",
+                              file=sys.stderr)
+                        status = max(status, 1)
             else:
                 print("WARN   PNG に変換できる道具（rsvg-convert・inkscape・ImageMagick・LibreOffice）が無い。SVG だけ書き出した",
                       file=sys.stderr)

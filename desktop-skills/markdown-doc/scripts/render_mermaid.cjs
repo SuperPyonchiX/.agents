@@ -80,7 +80,8 @@ async function launch() {
       }
       results.push(r);
     }
-    process.stdout.write(JSON.stringify({ results, blocked }));
+    const glyphs = await page.evaluate((c) => window.__glyphs(c), input.glyphs || []);
+    process.stdout.write(JSON.stringify({ results, blocked, glyphs }));
   } finally {
     await browser.close();
   }

@@ -28,7 +28,8 @@ missing に出す（その字は豆腐になる）。
     1  和文フォントはあるが、同梱フォントの収録外の字がある（その字だけ豆腐になる）
     2  和文フォントが無い（fontconfig が無くて調べられないときも）。画像の和文は読めない
 
-ほかのスクリプトからは ensure(text) を呼ぶ。依存は標準ライブラリのみ。
+ほかのスクリプトからは ensure(text) を呼ぶ（fontconfig を使う描画器向け）。Pillow で直接描くときは
+font_file() でフォントのファイルのパスを受け取る。依存は標準ライブラリのみ。
 """
 import argparse
 import base64
@@ -129,6 +130,38 @@ def ensure(text=None):
         have = bundled_chars()
         r["missing"] = sorted({c for c in text if ord(c) > 0x7E and not c.isspace() and c not in have})
     return r
+
+
+def font_file():
+    """和文を描ける TrueType/OpenType のファイルのパス（Pillow に直接渡す用）。無ければ None。
+
+    fontconfig を通さない。同梱フォントを一時フォルダ（無理なら ~/.local/share/fonts）に書き出して返す。
+    同梱フォントが無いときだけ、fc-match が返す和文フォントのファイルを返す。
+    """
+    if "file" in _cache:
+        return _cache["file"]
+    path = None
+    if os.path.exists(B64):
+        for directory in (os.path.join(tempfile.gettempdir(), "skill-ja-font"), _user_font_dir()):
+            try:
+                os.makedirs(directory, exist_ok=True)
+                cand = os.path.join(directory, TTF_NAME)
+                if not os.path.exists(cand):
+                    with open(B64, encoding="ascii") as f:
+                        data = base64.b64decode("".join(f.read().split()))
+                    with open(cand + ".part", "wb") as f:
+                        f.write(data)
+                    os.replace(cand + ".part", cand)
+                path = cand
+                break
+            except OSError:
+                continue
+    if path is None and shutil.which("fc-match"):
+        out = _run(["fc-match", "-f", "%{file}", ":lang=ja"])
+        if out and os.path.exists(out.strip()) and (japanese_fonts() or []):
+            path = out.strip()
+    _cache["file"] = path
+    return path
 
 
 def _ensure():

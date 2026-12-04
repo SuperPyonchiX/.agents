@@ -15,6 +15,8 @@
 
 終了コード:
     0 = 成功
+    3 = 画像はできたが、文字の入った図形の半分以上で文字が描かれていない（NO_TEXT。画素で判定）。
+        画像で文字を目視しない。render.json の text_check に図形の数と描かれていない文字列がある
     1 = 入力の pptx が無い、または変換手段はあったがすべて失敗した（stderr に方式ごとの理由）
     2 = 変換手段が無い、または必要なパッケージが無い（--sheet 指定時の Pillow を含む）。
         見た目は未確認のまま。納品時に「見た目未確認」と明記する。引数の誤りも argparse が 2 で止める
@@ -202,6 +204,55 @@ def _clean(out):
             os.remove(old)
 
 
+INK_DIFF = 90          # 背景との色の差がこれを超える画素を文字のインクとみなす
+INK_MIN_RATIO = 0.004  # 文字枠（縁を除いた内側）の中のインクの割合がこれ未満なら「文字が描かれていない」
+
+
+def text_ink(pptx, pngs):
+    """スライドの文字入りの図形ごとに、PNG の文字枠の中のインクの割合を数える。
+
+    和文フォントが無い環境では、変換器によって文字が1つも描かれないことがある（M365 Copilot で
+    draw.io の確認画像が実際にそうなった）。フォントの有無の自己申告ではなく、描けた結果を画素で見る。
+    豆腐（□）はインクがあるので通る。豆腐は目視で見つける。
+    返り値: {"checked": 図形の数, "blank": [(スライド番号, 文字列), ...]}。調べられなければ None
+    """
+    try:
+        from PIL import Image
+        from pptx import Presentation
+    except ImportError:
+        return None
+    prs = Presentation(pptx)
+    sw, sh = prs.slide_width, prs.slide_height
+    checked, blank = 0, []
+    for no, (slide, png) in enumerate(zip(prs.slides, pngs), 1):
+        with Image.open(png) as im:
+            im = im.convert("RGB")
+            W, H = im.size
+            for shp in slide.shapes:
+                if not getattr(shp, "has_text_frame", False) or not shp.text_frame.text.strip():
+                    continue
+                if shp.left is None or shp.width is None:
+                    continue
+                x0, y0 = shp.left / sw * W, shp.top / sh * H
+                w, h = shp.width / sw * W, shp.height / sh * H
+                box = (int(x0 + w * 0.04) + 1, int(y0 + h * 0.04) + 1, int(x0 + w * 0.96) - 1, int(y0 + h * 0.96) - 1)
+                if box[2] - box[0] < 3 or box[3] - box[1] < 3:
+                    continue
+                crop = im.crop(box)
+                counts = {}
+                b = crop.tobytes()
+                for i in range(0, len(b), 3):
+                    px = b[i:i + 3]
+                    counts[px] = counts.get(px, 0) + 1
+                bg = max(counts, key=counts.get)
+                total = sum(counts.values())
+                ink = sum(n for px, n in counts.items() if max(abs(px[i] - bg[i]) for i in range(3)) > INK_DIFF)
+                checked += 1
+                if ink / total < INK_MIN_RATIO:
+                    blank.append((no, shp.text_frame.text.strip().replace("\n", " ")[:20]))
+    return {"checked": checked, "blank": blank}
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("pptx")
@@ -247,12 +298,25 @@ def main():
         sheet = contact_sheet(dst, a.out) if a.sheet else None
         if sheet:
             print(sheet)
+        ink = text_ink(a.pptx, dst)
+        code = 0
+        if ink is None:
+            print("WARN: TEXT_UNCHECKED python-pptx か Pillow が無く、画像に文字が描けたかを確かめていない",
+                  file=sys.stderr)
+        elif ink["blank"] and len(ink["blank"]) * 2 >= ink["checked"]:
+            print(f"ERROR: NO_TEXT 文字の入った図形 {ink['checked']} 個のうち {len(ink['blank'])} 個で、画像に文字が"
+                  "描かれていない（和文フォントが無いなど）。画像で文字を目視しない。例: "
+                  + ", ".join(f"s{n}「{t}」" for n, t in ink["blank"][:5]), file=sys.stderr)
+            code = 3
+        elif ink["blank"]:
+            print("WARN: TEXT_FAINT 画像で文字が見当たらない図形がある（色が薄い・文字が小さいだけのことも多い）。"
+                  "その図形を画像で確かめる: " + ", ".join(f"s{n}「{t}」" for n, t in ink["blank"][:8]), file=sys.stderr)
         with open(os.path.join(a.out, "render.json"), "w", encoding="utf-8") as f:
-            json.dump({"status": "ok", "method": name, "dpi": a.dpi,
+            json.dump({"status": "ok" if code == 0 else "no_text", "method": name, "dpi": a.dpi,
                        "font_substitution": subst, "pptx": os.path.abspath(a.pptx),
-                       "sha256": sha256(a.pptx), "slides": dst, "sheet": sheet},
-                      f, ensure_ascii=False, indent=2)
-        return 0
+                       "sha256": sha256(a.pptx), "slides": dst, "sheet": sheet,
+                       "text_check": ink}, f, ensure_ascii=False, indent=2)
+        return code
     for r in reasons:
         print(r, file=sys.stderr)
     if failed:

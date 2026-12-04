@@ -46,9 +46,9 @@ render_mermaid.cjs がヘッドレス Chromium で描いて箱・線・ラベル
 
 終了コード: 0 = ERROR なし（WARN のみも 0） / 1 = ERROR あり
           2 = 引数の誤り・ファイルが読めない・Playwright か Chromium が無い・導入に失敗した
-          3 = ERROR なしだが、和文フォントが無く日本語を豆腐で描いた（NO_JA_FONT。文字の収まりは未確認）
+          3 = ERROR なしだが、図の日本語の半分以上がブラウザで空白か豆腐になった（NO_TEXT。字ごとに canvas に描いた画素で判定。文字の収まりは未確認）
 和文フォント: 図に日本語があれば、描く前に ja_font.py で和文フォントを探し、無ければ同梱の Noto Sans JP
-（assets/fonts/。SIL OFL 1.1）を入れる。それもできなければ NO_JA_FONT を出して終了コード 3
+（assets/fonts/。SIL OFL 1.1）を入れる。描けたかは画素で確かめ、描けていなければ NO_TEXT を出して終了コード 3
 外部への通信: しない（--install のときの npm を除く）。描画するページからの通信は
 render_mermaid.cjs / render_mermaid_py.py がすべて遮断する。遮断した通信があれば WARN で件数を出す。
 依存: Python は標準ライブラリのみ。別に Playwright（Node.js 版か Python 版）と Chromium
@@ -407,7 +407,9 @@ def render(diagrams, font, png, deps, node):
 
 def _render(diagrams, font, png, base, env):
     cmd = base + (["--png", os.path.abspath(png)] if png else [])
-    payload = json.dumps({"diagrams": diagrams, "font": font}, ensure_ascii=False)
+    text = "".join(d["src"] for d in diagrams)
+    glyphs = sorted({c for c in text if ord(c) > 0x7E and not c.isspace()})[:60]
+    payload = json.dumps({"diagrams": diagrams, "font": font, "glyphs": glyphs}, ensure_ascii=False)
     try:
         proc = subprocess.run(cmd, input=payload.encode("utf-8"), capture_output=True, env=env, timeout=600)
     except subprocess.TimeoutExpired:
@@ -489,10 +491,17 @@ def main():
     if data.get("blocked"):
         print(f"WARN: 描画中の外部への通信 {data['blocked']} 件を遮断した（図の表示に影響していないか --png で確かめる）")
     errors = warns = bad = 0
-    no_font = bool(font and font["status"] == "none")
+    # 文字が描けたかは、ブラウザの中で字ごとに描いた画素で判定する（フォントの有無の自己申告に頼らない）
+    g = data.get("glyphs") or {}
+    bad_glyphs = (g.get("blank") or []) + (g.get("tofu") or [])
+    no_font = bool(g.get("checked")) and len(bad_glyphs) * 2 >= g["checked"]
     if no_font:
-        print("WARN NO_JA_FONT 和文フォントが無く、日本語は豆腐で描かれた。CLIP・CLIPFONT の判定と --png の画像の文字は"
-              "当てにならない。図は「文字の収まりは未確認」と明記して提示する: " + font["detail"])
+        print(f"WARN NO_TEXT 図の日本語 {g['checked']} 字のうち {len(bad_glyphs)} 字が、ブラウザで空白か豆腐になった"
+              f"（空白 {''.join(g.get('blank') or [])[:20]} / 豆腐 {''.join(g.get('tofu') or [])[:20]}）。"
+              "CLIP・CLIPFONT の判定と --png の画像の文字は当てにならない。図は「文字の収まりは未確認」と明記して提示する"
+              + (f": {font['detail']}" if font else ""))
+    elif bad_glyphs:
+        print("WARN MISSING_GLYPH ブラウザで空白か豆腐になった字: " + "".join(bad_glyphs[:40]))
     elif font and font["missing"]:
         print("WARN MISSING_GLYPH 同梱フォントに無い字（その字は豆腐で測った）: " + "".join(font["missing"][:40]))
     for r in data["results"]:

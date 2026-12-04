@@ -110,7 +110,7 @@ description: 業務用 Markdown 文書を種別ごとの定型で作る（claude
 python scripts/check_mermaid.py <文書.md> [...] [--font "<読者のフォント>"] [--png <dir>] [--install]
 ```
 
-文書中の mermaid 図をヘッドレスの Chromium で描き（Node.js の playwright があれば `render_mermaid.cjs`、無ければ Python の playwright で `render_mermaid_py.py`）、描かれた箱・線・ラベルの座標から崩れを判定する。問題のある図だけを `<ファイル>:<行> <図の種類> <ERROR|WARN> <コード> <内容>` の1行で出し、最後に件数を1行出す。終了コード: 0=ERROR なし（WARN のみも 0）/ 1=ERROR あり / 2=引数の誤り・読めない・Playwright か Chromium が無い・導入に失敗した / 3=ERROR なしだが和文フォントが無く日本語を豆腐で描いた（NO_JA_FONT）。
+文書中の mermaid 図をヘッドレスの Chromium で描き（Node.js の playwright があれば `render_mermaid.cjs`、無ければ Python の playwright で `render_mermaid_py.py`）、描かれた箱・線・ラベルの座標から崩れを判定する。問題のある図だけを `<ファイル>:<行> <図の種類> <ERROR|WARN> <コード> <内容>` の1行で出し、最後に件数を1行出す。終了コード: 0=ERROR なし（WARN のみも 0）/ 1=ERROR あり / 2=引数の誤り・読めない・Playwright か Chromium が無い・導入に失敗した / 3=ERROR なしだが図の日本語の半分以上がブラウザで空白か豆腐になった（NO_TEXT。字ごとに描いた画素で判定）。
 
 | コード | 重大度 | 直し方の第一候補 |
 |---|---|---|
@@ -125,7 +125,7 @@ python scripts/check_mermaid.py <文書.md> [...] [--font "<読者のフォン�
 - `--font` は閲覧先のフォント（例 `Meiryo`）が分かっていて、文字の見切れを疑うときだけ付ける。mermaid は描いた環境のフォントで枠を決めるので、閲覧先のフォントが違うと見切れる
 - 線と箱を測れるのは flowchart・stateDiagram・classDiagram など。sequenceDiagram などは PARSE と CLIP だけを見る
 - 依存: Playwright（Node.js 版か Python 版）と Chromium。mermaid は同梱の `assets/mermaid.min.js`（v11、MIT。ライセンスは `assets/mermaid-LICENSE.txt`）を使う。Playwright 同梱の Chromium が無ければ、入っている chromium・google-chrome を探して使う。**依存は既定では入れない。** 終了コード 2 なら出力をユーザーに伝え、図は「未検査」と明記して提示し、検査済みと書かない。M365 では入れられない（通信できない）。claude.ai でパッケージ取得が許されているときだけ、`--install` を付けて1回だけ再実行してよい
-- 図に日本語があれば、描く前に `ja_font.py` が和文フォントを探し、無ければ同梱の Noto Sans JP（`assets/fonts/`。JIS 第1・第2水準に絞った版、SIL OFL 1.1 は `assets/fonts/NotoSansJP-OFL.txt`、収録字は `NotoSansJP-Regular-subset.chars.txt`）を `~/.local/share/fonts/` か一時フォルダに入れる（M365 は .ttf を受け付けないので base64 のテキスト `NotoSansJP-Regular-subset.ttf.b64.txt` で持つ）。終了コード 3（NO_JA_FONT）のときは、配置の検査は有効だが文字の収まりと `--png` の画像の文字は見ていない。図は「文字の収まりは未確認」と明記して提示し、「検査OK」と書かない。`ja_font.py` は単体でも `python scripts/ja_font.py [--text 文字列] [--json out.json]` で動く（0 = 和文フォントあり、1 = 同梱フォントに無い字がある、2 = 和文フォントなし）
+- 図に日本語があれば、描く前に `ja_font.py` が和文フォントを探し、無ければ同梱の Noto Sans JP（`assets/fonts/`。JIS 第1・第2水準に絞った版、SIL OFL 1.1 は `assets/fonts/NotoSansJP-OFL.txt`、収録字は `NotoSansJP-Regular-subset.chars.txt`）を `~/.local/share/fonts/` か一時フォルダに入れる（M365 は .ttf を受け付けないので base64 のテキスト `NotoSansJP-Regular-subset.ttf.b64.txt` で持つ）。終了コード 3（NO_TEXT）のときは、配置の検査は有効だが文字の収まりと `--png` の画像の文字は見ていない。図は「文字の収まりは未確認」と明記して提示し、「検査OK」と書かない。`ja_font.py` は単体でも `python scripts/ja_font.py [--text 文字列] [--json out.json]` で動く（0 = 和文フォントあり、1 = 同梱フォントに無い字がある、2 = 和文フォントなし）
 - `render_mermaid.cjs`・`render_mermaid_py.py`・`mermaid_measure.js`（ブラウザの中で座標を測る処理。両方から読む）は check_mermaid.py の部品で、単独では呼ばない
 
 ### check_knowhow.py（AIノウハウ記録だけ）
