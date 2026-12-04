@@ -19,7 +19,12 @@ git 管理外の取り込みスキルなど、description が 200 文字を超�
 --all は skills/ と desktop-skills/ を両方見る。同じ名前のスキルが desktop-skills/ にあれば
 そちら（デスクトップ用に書き換えた版）を使う。
 
+--upload は desktop-skills/upload.json に並べたスキルを、リポジトリの upload/<載せ先>/<name>.zip に
+固める（コミットして、そのままアップロードできるようにするための置き場）。zip の中の時刻は固定するので、
+中身が変わらなければ zip も変わらない。
+
 使い方:
+    python tools/pack_skill.py --upload                     # upload/m365/*.zip と upload/claude-ai/*.zip
     python tools/pack_skill.py --all
     python tools/pack_skill.py --all --target m365          # dist/m365/*.zip
     python tools/pack_skill.py skills/<name> [skills/<name> ...]
@@ -228,6 +233,17 @@ def m365_arcname(rel):
     return rel.as_posix()
 
 
+# zip の中の時刻を固定する。中身が同じなら zip のバイト列も同じになり、コミットの差分が出ない
+FIXED_TIME = (2026, 1, 1, 0, 0, 0)
+
+
+def _write(zf, arcname, data):
+    info = zipfile.ZipInfo(arcname, date_time=FIXED_TIME)
+    info.compress_type = zipfile.ZIP_DEFLATED
+    info.external_attr = 0o644 << 16
+    zf.writestr(info, data)
+
+
 def pack(skill_dir, out_dir, target="claude-ai"):
     """スキル1件を zip 化する。戻り値は (出力先パス, WARN のリスト)。"""
     skill_md = skill_dir / "SKILL.md"
@@ -249,10 +265,10 @@ def pack(skill_dir, out_dir, target="claude-ai"):
     out_dir.mkdir(parents=True, exist_ok=True)
     out_path = out_dir / f"{name}.zip"
     with zipfile.ZipFile(out_path, "w", zipfile.ZIP_DEFLATED) as zf:
-        zf.writestr(f"{prefix}SKILL.md", web_md)
+        _write(zf, f"{prefix}SKILL.md", web_md.encode("utf-8"))
         for path, rel in files:
             arc = m365_arcname(rel) if target == "m365" else rel.as_posix()
-            zf.write(path, f"{prefix}{arc}")
+            _write(zf, f"{prefix}{arc}", path.read_bytes())
     return out_path, warnings
 
 
@@ -280,6 +296,53 @@ def collect_all(repo_root):
     return [chosen[k] for k in sorted(chosen)]
 
 
+def upload():
+    """desktop-skills/upload.json に並べたスキルを upload/<載せ先>/<name>.zip に固める。"""
+    import json
+    repo_root = find_repo_root()
+    if repo_root is None:
+        print("ERROR  skills/ ディレクトリが見つからない", file=sys.stderr)
+        return 2
+    try:
+        plan = json.loads((repo_root / "desktop-skills" / "upload.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError) as e:
+        print(f"ERROR  desktop-skills/upload.json を読めない: {e}", file=sys.stderr)
+        return 2
+    available = {d.name: d for d in collect_all(repo_root)}
+    failed = 0
+    for target in TARGETS:
+        out_dir = repo_root / "upload" / target
+        names = plan.get(target, [])
+        # 一覧から外したスキルの zip を残さない
+        if out_dir.is_dir():
+            for old in out_dir.glob("*.zip"):
+                if old.stem not in names:
+                    old.unlink()
+                    print(f"削除   {old.relative_to(repo_root)}（upload.json に無い）")
+        for name in names:
+            if name not in available:
+                print(f"ERROR  {target}: {name} が skills/ にも desktop-skills/ にも無い")
+                failed += 1
+                continue
+            try:
+                out_path, warnings = pack(available[name], out_dir, target)
+            except SkillError as e:
+                print(f"ERROR  {target}: {name}: {e}")
+                failed += 1
+                continue
+            src = available[name].relative_to(repo_root).as_posix()
+            print(f"OK     {target}: {src} -> {out_path.relative_to(repo_root).as_posix()}")
+            for w in warnings:
+                print(f"WARN   {target}: {name}: {w}")
+    print()
+    if failed:
+        print(f"失敗 {failed} 件。上の ERROR を解消すること。")
+        return 1
+    print("upload/m365/ の zip は M365 Copilot の Agents > More agents > Upload skill、"
+          "upload/claude-ai/ の zip は claude.ai の Customize > Skills から1本ずつ上げる。")
+    return 0
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(
         description="スキルを claude.ai / M365 Copilot 用の zip に固める",
@@ -288,12 +351,18 @@ def main(argv=None):
     parser.add_argument("skill_dirs", nargs="*", type=Path, help="スキルディレクトリ")
     parser.add_argument("--all", action="store_true",
                         help="skills/ と desktop-skills/ 配下をすべて対象にする（同名は desktop-skills/ を優先）")
+    parser.add_argument("--upload", action="store_true",
+                        help="desktop-skills/upload.json のスキルを upload/<載せ先>/ に固める（両方の載せ先）")
     parser.add_argument("--target", choices=TARGETS, default="claude-ai",
                         help="送り先（既定: claude-ai）。zip の形が変わる")
     parser.add_argument("-o", "--out-dir", type=Path, default=None,
                         help="出力先（既定: claude-ai は dist、m365 は dist/m365）")
     args = parser.parse_args(argv)
 
+    if args.upload:
+        if args.all or args.skill_dirs:
+            parser.error("--upload は --all・スキルディレクトリと同時に指定できない")
+        return upload()
     if args.all and args.skill_dirs:
         parser.error("--all とスキルディレクトリは同時に指定できない")
     if not args.all and not args.skill_dirs:

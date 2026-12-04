@@ -43,6 +43,7 @@ graph LR
 ├── tools/
 │   └── pack_skill.py          ← claude.ai・M365 Copilot へアップロードする zip を作る（--target）
 ├── desktop-skills/            ← claude.ai・M365 Copilot のサンドボックス用に書き換えた版（後述）
+├── upload/                    ← アップロード用 zip（m365/・claude-ai/。pack_skill.py --upload で作る）
 ├── vendor/
 │   └── NOTICE.md              ← 外部から取り込んだスキルの出典・ライセンス・改変の記録
 └── skills/
@@ -201,14 +202,24 @@ claude.ai（Web・デスクトップアプリ）と Microsoft 365 Copilot は、
 
 載せないもの: operate-*（M365 はアプリの中の Copilot、claude.ai は組み込みの docx・pptx・xlsx・pdf と重なる）、コード系（Claude Code で使う）、手元の CLI・フォルダ・外部サービスが本体のもの。判断の経緯はプロジェクトの方針案（2026-12-04）にある。
 
-```bash
-# M365 Copilot 用（SKILL.md を zip のルートに置く形）
-python tools/pack_skill.py desktop-skills/visual-pptx-slides desktop-skills/drawio-diagram desktop-skills/markdown-doc desktop-skills/workflow-skill-architect skills/japanese-prose-polish skills/implementation-plan-grill --target m365
-# claude.ai 用（書き換えた4本を上げ直す）
-python tools/pack_skill.py desktop-skills/visual-pptx-slides desktop-skills/drawio-diagram desktop-skills/markdown-doc desktop-skills/workflow-skill-architect
+**アップロード用の zip はリポジトリの `upload/` にコミットしてある。** clone した PC からそのまま上げられる。
+
+```
+upload/
+├── m365/<name>.zip        ← M365 Copilot 用（SKILL.md が zip のルート）
+└── claude-ai/<name>.zip   ← claude.ai 用（zip のルートに <name>/）
 ```
 
-M365 の zip は `dist/m365/` に出る。Copilot の Agents > More agents > Add の横の一覧 > Upload skill から上げる。`--target m365` は M365 の制約（name の形式、本文 20,000 字未満、階層3、350 ファイル、受け付ける拡張子）を検査し、拡張子の無い LICENSE・NOTICE には .txt を付けて入れる。
+- M365 Copilot: Agents > More agents > Add の横の一覧 > Upload skill から1本ずつ上げる
+- claude.ai: Customize > Skills > 「+」> Upload a skill から1本ずつ上げる。同名のスキルがあれば先に削除する
+
+どのスキルを固めるかは `desktop-skills/upload.json` に書く。スキル（`skills/` か `desktop-skills/`）を直したら、作り直してスキルと一緒にコミットする。zip の中の時刻は固定しているので、中身が変わらなければ zip も変わらない。
+
+```bash
+python tools/pack_skill.py --upload
+```
+
+`--target m365` は M365 の制約（name の形式、本文 20,000 字未満、階層3、350 ファイル、受け付ける拡張子）を検査し、拡張子の無い LICENSE・NOTICE には .txt を付けて入れる。
 
 ## WEB版 Claude（claude.ai）へ反映する
 

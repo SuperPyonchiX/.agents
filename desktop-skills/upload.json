@@ -1,0 +1,18 @@
+{
+  "_説明": "python tools/pack_skill.py --upload で、ここに並べたスキルを upload/<載せ先>/<name>.zip に固める。desktop-skills/ に同名があればそちらを使う",
+  "m365": [
+    "visual-pptx-slides",
+    "drawio-diagram",
+    "markdown-doc",
+    "workflow-skill-architect",
+    "japanese-prose-polish",
+    "implementation-plan-grill"
+  ],
+  "claude-ai": [
+    "visual-pptx-slides",
+    "drawio-diagram",
+    "markdown-doc",
+    "workflow-skill-architect",
+    "japanese-prose-polish"
+  ]
+}
