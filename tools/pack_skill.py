@@ -1,5 +1,11 @@
 #!/usr/bin/env python3
-"""スキルディレクトリを claude.ai（WEB版）へアップロードできる zip に固める。
+"""スキルディレクトリを claude.ai（WEB版・デスクトップアプリ）か Microsoft 365 Copilot へ
+アップロードできる zip に固める。
+
+zip の形は送り先で違う。
+- claude.ai（--target claude-ai、既定）: zip のルート直下に `<skill-name>/`、その中に SKILL.md
+- M365 Copilot（--target m365）: zip のルート直下に SKILL.md（外側のフォルダを入れない）
+  出典: https://learn.microsoft.com/plugins/build-copilot-chat-skills
 
 claude.ai は zip のルート直下に `<skill-name>/` が来ることを要求する。
 また description の上限が 200 文字と、Agent Skills 仕様（1024 文字）より厳しい。
@@ -10,8 +16,12 @@ git 管理外の取り込みスキルなど、description が 200 文字を超�
 `metadata.web-description` を持つものに限り、zip 内の description をそれに差し替える。
 実体（skills/ 配下）は一切書き換えない。
 
+--all は skills/ と desktop-skills/ を両方見る。同じ名前のスキルが desktop-skills/ にあれば
+そちら（デスクトップ用に書き換えた版）を使う。
+
 使い方:
     python tools/pack_skill.py --all
+    python tools/pack_skill.py --all --target m365          # dist/m365/*.zip
     python tools/pack_skill.py skills/<name> [skills/<name> ...]
     python tools/pack_skill.py --all -o build
 
@@ -31,6 +41,22 @@ from pathlib import Path
 
 # claude.ai 側の description 上限。仕様の 1024 文字ではなくこちらに合わせる。
 WEB_DESCRIPTION_MAX_CHARS = 200
+
+# M365 Copilot の制約（2026-11 時点の Microsoft Learn）。
+# 本文 20,000 字は Copilot Chat では推奨、宣言型エージェントへの添付では必須なので ERROR にする。
+# 階層3・350ファイル・拡張子はエージェント添付の制約。Chat 単体では数値の記載が無いが、同じ値に合わせる。
+M365_BODY_MAX_CHARS = 20000
+M365_MAX_DEPTH = 3
+M365_MAX_FILES = 350
+M365_NAME = re.compile(r"^[a-z0-9]+(-[a-z0-9]+)*$")
+M365_ALLOWED_SUFFIXES = {
+    ".json", ".xml", ".yaml", ".yml", ".ini", ".config", ".utf8",
+    ".docx", ".doc", ".docm", ".pdf", ".txt", ".rtf", ".md",
+    ".ppt", ".pptx", ".ppsm", ".xlsx", ".xls", ".xlsm", ".csv", ".tsv",
+    ".html", ".htm", ".png", ".jpg", ".jpeg", ".gif", ".bmp", ".log",
+    ".py", ".js", ".mjs", ".cjs", ".ts", ".mts", ".sh", ".bash",
+}
+TARGETS = ("claude-ai", "m365")
 
 # zip に含めない。実行環境の残骸であってスキルの一部ではない。
 # "local" は git 管理外の資料置き場（cpp14-rule-reference の規約資料など、再配布不可のもの）。
@@ -166,47 +192,91 @@ def collect_files(skill_dir):
         yield path, rel
 
 
-def pack(skill_dir, out_dir):
-    """スキル1件を zip 化する。戻り値は出力先パス。"""
+def check_m365(name, skill_md_text, files):
+    """M365 Copilot の制約を検査する。戻り値は WARN の文言のリスト。違反は SkillError。"""
+    if not M365_NAME.match(name) or len(name) > 64:
+        raise SkillError(f"name `{name}` が M365 の形式（1-64字の小文字英数とハイフン）に合わない")
+    _, body = split_frontmatter(skill_md_text)
+    body_chars = len("\n".join(body))
+    if body_chars >= M365_BODY_MAX_CHARS:
+        raise SkillError(
+            f"SKILL.md の本文が {body_chars} 字。M365 は {M365_BODY_MAX_CHARS} 字未満。"
+            "詳細を references/ へ移すこと"
+        )
+    if len(files) + 1 > M365_MAX_FILES:
+        raise SkillError(f"ファイルが {len(files) + 1} 個。M365 の上限は {M365_MAX_FILES} 個")
+    warnings = []
+    for _, rel in files:
+        if len(rel.parts) - 1 > M365_MAX_DEPTH:
+            raise SkillError(f"{rel.as_posix()} の階層が深い。M365 の上限は {M365_MAX_DEPTH}")
+        if rel.suffix.lower() not in M365_ALLOWED_SUFFIXES:
+            warnings.append(f"{rel.as_posix()} は M365 の対応拡張子にない（アップロードで弾かれうる）")
+    return warnings
+
+
+def pack(skill_dir, out_dir, target="claude-ai"):
+    """スキル1件を zip 化する。戻り値は (出力先パス, WARN のリスト)。"""
     skill_md = skill_dir / "SKILL.md"
     if not skill_md.is_file():
         raise SkillError("SKILL.md がない")
 
     name = skill_dir.name
+    # description は両方とも 200 字以内に揃える（M365 の上限 1024 字にも収まる）
     web_md = build_web_skill_md(skill_md.read_text(encoding="utf-8"))
+    files = [(p, r) for p, r in collect_files(skill_dir) if r.as_posix() != "SKILL.md"]
+
+    warnings = []
+    if target == "m365":
+        warnings = check_m365(name, web_md, files)
+        prefix = ""  # M365 は SKILL.md をルートに置く
+    else:
+        prefix = f"{name}/"  # claude.ai はルート直下の <skill-name>/ を見る。ネストさせない。
 
     out_dir.mkdir(parents=True, exist_ok=True)
     out_path = out_dir / f"{name}.zip"
     with zipfile.ZipFile(out_path, "w", zipfile.ZIP_DEFLATED) as zf:
-        # claude.ai はルート直下の <skill-name>/ を見る。ネストさせない。
-        zf.writestr(f"{name}/SKILL.md", web_md)
-        for path, rel in collect_files(skill_dir):
-            if rel.as_posix() == "SKILL.md":
-                continue
-            zf.write(path, f"{name}/{rel.as_posix()}")
-    return out_path
+        zf.writestr(f"{prefix}SKILL.md", web_md)
+        for path, rel in files:
+            zf.write(path, f"{prefix}{rel.as_posix()}")
+    return out_path, warnings
 
 
-def find_skills_root(start):
-    """--all 用に skills/ ディレクトリを探す。
+def find_repo_root():
+    """--all 用に skills/ を持つディレクトリを探す。
 
     カレントからの相対でも、このスクリプトの位置からでも見つかるようにする。
     """
     for base in (Path.cwd(), Path(__file__).resolve().parent.parent):
-        candidate = base / "skills"
-        if candidate.is_dir():
-            return candidate
+        if (base / "skills").is_dir():
+            return base
     return None
+
+
+def collect_all(repo_root):
+    """skills/ と desktop-skills/ のスキルを集める。同名は desktop-skills/ を優先する。"""
+    chosen = {}
+    for sub in ("skills", "desktop-skills"):
+        root = repo_root / sub
+        if not root.is_dir():
+            continue
+        for d in root.iterdir():
+            if (d / "SKILL.md").is_file():
+                chosen[d.name] = d
+    return [chosen[k] for k in sorted(chosen)]
 
 
 def main(argv=None):
     parser = argparse.ArgumentParser(
-        description="スキルを claude.ai 用の zip に固める",
+        description="スキルを claude.ai / M365 Copilot 用の zip に固める",
         epilog="終了コード: 0 成功 / 1 検証エラー / 2 引数エラー",
     )
     parser.add_argument("skill_dirs", nargs="*", type=Path, help="スキルディレクトリ")
-    parser.add_argument("--all", action="store_true", help="skills/ 配下をすべて対象にする")
-    parser.add_argument("-o", "--out-dir", type=Path, default=Path("dist"), help="出力先（既定: dist）")
+    parser.add_argument("--all", action="store_true",
+                        help="skills/ と desktop-skills/ 配下をすべて対象にする（同名は desktop-skills/ を優先）")
+    parser.add_argument("--target", choices=TARGETS, default="claude-ai",
+                        help="送り先（既定: claude-ai）。zip の形が変わる")
+    parser.add_argument("-o", "--out-dir", type=Path, default=None,
+                        help="出力先（既定: claude-ai は dist、m365 は dist/m365）")
     args = parser.parse_args(argv)
 
     if args.all and args.skill_dirs:
@@ -214,12 +284,15 @@ def main(argv=None):
     if not args.all and not args.skill_dirs:
         parser.error("スキルディレクトリか --all を指定すること")
 
+    if args.out_dir is None:
+        args.out_dir = Path("dist") if args.target == "claude-ai" else Path("dist") / args.target
+
     if args.all:
-        root = find_skills_root(Path.cwd())
-        if root is None:
+        repo_root = find_repo_root()
+        if repo_root is None:
             print("ERROR  skills/ ディレクトリが見つからない", file=sys.stderr)
             return 2
-        targets = sorted(d for d in root.iterdir() if (d / "SKILL.md").is_file())
+        targets = collect_all(repo_root)
         if not targets:
             print("ERROR  skills/ 配下にスキルが1件もない", file=sys.stderr)
             return 2
@@ -233,19 +306,24 @@ def main(argv=None):
             failed += 1
             continue
         try:
-            out_path = pack(skill_dir, args.out_dir)
+            out_path, warnings = pack(skill_dir, args.out_dir, args.target)
         except SkillError as e:
             print(f"ERROR  {skill_dir.name}: {e}")
             failed += 1
         else:
             print(f"OK     {skill_dir.name} -> {out_path}")
+            for w in warnings:
+                print(f"WARN   {skill_dir.name}: {w}")
 
     print()
     print(f"成功 {len(targets) - failed} 件 / 失敗 {failed} 件")
     if failed:
         print("不合格。上の ERROR を解消すること。")
         return 1
-    print(f"{args.out_dir} の zip を claude.ai の Customize > Skills からアップロードする。")
+    if args.target == "m365":
+        print(f"{args.out_dir} の zip を M365 Copilot の Agents > More agents > Upload skill からアップロードする。")
+    else:
+        print(f"{args.out_dir} の zip を claude.ai の Customize > Skills からアップロードする。")
     return 0
 
 
