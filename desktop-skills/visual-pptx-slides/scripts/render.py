@@ -27,6 +27,8 @@
        Noto Sans CJK JP / IPAexGothic に置き換えて描く（render.json の font_substitution に記録）。
 どちらの方式でも、theme のフォントが無い PC では代替フォントで描かれる。フォントの有無は調べないので、
 render.json の font_substitution が "unknown" のときは「代替の有無は未確認」と扱う。
+Linux で和文フォントが1つも無ければ、ja_font.py が同梱の Noto Sans JP を入れてから描く
+（font_substitution に "+bundled-noto-sans-jp"）。それもできなければ "no-ja-font" と WARN を出す。
 """
 import argparse
 import glob
@@ -39,13 +41,16 @@ import subprocess
 import sys
 import tempfile
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import ja_font  # noqa: E402  和文フォントが無ければ同梱の Noto Sans JP を入れる
+
 SW_IN, SH_IN = 13.333, 7.5
 FONT_ALIASES = {
-    "BIZ UDPGothic": ["Noto Sans CJK JP", "IPAexGothic", "IPAPGothic"],
-    "BIZ UDPゴシック": ["Noto Sans CJK JP", "IPAexGothic", "IPAPGothic"],
-    "Meiryo UI": ["Noto Sans CJK JP", "IPAexGothic"],
-    "メイリオ": ["Noto Sans CJK JP", "IPAexGothic"],
-    "Yu Gothic UI": ["Noto Sans CJK JP", "IPAexGothic"],
+    "BIZ UDPGothic": ["Noto Sans CJK JP", "Noto Sans JP", "IPAexGothic", "IPAPGothic"],
+    "BIZ UDPゴシック": ["Noto Sans CJK JP", "Noto Sans JP", "IPAexGothic", "IPAPGothic"],
+    "Meiryo UI": ["Noto Sans CJK JP", "Noto Sans JP", "IPAexGothic"],
+    "メイリオ": ["Noto Sans CJK JP", "Noto Sans JP", "IPAexGothic"],
+    "Yu Gothic UI": ["Noto Sans CJK JP", "Noto Sans JP", "IPAexGothic"],
 }
 
 
@@ -74,7 +79,7 @@ def _run(cmd, timeout, **kw):
         raise Failed(f"{os.path.basename(cmd[0])} を起動できない: {e}")
 
 
-def _fontconfig(tmp):
+def _fontconfig(tmp, font_dir=None):
     alias = "".join(
         f"<alias binding=\"same\"><family>{k}</family><prefer>"
         + "".join(f"<family>{f}</family>" for f in v)
@@ -84,7 +89,8 @@ def _fontconfig(tmp):
     with open(path, "w", encoding="utf-8") as f:
         f.write("<?xml version=\"1.0\"?><!DOCTYPE fontconfig SYSTEM \"fonts.dtd\"><fontconfig>"
                 "<include ignore_missing=\"yes\">/etc/fonts/fonts.conf</include>"
-                f"{alias}</fontconfig>")
+                + (f"<dir>{font_dir}</dir>" if font_dir else "")
+                + f"{alias}</fontconfig>")
     return path
 
 
@@ -101,8 +107,15 @@ def via_libreoffice(pptx, tmp, dpi):
     env = dict(os.environ)
     subst = "unknown"
     if sys.platform.startswith("linux"):
-        env["FONTCONFIG_FILE"] = _fontconfig(tmp)
+        font = ja_font.ensure()
+        env["FONTCONFIG_FILE"] = _fontconfig(tmp, font.get("font_dir"))
         subst = "linux-fontconfig-alias"
+        if font["status"] == "bundled":
+            subst += "+bundled-noto-sans-jp"
+        elif font["status"] == "none":
+            subst = "no-ja-font"
+            print("WARN: 和文フォントが無く、画像の和文は豆腐（□）か空白になる。文字は目視しない: "
+                  + font["detail"], file=sys.stderr)
     profile = pathlib.Path(tmp, "profile").resolve().as_uri()
     r = _run([soffice, f"-env:UserInstallation={profile}", "--headless", "--convert-to", "pdf",
               "--outdir", tmp, pptx], 240, env=env)

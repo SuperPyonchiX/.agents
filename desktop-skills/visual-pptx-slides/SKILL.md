@@ -12,7 +12,7 @@ description: 図解が主役のスライドを .pptx で作る（claude.ai・M36
 これは claude.ai（Web・デスクトップアプリ）と Microsoft 365 Copilot のサンドボックスで動かすための版。CLI 版（Claude Code など）との違いは4点。
 
 1. **ユーザーの PC には触れない。** 素材はチャットに添付されたファイルから読み、成果物はダウンロードできるファイルとして渡す。
-2. **画像化は LibreOffice だけ。** PowerPoint は無い。和文フォントの有無を `scripts/check_fonts.py` で先に調べ、結果で目視の範囲を変える（手順4）。
+2. **画像化は LibreOffice だけ。** PowerPoint は無い。和文フォントの有無を `scripts/check_fonts.py` で先に調べ、結果で目視の範囲を変える（手順4）。和文フォントが1つも無い環境（M365 Copilot で実際にあった）では、同梱の Noto Sans JP を入れて substitute にする。
 3. **通信と追加インストールは無いものとする。** M365 は実行時に通信できず pip も使えない。python-pptx・Pillow・LibreOffice は両方の環境に入っている前提で、無ければ止まる。
 4. **会話をまたいで作業フォルダは残らない。** 続きをやるときは、前回渡した outline.md と build_deck.py を添付してもらう。
 
@@ -163,11 +163,12 @@ slides-work/<deck名>/
 
 ```
 python <SKILL_DIR>/scripts/check_fonts.py [--theme <theme.json>] [--json fonts.json]
+python <SKILL_DIR>/scripts/ja_font.py [--text 文字列] [--json out.json]   # check_fonts.py と render.py が呼ぶ。単体で使うことは少ない
 python <SKILL_DIR>/scripts/check_deck.py out/deck.pptx [--json check.json]
 python <SKILL_DIR>/scripts/render.py out/deck.pptx --out render [--dpi 80] [--sheet]
 python <SKILL_DIR>/assets/examples/navy_diagram_deck.py   # 見本の生成（改修時の回帰確認にも使う。作業フォルダで実行）
 ```
 
-check_fonts.py：theme のフォントがこの環境で描けるかを調べる（0 = exact、1 = substitute、2 = none。fontconfig が無いときも 2）。check_deck.py：はみ出し・スライド外・小さすぎる文字・タイトル2行・泣き別れ・重なり・文字過多・theme 外の色・結論帯の有無を判定する（0 = ERROR なし、1 = ERROR あり、2 = 検査不能）。render.py：スライドごとの PNG と一覧、方式と sha256 を記録した render.json を作る（0 = 成功、1 = 入力の pptx が無い・変換手段はあったがすべて失敗、2 = 変換手段なし・`--sheet` で Pillow なし・引数の誤り）。
+check_fonts.py：theme のフォントがこの環境で描けるかを調べる（0 = exact、1 = substitute、2 = none。fontconfig が無いときも 2）。和文フォントが1つも無ければ、先に ja_font.py が同梱の Noto Sans JP（`assets/fonts/`。JIS 第1・第2水準に絞った版、SIL OFL 1.1 は `assets/fonts/NotoSansJP-OFL.txt`、収録字は `NotoSansJP-Regular-subset.chars.txt`）を `~/.local/share/fonts/` に入れる。M365 が .ttf を受け付けないので base64 のテキスト（`NotoSansJP-Regular-subset.ttf.b64.txt`）で持つ。ja_font.py：0 = 和文フォントあり、1 = 同梱フォントに無い字がある、2 = 和文フォントなし。check_deck.py：はみ出し・スライド外・小さすぎる文字・タイトル2行・泣き別れ・重なり・文字過多・theme 外の色・結論帯の有無を判定する（0 = ERROR なし、1 = ERROR あり、2 = 検査不能）。render.py：スライドごとの PNG と一覧、方式と sha256 を記録した render.json を作る。和文フォントが用意できなければ render.json の font_substitution が `no-ja-font` になり WARN を出す（0 = 成功、1 = 入力の pptx が無い・変換手段はあったがすべて失敗、2 = 変換手段なし・`--sheet` で Pillow なし・引数の誤り）。
 
 `navy_parts.py` は枠（`setup` `cover` `frame` `finish` と型 A〜I の部品）、`diagram_core.py` は図（`Canvas` に描いて `to_pptx(slide)` / `to_svg()`）。`slidekit.py` は両者の土台（python-pptx の薄い包み・theme の読み込み・図形の命名）で、`frame()` の戻り値はその Slide。数値のグラフ（`bar_ranking` `column_compare` `gantt` `matrix`）だけはここの関数を直接呼ぶ（引数は各関数の docstring）。どれも build_deck から import して使い、直接は実行しない。

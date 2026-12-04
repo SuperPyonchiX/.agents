@@ -200,6 +200,8 @@ claude.ai（Web・デスクトップアプリ）と Microsoft 365 Copilot は、
 | `japanese-prose-polish` | skills | M365（claude.ai は導入済み） | なし |
 | `implementation-plan-grill` | skills | M365 | なし |
 
+M365 Copilot のサンドボックスには和文フォントが無いことがある（2026-12-04、確認用の画像から日本語が消えた）。そのため書き換え版の図・スライド・mermaid の3本は、Noto Sans JP（JIS 第1・第2水準に絞った版、SIL OFL 1.1）を同梱し、和文フォントが無いときだけ `scripts/ja_font.py` が入れて使う。入れられなければ検査が終了コード 3 などで「文字は未確認」と返す。
+
 載せないもの: operate-*（M365 はアプリの中の Copilot、claude.ai は組み込みの docx・pptx・xlsx・pdf と重なる）、コード系（Claude Code で使う）、手元の CLI・フォルダ・外部サービスが本体のもの。判断の経緯はプロジェクトの方針案（2026-12-04）にある。
 
 **アップロード用の zip はリポジトリの `upload/` にコミットしてある。** clone した PC からそのまま上げられる。

@@ -24,8 +24,14 @@ draw.io と違うもの（目視ではここを割り引く）:
 
 終了コード:
     0  書き出した（--png で PNG に変換できなかったときも SVG は書き出して 0。標準エラーに理由を出す）
-    1  描けない要素がある（source / target の無い線など）。SVG は書き出す
+    1  描けない要素がある（source / target の無い線など）か、同梱フォントに無い字がある（その字は PNG で豆腐）。
+       SVG は書き出す
     2  読めない・引数の誤り・ページ番号が範囲外
+    3  NO_JA_FONT: --png で、和文フォントが無く同梱フォントも使えなかった。PNG の日本語は描かれていない
+       （豆腐か空白）。PNG で文字を目視してはいけない。配置の検査（check_layout.py）は SVG で行えるので有効
+
+和文フォント: --png のときは、先に ja_font.py で和文フォントを探し、無ければ同梱の Noto Sans JP
+（assets/fonts/。SIL OFL 1.1）を入れてから PNG にする。
 
 依存は標準ライブラリのみ。PNG 化には rsvg-convert・inkscape・magick（ImageMagick 7）・convert（6）・
 LibreOffice のどれかを使う（この順に試し、最初に成功したもの）。どれも無ければ SVG だけにする。
@@ -43,6 +49,7 @@ import tempfile
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from check_drawio import load_models  # noqa: E402
 from check_layout import abs_rects, cells_of  # noqa: E402
+import ja_font  # noqa: E402
 
 for _stream in (sys.stdout, sys.stderr):
     try:
@@ -51,7 +58,7 @@ for _stream in (sys.stdout, sys.stderr):
         pass
 
 MARGIN = 20
-FONT = "'BIZ UDPGothic','Noto Sans CJK JP','IPAPGothic','Yu Gothic',sans-serif"
+FONT = "'BIZ UDPGothic','Noto Sans CJK JP','Noto Sans JP','IPAPGothic','Yu Gothic',sans-serif"
 
 
 def style_of(cell):
@@ -284,6 +291,11 @@ def render_page(model):
         body.append(draw_edge(cid, c, pts))
     xs = [r[0] for r in rects.values()] + [r[0] + r[2] for r in rects.values()] + [p[0] for p in all_pts]
     ys = [r[1] for r in rects.values()] + [r[1] + r[3] for r in rects.values()] + [p[1] for p in all_pts]
+    # 線のラベル（<switch> の <image>）が箱と線の外にはみ出すことがあるので、描く範囲に含める
+    for m in re.finditer(r'<image x="([-\d.]+)" y="([-\d.]+)" width="([\d.]+)" height="([\d.]+)"', "".join(body)):
+        bx, by, bw, bh = (float(v) for v in m.groups())
+        xs += [bx, bx + bw]
+        ys += [by, by + bh]
     if not xs:
         return None, ["描く要素が無い"]
     minx, miny = min(xs) - MARGIN, min(ys) - MARGIN
@@ -356,6 +368,7 @@ def main(argv=None):
         return 2
     prefix = args.out or os.path.splitext(args.drawio)[0]
     status = 0
+    font = None
     for p in pages:
         _, model = models[p - 1]
         svg, problems = render_page(model)
@@ -370,9 +383,25 @@ def main(argv=None):
         print(f"OK     {svg_path}")
         if args.png:
             png_path = f"{prefix}-{p}.png"
+            # 和文フォントが無いと PNG の日本語は豆腐か空白になる（M365 Copilot で実際に起きた）。
+            # 変換の前に用意し、用意できなければ「文字を目視できない」ことを終了コード 3 で返す
+            text = "".join(html.unescape(t) for t in re.findall(r"<text[^>]*>([^<]*)</text>", svg))
+            needs_ja = any(ord(c) > 0x7E for c in text)
+            if needs_ja:
+                font = ja_font.ensure(text)
+                if font["status"] == "bundled":
+                    print(f"INFO   {font['detail']}", file=sys.stderr)
             used = to_png(svg_path, png_path, args.scale)
             if used:
                 print(f"OK     {png_path}（{used}）")
+                if needs_ja and font["status"] == "none":
+                    print(f"ERROR  NO_JA_FONT p{p}: 和文フォントが無く、PNG の日本語は描かれていない（豆腐か空白）。"
+                          f"PNG で文字を目視しない。{font['detail']}", file=sys.stderr)
+                    status = 3
+                elif needs_ja and font["missing"]:
+                    print("WARN   MISSING_GLYPH p{}: 同梱フォントに無い字は PNG で豆腐になる: {}".format(
+                        p, "".join(font["missing"][:40])), file=sys.stderr)
+                    status = max(status, 1)
             else:
                 print("WARN   PNG に変換できる道具（rsvg-convert・inkscape・ImageMagick・LibreOffice）が無い。SVG だけ書き出した",
                       file=sys.stderr)

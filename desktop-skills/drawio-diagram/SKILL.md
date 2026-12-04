@@ -85,6 +85,10 @@ for 周回 in 1..3:
     D5: （D2・D4 が全ページ終了コード 0 のときだけ）PNG を描き、画像として開いて次を確かめる
         python scripts/render_preview.py <名前>.drawio --all-pages --png
         PNG にできない（WARN が出る）ときは目視を省き、「目視未確認・機械検査のみ合格」として D6 へ
+        和文フォントが無ければ同梱の Noto Sans JP を入れてから描く（標準エラーに INFO）
+        終了コード 3（NO_JA_FONT）→ PNG の日本語は描かれていない（豆腐か空白）。PNG を開いても文字は見ない。
+          並び・線の交差だけ見て、報告に「PNG の文字は描けず未確認（配置は機械検査で合格）」と書く
+        MISSING_GLYPH（WARN）→ 同梱フォントに無い字がその箇所だけ豆腐になる。その字の見た目は未確認と書く
         - 依頼どおりの並び・向きになっているか（レーンや層の順、左右の位置）
         - 線の交差が多すぎて流れが追えない箇所が無いか
         （ERROR が残る周では PNG を書き出さない。直したあとに作り直すことになる）
@@ -103,7 +107,7 @@ else:
     3周しても直す点が残る → 残った点を添えて現状を提示し、判断を仰ぐ
 ```
 
-**完了条件**: `check_drawio.py --spec` と全ページの `check_layout.py` が終了コード 0 で、PNG を目で見て直す点が無いこと。**機械検査に ERROR が残ったまま「完成」と報告しない。**
+**完了条件**: `check_drawio.py --spec` と全ページの `check_layout.py` が終了コード 0 で、PNG を目で見て直す点が無いこと。**機械検査に ERROR が残ったまま「完成」と報告しない。** 配置検査（check_layout）の合格は文字が描けたことを意味しない。PNG を開いて文字が読めることを確かめてから「検査OK」と書く。
 
 ### D6: 納品
 
@@ -117,6 +121,7 @@ else:
 - **書き出した画像を見ずに完成とすること。** 構造検査の合格は見た目の合格ではない。
 - **検査の ERROR を「軽微」「読みやすさに支障なし」と自分で判断して残すこと。** 直すか、直せなければ残った ERROR をそのまま報告する。
 - `render_preview.py` の画像を「draw.io で書き出した画像」と言って渡すこと。
+- **文字の無い PNG・豆腐の PNG を、注記なしで「確認用の画像」として渡すこと。** 終了コード 3 のときは、文字が描けていないことを画像の横に必ず書く。
 - **MCP サーバーや外部の図作成サービス（diagrams.net の Web 版を含む）に図の内容を送ること。** 描画はサンドボックスの中で行う。
 - 圧縮形式（base64）で `.drawio` を書くこと。差分が読めなくなる。
 - **`.drawio` の座標や経由点を手で書き換えて崩れを直すこと。** 次に生成し直すと消える。直すのは spec.json。完成後にユーザーが手で整えるのは自由
@@ -130,12 +135,14 @@ else:
 |---|---|---|---|
 | `layout_from_spec.py` | D1 | `python scripts/layout_from_spec.py <file.spec.json> -o <file.drawio>` | 0 生成した / 1 経路の見つからない線がある（生成はする）/ 2 spec.json の誤り |
 | `check_drawio.py` | D2 | `python scripts/check_drawio.py <file.drawio> [--spec <file.spec.json>]` | 0 ERROR なし / 1 ERROR あり / 2 読めない |
-| `render_preview.py` | D3・D5 | `python scripts/render_preview.py <file.drawio> [-o 接頭辞] [--page N \| --all-pages] [--png] [--scale 2]` | 0 描いた（PNG にできなかったときも SVG は描いて 0、標準エラーに WARN）/ 1 描けない線がある（SVG は描く）/ 2 読めない・ページ番号が範囲外 |
+| `render_preview.py` | D3・D5 | `python scripts/render_preview.py <file.drawio> [-o 接頭辞] [--page N \| --all-pages] [--png] [--scale 2]` | 0 描いた（PNG にできなかったときも SVG は描いて 0、標準エラーに WARN）/ 1 描けない線がある・同梱フォントに無い字がある（SVG は描く）/ 2 読めない・ページ番号が範囲外 / 3 和文フォントが用意できず PNG の日本語が描けていない |
+| `ja_font.py` | D5（render_preview.py が呼ぶ） | `python scripts/ja_font.py [--text 文字列] [--text-file F] [--json out.json]` | 0 和文フォントあり（system・bundled）/ 1 同梱フォントに無い字がある / 2 和文フォントが無い |
 | `check_layout.py` | D4 | `python scripts/check_layout.py <file.drawio> <file-N.svg> [--page N]` | 0 問題なし / 1 崩れあり / 2 読めない・座標を対応づけられない |
 
 - `layout_from_spec.py` は箱を spec.json の `at`・`near` か grid で置き、箱と枠の見出しの文字を避ける直交経路を探して経由点まで固定する。`layout: "sequence"` のページは同じディレクトリの `layout_sequence.py`（単体では実行しない）が変換し、応答の対応が取れないときは WARN を出す（終了コードは変えない）
 - `check_drawio.py` は id・参照・重なり・見出し帯へのかぶり・ラベルの背景色・文字化けと、`--spec` の要件（箱・置き場所・ラベル・線・並び順）を照合する。空ラベルは WARN
 - `render_preview.py` は .drawio から check_layout.py が読める SVG（要素ごとの `data-cell-id` の g、箱の rect、線の path、ラベルの外接矩形）を描く。線は出入口と経由点を結ぶ折れ線で、draw.io と同じ座標になる。文字・角丸・図形の細部は近似。`check_drawio.py` と `check_layout.py` を import するので同じディレクトリに置く
+- `ja_font.py` は fc-list で和文フォントを探し、無ければ同梱の Noto Sans JP（`assets/fonts/`。JIS 第1・第2水準に絞った版、SIL OFL 1.1 は `assets/fonts/NotoSansJP-OFL.txt`）を `~/.local/share/fonts/` か一時フォルダに書き出して使う。M365 は .ttf を受け付けないので base64 のテキストで持つ（`NotoSansJP-Regular-subset.ttf.b64.txt`。収録字は `NotoSansJP-Regular-subset.chars.txt`）
 - `check_layout.py` は描いた SVG から描画後の線とラベルの位置を取り出し、THROUGH・INSIDE・TOUCH・OVERLAP・PARALLEL・HEADER・BORDER・JOG・LABEL を ERROR にする（直し方は D2〜D5 の「直す」）。`check_drawio.py` を import するので同じディレクトリに置く
 
 ## 参照ファイル

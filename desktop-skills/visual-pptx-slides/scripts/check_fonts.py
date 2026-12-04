@@ -14,8 +14,11 @@ claude.ai や Microsoft 365 Copilot のサンドボックスは Linux で、them
 終了コード:
     0  exact       theme のフォントがそのまま入っている。画像の文字幅は PowerPoint とほぼ同じ
     1  substitute  theme のフォントは無いが和文フォントがある。画像は描けるが文字幅がずれる
-    2  none        和文フォントが無い、または fc-list / fc-match が無くて調べられない。
+    2  none        和文フォントが無く同梱フォントも使えない、または fc-list / fc-match が無くて調べられない。
                    画像での文字の確認はできない（配置と色だけ見る）
+
+和文フォントが1つも無いときは、ja_font.py で同梱の Noto Sans JP（assets/fonts/。SIL OFL 1.1）を
+~/.local/share/fonts/ に入れてから判定する。入れられれば substitute になる。
 
 依存は標準ライブラリのみ。fontconfig（fc-list・fc-match）を使う。
 """
@@ -28,10 +31,13 @@ import subprocess
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+import ja_font  # noqa: E402
+
 DEFAULT_THEME = os.path.join(HERE, "..", "assets", "themes", "navy.json")
 
 # render.py の FONT_ALIASES と同じ候補。差し替え先として使われる順
-SUBSTITUTES = ["Noto Sans CJK JP", "IPAexGothic", "IPAPGothic"]
+SUBSTITUTES = ["Noto Sans CJK JP", "Noto Sans JP", "IPAexGothic", "IPAPGothic"]
 
 
 def _run(cmd):
@@ -86,6 +92,10 @@ def main(argv=None):
         except (OSError, ValueError) as e:
             print(f"ERROR  theme を読めない: {e}", file=sys.stderr)
             return 2
+        # 和文フォントが1つも無ければ、同梱の Noto Sans JP を ~/.local/share/fonts/ に入れる（substitute になる）
+        bundled = ja_font.ensure()
+        if bundled["status"] == "bundled":
+            print("INFO: " + bundled["detail"], file=sys.stderr)
         families = installed_families() or set()
         ja = japanese_families() or []
         missing = [f for f in wanted if f not in families]

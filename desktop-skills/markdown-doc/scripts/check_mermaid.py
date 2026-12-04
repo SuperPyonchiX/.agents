@@ -46,6 +46,9 @@ render_mermaid.cjs がヘッドレス Chromium で描いて箱・線・ラベル
 
 終了コード: 0 = ERROR なし（WARN のみも 0） / 1 = ERROR あり
           2 = 引数の誤り・ファイルが読めない・Playwright か Chromium が無い・導入に失敗した
+          3 = ERROR なしだが、和文フォントが無く日本語を豆腐で描いた（NO_JA_FONT。文字の収まりは未確認）
+和文フォント: 図に日本語があれば、描く前に ja_font.py で和文フォントを探し、無ければ同梱の Noto Sans JP
+（assets/fonts/。SIL OFL 1.1）を入れる。それもできなければ NO_JA_FONT を出して終了コード 3
 外部への通信: しない（--install のときの npm を除く）。描画するページからの通信は
 render_mermaid.cjs / render_mermaid_py.py がすべて遮断する。遮断した通信があれば WARN で件数を出す。
 依存: Python は標準ライブラリのみ。別に Playwright（Node.js 版か Python 版）と Chromium
@@ -64,6 +67,9 @@ for _stream in (sys.stdout, sys.stderr):
         _stream.reconfigure(encoding="utf-8", errors="replace")
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+import ja_font  # noqa: E402  和文フォントが無ければ同梱の Noto Sans JP を入れる
+
 RENDERER = os.path.join(HERE, "render_mermaid.cjs")
 RENDERER_PY = os.path.join(HERE, "render_mermaid_py.py")
 INSTALL_HINT = """\
@@ -445,6 +451,13 @@ def main():
         print("mermaid: 図なし")
         return 0
 
+    # 和文フォントが無いと Chromium は日本語を豆腐で描き、枠の大きさも --png の画像の文字も当てにならない
+    # （M365 Copilot で実際に起きた）。描く前に用意する。ja_font が FONTCONFIG_FILE を設定したときは
+    # 下の render() が os.environ を引き継ぐので Chromium にも効く
+    text = "".join(d["src"] for d in diagrams)
+    font = ja_font.ensure(text) if any(ord(c) > 0x7E for c in text) else None
+    if font and font["status"] == "bundled":
+        print("INFO: " + font["detail"])
     data = render(diagrams, a.font, a.png, a.deps, node)
     # 依存が無ければ入れて描き直す。npm パッケージ → Chromium の順に、それぞれ1回まで
     for _ in range(2):
@@ -476,6 +489,12 @@ def main():
     if data.get("blocked"):
         print(f"WARN: 描画中の外部への通信 {data['blocked']} 件を遮断した（図の表示に影響していないか --png で確かめる）")
     errors = warns = bad = 0
+    no_font = bool(font and font["status"] == "none")
+    if no_font:
+        print("WARN NO_JA_FONT 和文フォントが無く、日本語は豆腐で描かれた。CLIP・CLIPFONT の判定と --png の画像の文字は"
+              "当てにならない。図は「文字の収まりは未確認」と明記して提示する: " + font["detail"])
+    elif font and font["missing"]:
+        print("WARN MISSING_GLYPH 同梱フォントに無い字（その字は豆腐で測った）: " + "".join(font["missing"][:40]))
     for r in data["results"]:
         path, line = where[r["id"]]
         found = check(r)
@@ -492,10 +511,14 @@ def main():
             errors += sev == "ERROR"
             warns += sev == "WARN"
     if not bad:
+        if no_font:
+            print(f"mermaid: {len(diagrams)} 枚を検査、配置の問題なし（和文フォントが無く、文字の収まりは未確認）")
+            return 3
         print(f"mermaid: {len(diagrams)} 枚を検査、問題なし")
         return 0
-    print(f"mermaid: {len(diagrams)} 枚中 {bad} 枚に ERROR {errors} 件 / WARN {warns} 件")
-    return 1 if errors else 0
+    print(f"mermaid: {len(diagrams)} 枚中 {bad} 枚に ERROR {errors} 件 / WARN {warns} 件"
+          + ("（和文フォントが無く、文字の収まりは未確認）" if no_font else ""))
+    return 1 if errors else (3 if no_font else 0)
 
 
 if __name__ == "__main__":

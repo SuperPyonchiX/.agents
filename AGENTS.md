@@ -104,6 +104,7 @@ MIT / BSD / Apache-2.0 の条件は著作権表示とライセンス全文を残
 - `name` とディレクトリ名は `skills/` 側と同じにする。description は200文字以内（両方に通る）
 - `skills/` 側を直したら、`desktop-skills/` 側に同じ直しが要るかを確かめる
 - `upload/` のアップロード用 zip に入っているスキル（`desktop-skills/upload.json`）を直したら、`python tools/pack_skill.py --upload` で作り直して同じコミットに入れる
+- `scripts/ja_font.py` と `assets/fonts/`（同梱の和文フォント）は drawio-diagram・visual-pptx-slides・markdown-doc に同じものを置いている。直すときは3か所をそろえる
 - 検証は `validate_skill.py` に加えて `python desktop-skills/workflow-skill-architect/scripts/check_platform.py desktop-skills/<name> --target both` を通す
 
 ## 変更後に必ず実行すること

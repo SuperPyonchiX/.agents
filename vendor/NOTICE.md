@@ -122,6 +122,18 @@
 claude.ai・M365 Copilot のサンドボックス（M365 は実行時に通信できない）で mermaid 図を検査するために同梱した。
 CLI 版の `skills/markdown-doc` は従来どおり npm から入れる。更新するときは同じ手順で取り直し、版をここに書く。
 
+### desktop-skills の和文フォント（Noto Sans JP のサブセット）
+
+| | |
+|---|---|
+| 出典 | Google Fonts の Noto Sans JP（Regular）。npm の `@expo-google-fonts/noto-sans-jp@0.4.4` に入っている `NotoSansJP_400Regular.ttf` から取った（取得日 2026-12-04） |
+| ライセンス | SIL Open Font License 1.1（Copyright 2014-2021 Adobe, with Reserved Font Name 'Source'）。全文は各スキルの `assets/fonts/NotoSansJP-OFL.txt` |
+| 置き場所 | `desktop-skills/{drawio-diagram,visual-pptx-slides,markdown-doc}/assets/fonts/`（3つとも同じ） |
+| 改変 | あり。`pyftsubset` で ASCII・JIS X 0208（第1・第2水準）・半角カナ・よく使う記号の 7,077 字に絞り、ヒントを外した（`--layout-features='*' --no-hinting`）。フォント名は元のまま（"Source" を含まないので OFL の予約名に当たらない）。M365 Copilot が .ttf を受け付けないため base64 のテキストにした（`NotoSansJP-Regular-subset.ttf.b64.txt`、元の ttf の sha256 は bbaac24acaa7394745a5a2d6fb942bb7627d98070fc596cb40e2d207874045ae）。収録字の一覧は `NotoSansJP-Regular-subset.chars.txt` |
+
+M365 Copilot のサンドボックスに和文フォントが無く、確認用の画像から日本語が消えた（2026-12-04）ために同梱した。
+`scripts/ja_font.py` が、和文フォントが無いときだけ書き出して使う。作り直すときは同じ手順でサブセットにし、3か所を同じものにそろえる。
+
 ## コミットしていないもの
 
 ライセンスが無い、または再配布の許諾が確認できないもの。**`.gitignore` で除外し、手元にだけ置く。**
