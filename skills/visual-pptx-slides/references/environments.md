@@ -4,7 +4,7 @@ SKILL.md の手順はどの環境でも同じ。ここには環境ごとに変�
 
 ## 共通の前提
 
-- スクリプトは Python 3 ＋ python-pptx（lxml を含む）だけで動く。ネットワークは使わない。
+- 生成と機械検査（build_deck.py・check_deck.py）は Python 3 ＋ python-pptx（lxml を含む）だけで動く。render.py の `--sheet` には Pillow、LibreOffice 経路で pdftoppm が無いときは PyMuPDF が要る。ネットワークは使わない。
 - 画像での確認（render.py）には PowerPoint（Windows）か LibreOffice が要る。どちらも無ければ「見た目未確認」として渡す。
 - `SLIDE_SKILL_DIR` 環境変数にこのスキルのフォルダを入れておくと、build_deck.py の書き換えが要らない。
 

@@ -1,7 +1,7 @@
 # diagram_core の使い方（作図の土台）
 
 同じ図を PowerPoint（図形）と SVG の両方に出す。スクリプトの中身は読まなくてよい。この表だけで書ける。
-完成例は `assets/examples/navy_diagram_deck.py`（12枚。型 J〜R をすべて使い、PPTX と SVG を両方出す）。
+完成例は `assets/examples/navy_diagram_deck.py`（表紙込み13枚。型 J〜R をすべて使い、PPTX と SVG を両方出す）。
 
 ## 基本の流れ
 

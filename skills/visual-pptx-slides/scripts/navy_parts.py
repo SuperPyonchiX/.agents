@@ -14,6 +14,7 @@
 """
 import os
 
+import slidekit
 from slidekit import Deck  # 先に読む。python-pptx が無ければ slidekit が案内を出して終了コード 2 で止める
 
 from pptx.dml.color import RGBColor
@@ -22,6 +23,8 @@ SW, MX = 13.333, 0.6
 CW = SW - 2 * MX
 BY, BB = 2.15, 6.18          # 本文の上端・下端
 BH = BB - BY
+# グラフ部品（bar_ranking など）で area を省いたときの範囲。結論帯（y=6.32〜）と重ならないよう本文領域に揃える
+slidekit.BODY = (MX, BY, CW, BH)
 SERIES = ""
 TABS = []
 PAGES = []
@@ -234,7 +237,7 @@ def grid(s, x, y, w, h, header, rows, widths, styles=None, size=15, hsize=15, ro
             cx += ws[c] + gap
 
 
-# ---------------------------------------------------------------- 仕組みを描く部品（v3）
+# ---------------------------------------------------------------- 仕組みを描く部品
 def dot(s, cx, cy, kind, d=0.22):
     """● 必要な情報 / ○ 関連する資料 / × 不要（灰）/ x 推測（赤茶）"""
     if kind == "●":
@@ -287,19 +290,20 @@ def dashed_loop(s, x_from, x_to, y_top, y_bot, label=None, size=12):
                name="T:loop")
 
 
-ACT = {"AI": "g", "機械処理": "w", "ユーザー": "n"}
+# 工程図の担い手の色。diagram_core の OWN（AI=ai, 人=human, 機械=machine）と同じ担当色にする。
+# 人が判断する工程は担当色で塗りつぶして目立たせる。
+ACT = {"AI": ("ai_soft", "ai", "ai", "ink"),
+       "機械処理": ("machine_soft", "machine", "machine", "ink"),
+       "ユーザー": ("human", "human", "white", "white")}
 
 
 def step(s, x, y, w, h, n, actor, title, desc):
-    st = ACT[actor]
-    o = STY[st]
-    s.box(x, y, w, h, fill=o["fill"], line=o["line"], lw=1.25, radius=0.06)
-    col = "white" if st == "n" else "primary"
+    fill, line, col, dcol = ACT[actor]
+    s.box(x, y, w, h, fill=fill, line=line, lw=1.25, radius=0.06)
     s.text(x + 0.12, y + 0.08, w - 0.2, 0.34, f"{n}  {actor}", size=13, bold=True, color=col,
            name="T:sh")
     s.text(x + 0.12, y + 0.44, w - 0.2, 0.62, title, size=14, bold=True, color=col, name="T:st")
-    s.text(x + 0.12, y + 1.08, w - 0.2, h - 1.12, desc, size=12,
-           color="white" if st == "n" else "ink", name="T:sd")
+    s.text(x + 0.12, y + 1.08, w - 0.2, h - 1.12, desc, size=12, color=dcol, name="T:sd")
 
 
 def usecase(crumb, title, lead, band, inputs, skill, sk_a, sk_b, steps, loops, output, notes=None,
@@ -359,4 +363,4 @@ def chain(s, x, y, items, w=1.02, h=0.65, gap=0.12, size=12, st="g"):
     return x + len(items) * (w + gap) - gap
 
 
-__all__ = [n for n in dir() if not n.startswith("_") and n not in ("os", "RGBColor", "Deck", "deck", "C", "SERIES", "TABS")]
+__all__ = [n for n in dir() if not n.startswith("_") and n not in ("os", "slidekit", "RGBColor", "Deck", "deck", "C", "SERIES", "TABS")]

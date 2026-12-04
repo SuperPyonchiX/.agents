@@ -9,7 +9,7 @@
     s = deck.slide(chapter=1, kicker="章名",
                    title="結論文の中で[[変化点]]だけ朱にする",
                    source="出典: ...")
-    s.before_after(before={...}, after={...})    # パターン関数（references/slidekit-api.md）
+    s.before_after(before={...}, after={...})    # パターン関数（引数は各関数の docstring）
     s.action_band("次にやる1手を1文で")
     deck.save("out/deck.pptx")
 
@@ -449,7 +449,7 @@ class Slide:
             cy += rh + 0.15
 
     # ================================================================
-    # パターン（references/layout-patterns.md と 1:1 対応）
+    # パターン（引数は各関数の docstring。navy では frame() の戻り値から呼ぶ）
     # ================================================================
     @staticmethod
     def _area(area):

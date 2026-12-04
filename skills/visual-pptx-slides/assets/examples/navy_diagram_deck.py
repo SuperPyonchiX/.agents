@@ -1,8 +1,9 @@
 """図の型 J〜R とコード抜粋の見本デッキ（紺の説明資料 + diagram_core）。同じ図を PPTX と SVG の両方に出す。
 
 例は「生成AIで単体テストを作り、機械とAIで確かめる」仕組みの説明（クラス SpeedCtrl は架空）。
-    python navy_diagram_deck.py   # → ./out/diagram_deck.pptx、./out/svg/*.svg、./out/svg/index.html
-    python ../../scripts/check_deck.py out/diagram_deck.pptx --theme navy
+    python <SKILL_DIR>/assets/examples/navy_diagram_deck.py   # → ./out/diagram_deck.pptx（表紙込み13枚）、./out/svg/*.svg、./out/svg/index.html
+    python <SKILL_DIR>/scripts/check_deck.py out/diagram_deck.pptx
+生成物はカレントディレクトリに出る。リポジトリの外（一時フォルダなど）で実行する。
 
 書き方: frame() で枠（タイトル・リード・結論帯）を作り、図は Canvas に描いて c.to_pptx(s) で載せる。
 同じ Canvas から c.to_svg(view=BODY) で本文領域の SVG が取れる（Claude のスライドや HTML に貼る用）。

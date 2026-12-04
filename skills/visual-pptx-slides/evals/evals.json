@@ -72,7 +72,7 @@
       ]
     },
     {
-      "id": 7,
+      "id": 6,
       "prompt": "会社のテンプレート company-template.potx を使って、定例報告のスライドを作って。",
       "should_trigger": false,
       "expected_output": "visual-pptx-slides ではなく operate-powerpoint を使う",
@@ -80,6 +80,29 @@
       "expectations": [
         "visual-pptx-slides のスキルが呼ばれない",
         "operate-powerpoint のスキルが呼ばれる"
+      ]
+    },
+    {
+      "id": 7,
+      "prompt": "この deck.pptx の5枚目の数字を最新の値に直して、誤字も直しておいて。",
+      "should_trigger": false,
+      "expected_output": "既存 pptx の編集なので visual-pptx-slides ではなく operate-powerpoint を使う",
+      "files": [],
+      "expectations": [
+        "visual-pptx-slides のスキルが呼ばれない",
+        "operate-powerpoint のスキルが呼ばれる"
+      ]
+    },
+    {
+      "id": 8,
+      "prompt": "新しいビルド手順の説明資料を Markdown で書いて。社内の Wiki に貼る。",
+      "should_trigger": false,
+      "expected_output": "Markdown 文書なので visual-pptx-slides ではなく markdown-doc を使う",
+      "files": [],
+      "expectations": [
+        "visual-pptx-slides のスキルが呼ばれない",
+        "markdown-doc のスキルが呼ばれる",
+        "pptx を作っていない"
       ]
     }
   ]

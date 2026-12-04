@@ -1,6 +1,7 @@
-"""作例：生成AI活用ベストプラクティス（初心者向け、32枚）。navy_parts の全パターンを使った完成デッキ。
+"""作例：生成AI活用ベストプラクティス（初心者向け、表紙込み32枚）。navy_parts の全パターンを使った完成デッキ。
 
-    python example_genai_deck.py      # → out/genai_deck.pptx
+    python <SKILL_DIR>/assets/examples/navy_genai_deck.py   # → カレントディレクトリの out/genai_deck.pptx
+生成物はカレントディレクトリに出る。リポジトリの外（一時フォルダなど）で実行する。
 このファイルは読むための見本。新しいデッキは assets/templates/build_deck_navy.py から始める。
 """
 import os
@@ -694,27 +695,27 @@ for i, (k, v, w_) in enumerate([("プロンプト", "目的・完了条件・ガ
 # --- A1. AGENTS.md ひな形 ------------------------------------------------------------
 s = frame("付録1", "付録1：コピーして使える AGENTS.md のひな形",
           lead="フォルダの一番上に置き、（ ）の中を自分の仕事に合わせて書き換える",
-          source=S_AGENTS)
-code(s, MX, BY, 7.4, 4.75, "AGENTS.md",
+          band="AGENTS.md には、AIが知らないこの仕事の決まりだけを書く", source=S_AGENTS)
+code(s, MX, BY, 7.4, BH, "AGENTS.md",
      "## 概要\n（このフォルダは何のためのものか）\n## ビルドとテスト\n（動かし方・確かめ方のコマンド）\n"
      "## 決まりごと\n（書き方・用語・文体のルール）\n## 注意\n（触ってはいけないファイル・データ）", size=15)
-panel(s, MX + 7.75, BY, CW - 7.75, 4.75, "書くときのポイント", kind="good")
+panel(s, MX + 7.75, BY, CW - 7.75, BH, "書くときのポイント", kind="good")
 for j, t in enumerate(["必須の項目はなく、見出しは自由", "AIが既に知っている事は書かない", "秘密情報は書かない",
                        "迷ったら公式の推奨5項目から"]):
-    bx(s, MX + 8.0, BY + 0.65 + j * 0.95, CW - 8.25, 0.75, t, "w", 15, align="left")
+    bx(s, MX + 8.0, BY + 0.6 + j * 0.84, CW - 8.25, 0.68, t, "w", 15, align="left")
 
 # --- A2. SKILL.md ひな形 ------------------------------------------------------------
 s = frame("付録2", "付録2：コピーして使える SKILL.md のひな形",
           lead="スキル名と同じ名前のフォルダを作り、その中に SKILL.md として置く",
-          source=S_SKILLS)
-code(s, MX, BY, 7.4, 4.75, "SKILL.md",
+          band="description に「何を」と「いつ使うか」を書くと、AIが自分で呼び出す", source=S_SKILLS)
+code(s, MX, BY, 7.4, BH, "SKILL.md",
      "---\nname: sw-requirements\ndescription: システム要求からSW要求を書き出す。\n 「SW要求」「要件分析」を頼まれたときに使う。\n---\n"
      "# SW要求の書き方\n1. assets/要求書式.xlsx の形式で、IDは SWR-xxx\n2. references/曖昧語.md の語を使わない\n"
      "3. 完了条件: scripts/check_trace.py で漏れゼロ\n4. 仕様にない値は補わず「要確認」にする", size=14)
-panel(s, MX + 7.75, BY, CW - 7.75, 4.75, "仕様の決まり", kind="good")
+panel(s, MX + 7.75, BY, CW - 7.75, BH, "仕様の決まり", kind="good")
 for j, t in enumerate(["name：64字以内\n英小文字・数字・ハイフン", "name はフォルダ名と同じ", "description：1024字以内\n何を＋いつ使うか",
                        "本文：500行以内を推奨"]):
-    bx(s, MX + 8.0, BY + 0.65 + j * 0.95, CW - 8.25, 0.8, t, "w", 14, align="left")
+    bx(s, MX + 8.0, BY + 0.55 + j * 0.86, CW - 8.25, 0.76, t, "w", 14, align="left")
 
 
 finish(OUT)

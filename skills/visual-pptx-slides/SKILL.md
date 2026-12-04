@@ -44,6 +44,8 @@ for 周回 in 1..3:
 
 ## 作業ディレクトリ
 
+ユーザーが指定した場所か、指定が無ければ作業中のフォルダの下に置く。**このスキルのフォルダ（とスキルを置いたリポジトリ）の中には作らない。** 見本（`assets/examples/`）もカレントディレクトリに `out/` を作るので、一時フォルダなどリポジトリの外で実行する。
+
 ```
 slides-work/<deck名>/
 ├── outline.md      # 構成案（承認されたら先頭に「承認済み」）
@@ -129,19 +131,19 @@ slides-work/<deck名>/
 | `references/environments.md` | 実行環境や出力先（SVG で貼る）で手順が変わるとき |
 | `assets/templates/outline_navy.md` ・ `build_deck_navy.py` | 手順2・3でコピーして使う |
 | `assets/examples/navy_diagram_deck.py` | 型 J〜R・コード抜粋の完成例（PPTX と SVG を両方出す。例は架空） |
-| `assets/examples/navy_genai_deck.py` | 型 A〜I の完成例（生成AI活用の説明32枚） |
+| `assets/examples/navy_genai_deck.py` | 型 A〜I の完成例（生成AI活用の説明。表紙込み32枚） |
 | `assets/themes/navy.json` | 配色・フォントを確かめる・変えるとき |
 
 ## スクリプト
 
-依存：`python-pptx`（必須）、`Pillow`（render.py の `--sheet`）、`PyMuPDF`（LibreOffice 経路で pdftoppm が無いときだけ）。無ければ導入方法を出して終了コード 2。
+依存：`python-pptx`（必須。lxml を含む）、`Pillow`（render.py の `--sheet` のときだけ）、`PyMuPDF`（LibreOffice 経路で pdftoppm が無いときだけ）。python-pptx・Pillow が無ければ導入方法を出して終了コード 2。PyMuPDF が無いときはその変換手段を使えないものとして扱い、他に手段が無ければ終了コード 2。
 
 ```
 python <SKILL_DIR>/scripts/check_deck.py out/deck.pptx [--json check.json]
 python <SKILL_DIR>/scripts/render.py out/deck.pptx --out render [--dpi 80] [--sheet]
-python <SKILL_DIR>/assets/examples/navy_diagram_deck.py   # 見本の生成（改修時の回帰確認にも使う）
+python <SKILL_DIR>/assets/examples/navy_diagram_deck.py   # 見本の生成（改修時の回帰確認にも使う。リポジトリの外で実行）
 ```
 
-check_deck.py：はみ出し・スライド外・小さすぎる文字・タイトル2行・泣き別れ・重なり・文字過多・theme 外の色・結論帯の有無を判定する（0 = ERROR なし、1 = ERROR あり、2 = 検査不能）。render.py：スライドごとの PNG と一覧、方式と sha256 を記録した render.json を作る（0 = 成功、1 = 変換失敗、2 = 変換手段なし）。
+check_deck.py：はみ出し・スライド外・小さすぎる文字・タイトル2行・泣き別れ・重なり・文字過多・theme 外の色・結論帯の有無を判定する（0 = ERROR なし、1 = ERROR あり、2 = 検査不能）。render.py：スライドごとの PNG と一覧、方式と sha256 を記録した render.json を作る（0 = 成功、1 = 入力の pptx が無い・変換手段はあったがすべて失敗、2 = 変換手段なし・`--sheet` で Pillow なし・引数の誤り）。
 
-`navy_parts.py` は枠（`setup` `cover` `frame` `finish` と型 A〜I の部品）、`diagram_core.py` は図（`Canvas` に描いて `to_pptx(slide)` / `to_svg()`）。どちらも build_deck から import して使い、直接は実行しない。
+`navy_parts.py` は枠（`setup` `cover` `frame` `finish` と型 A〜I の部品）、`diagram_core.py` は図（`Canvas` に描いて `to_pptx(slide)` / `to_svg()`）。`slidekit.py` は両者の土台（python-pptx の薄い包み・theme の読み込み・図形の命名）で、`frame()` の戻り値はその Slide。数値のグラフ（`bar_ranking` `column_compare` `gantt` `matrix`）だけはここの関数を直接呼ぶ（引数は各関数の docstring）。どれも build_deck から import して使い、直接は実行しない。
