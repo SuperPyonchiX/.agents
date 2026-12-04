@@ -6,13 +6,15 @@
     "markdown-doc",
     "workflow-skill-architect",
     "japanese-prose-polish",
-    "implementation-plan-grill"
+    "implementation-plan-grill",
+    "logical-communication"
   ],
   "claude-ai": [
     "visual-pptx-slides",
     "drawio-diagram",
     "markdown-doc",
     "workflow-skill-architect",
-    "japanese-prose-polish"
+    "japanese-prose-polish",
+    "logical-communication"
   ]
 }

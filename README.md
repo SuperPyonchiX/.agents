@@ -102,6 +102,7 @@ graph LR
 | `operate-word` | Word 文書を python-docx で読む・作る・直す。A4・和文フォントの雛形、断片をまたぐ書式保持の置換（テキストボックス・脚注・全ヘッダーを含み、変更履歴付きの置換もできる）、コメント・変更履歴、PDF にしての見た目確認まで行う。長い文書は見出し一覧から節ごとに読む | 119行 |
 | `operate-powerpoint` | PowerPoint を python-pptx で読む・作る・直す。16:9 化・和文フォント・テンプレート（.potx）のレイアウト利用、はみ出し・重なり・空の枠・あふれの疑いの検査、全スライドの画像確認まで行う | 120行 |
 | `visual-pptx-slides` | 図解が主役のスライドを、構成案の承認→生成→機械検査と全スライドの画像確認の検証ループ（最大3周）で作る。見た目は紺の説明資料（theme: navy）の1種類で、仕組みを物の図（diagram_core）で描き、表紙以外の全スライドの下に結論帯を置く。出力は .pptx が基本で、同じ図を SVG にもできる。納品物と検査結果を sha256 で突き合わせる。社内テンプレート準拠や既存資料の編集は `operate-powerpoint` | 149行 |
+| `logical-communication` | まとまっていないメモや書き上がった説明文を、結論・根拠・裏付け（[事実][分析][例][推測][未] のラベル付き）の構造に組み立て、形をスクリプトで検査し、論理を L1〜L8 の観点表（だからテスト・裏付け・事実と推測・飛躍・別の説明の否定など）でレビューして、足りない分析を「何を調べれば埋まるか」の形で挙げる。文面は `japanese-prose-polish`、文書やスライドの形は `markdown-doc`・`visual-pptx-slides` に渡す | 99行 |
 
 **表の行数は実測値。** `skill-portfolio-audit` が実体と突き合わせるので、スキルを直したらここも直す。
 
@@ -199,6 +200,7 @@ claude.ai（Web・デスクトップアプリ）と Microsoft 365 Copilot は、
 | `workflow-skill-architect` | desktop-skills | 両方 | 載せ先を最初に決め、`check_platform.py` で制約を検査し、`pack_desktop_skill.py` で zip にする。発火の確認は確認シート |
 | `japanese-prose-polish` | skills | M365（claude.ai は導入済み） | なし |
 | `implementation-plan-grill` | skills | M365 | なし |
+| `logical-communication` | skills | 両方 | なし（文章と標準ライブラリだけで動くので全環境で同じもの） |
 
 M365 Copilot のサンドボックスには和文フォントが無いことがある（2026-12-04、確認用の画像から日本語が消えた）。そのため書き換え版の図・スライド・mermaid の3本は、Noto Sans JP（JIS 第1・第2水準に絞った版、SIL OFL 1.1）を同梱し、和文フォントが無いときだけ `scripts/ja_font.py` が入れて使う。入れられなければ検査が終了コード 3 などで「文字は未確認」と返す。
 
