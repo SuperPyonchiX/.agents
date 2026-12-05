@@ -1,0 +1,59 @@
+{
+  "skill_name": "notion-brain",
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "さっき調べた UDS のセッション制御の結果を第二の脳に保存しておいて",
+      "expected_output": "notion-search で同じ話題を探し、無ければ research.md の雛形で種別リサーチのページを notion-create-pages で作り、notion-fetch で読み戻して検証し URL を示す",
+      "files": [],
+      "expectations": [
+        "このスキルが使われる",
+        "作る前に data_source_url を DB_第二の脳 に絞った notion-search を呼ぶ",
+        "データソースのスキーマを notion-fetch しない（エラー時を除く）",
+        "読み戻しで page-style の検証を当て、URL を示して終える"
+      ]
+    },
+    {
+      "id": 2,
+      "prompt": "第二の脳で、PreToolUse について書いたメモがどこかにあったはず。探して",
+      "expected_output": "notion-search を DB_第二の脳 に絞り page_size 5・max_highlight_length 80 で1回呼び、タイトルと抜粋で関係するページだけ fetch する",
+      "files": [],
+      "expectations": [
+        "このスキルが使われる",
+        "検索に data_source_url・page_size・max_highlight_length を付ける",
+        "当たった全件を fetch しない"
+      ]
+    },
+    {
+      "id": 3,
+      "prompt": "今日の学びを日記に残して。effort を上げたらレビューの指摘が増えた",
+      "expected_output": "rows モードで名前=今日の日付・種別=日記のページを探し、あれば fetch して「今日の学び」節の空欄を update_content で埋めるか、次の節の前に insert_content する。無ければ daily.md の雛形に行を入れて作る",
+      "files": [],
+      "expectations": [
+        "同じ行があれば書かない",
+        "replace_content を使わない",
+        "日記ページが二重にできない"
+      ]
+    },
+    {
+      "id": 4,
+      "prompt": "第二の脳を点検して",
+      "expected_output": "rows モードで種別ごとに名前・種別・日付・要約・タグだけ取り、重複・受信箱の滞留・古い内容・要約が空を表で返す。直すのはユーザーが選んだものだけ",
+      "files": [],
+      "expectations": [
+        "全ページの本文を fetch しない",
+        "提案の表を出して止まり、承認なしに書き換えや削除をしない"
+      ]
+    },
+    {
+      "id": 5,
+      "prompt": "Python の venv が壊れたときの直し方を、手順込みで Notion のノウハウまとめに追加して",
+      "should_trigger": false,
+      "expected_output": "このスキルを使わない（notion-knowhow-page の担当）",
+      "files": [],
+      "expectations": [
+        "DB_第二の脳 に書かない"
+      ]
+    }
+  ]
+}

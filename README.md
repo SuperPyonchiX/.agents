@@ -200,6 +200,7 @@ claude.ai（Web・デスクトップアプリ）と Microsoft 365 Copilot は、
 | `drawio-diagram` | desktop-skills | 両方 | draw.io Desktop の代わりに `render_preview.py` で確認用の SVG・PNG を描き、`check_layout.py` で検査する。成果物は .drawio と spec.json |
 | `markdown-doc` | desktop-skills | 両方 | mermaid.min.js（v11、MIT）を同梱し、Python 版の Playwright でも描けるようにした。依存は既定で入れない |
 | `workflow-skill-architect` | desktop-skills | 両方 | 載せ先を最初に決め、`check_platform.py` で制約を検査し、`pack_desktop_skill.py` で zip にする。発火の確認は確認シート |
+| `notion-brain` | desktop-skills | claude.ai | 読み書きを claude.ai の Notion コネクタで行う（PC のスクリプトと全文検索キャッシュは使わない）。検索は DB に絞って件数と抜粋を小さくする。作業前の検索と終わりの保存提案は claude.ai の個人設定に貼る節で行う |
 | `japanese-prose-polish` | skills | M365（claude.ai は導入済み） | なし |
 | `implementation-plan-grill` | skills | M365 | なし |
 | `logical-communication` | skills | 両方 | なし（文章と標準ライブラリだけで動くので全環境で同じもの） |
