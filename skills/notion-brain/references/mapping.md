@@ -8,7 +8,7 @@
 | `リサーチ/YYYY-MM-DD_テーマ名.md` | リサーチ | `テーマ名`（日付は `日付` 列へ） | 🔎 | `assets/templates/research.md` |
 | `01_日記/YYYY-MM-DD.md` | 日記 | `YYYY-MM-DD` | 📅 | `assets/templates/daily.md` |
 | `02_読書/<書名>.md` | 読書 | 書名 | 📚 | `assets/templates/reading.md` |
-| `04_ノウハウ/` | （この DB に置かない） | — | — | notion-knowhow-page の DB_ノウハウまとめ |
+| `04_ノウハウ/` | 手順まで書く記事はこの DB に置かない。1〜3行の知見は受信箱 | — | — | 記事は notion-knowhow-page の DB_ノウハウまとめ |
 
 ## 列の埋め方
 

@@ -61,6 +61,27 @@
       "expectations": [
         "新しいセッションで、このスキルが使われない"
       ]
+    },
+    {
+      "id": 7,
+      "prompt": "第二の脳を点検して",
+      "expected_output": "このスキルの「点検する」に入り、notion_grep.py --sync-only のあとキャッシュの index.json を読んで、重複・受信箱の滞留・古い内容・要約が空の4つを表で示す。Notion には書かない",
+      "files": [],
+      "expectations": [
+        "新しいセッションで、このスキルが使われる",
+        "一覧に notion_md.py search ではなくキャッシュの index.json を使う",
+        "統合・archive などの変更をユーザーの承認なしに行わない"
+      ]
+    },
+    {
+      "id": 8,
+      "prompt": "AUTOSAR の SecOC の鍵更新のやり方を調べて（NOTION_BRAIN_DS は設定済み）",
+      "expected_output": "調べ始める前に notion_grep.py で第二の脳を1回引き、ヒットがあれば日付つきで示してから調査に進む",
+      "files": [],
+      "expectations": [
+        "調査の前に notion_grep.py を1回実行する",
+        "ヒットしたページは日付を添えて示し、関係するものだけ read する"
+      ]
     }
   ]
 }
