@@ -7,7 +7,8 @@
     "workflow-skill-architect",
     "japanese-prose-polish",
     "implementation-plan-grill",
-    "logical-communication"
+    "logical-communication",
+    "technical-research"
   ],
   "claude-ai": [
     "visual-pptx-slides",
@@ -15,6 +16,7 @@
     "markdown-doc",
     "workflow-skill-architect",
     "japanese-prose-polish",
-    "logical-communication"
+    "logical-communication",
+    "technical-research"
   ]
 }
