@@ -42,6 +42,8 @@ INDEX_VERSION = 1
 # 時刻が同じでも読み直す（同じ分の中での2回目の編集と、PC の時計のずれで取りこぼさないため）
 RECENT_MARGIN_SEC = 300
 TAG = re.compile(r"<[^>]+>")
+# Notion の Markdown は `[` `_` などを `\[` `\_` とエスケープして返す。探すときも見せるときも外す
+ESCAPE = re.compile(r"\\([\\`*_{}\[\]()#+\-.!|<>~$])")
 
 
 def die(msg):
@@ -190,7 +192,7 @@ def text_lines(body):
     """表示用の行。HTML 風のタグを外し、空行を捨てる。"""
     out = []
     for line in body.splitlines():
-        t = re.sub(r"\s+", " ", TAG.sub(" ", line)).strip()
+        t = re.sub(r"\s+", " ", ESCAPE.sub(r"\1", TAG.sub(" ", line))).strip()
         if t and t not in ("-", "|", "---"):
             out.append(unicodedata.normalize("NFKC", t))
     return out

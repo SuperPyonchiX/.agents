@@ -2012,6 +2012,13 @@ class NotionGrepTests(TemporaryCase):
         code, out = self.run_grep(['存在しない語', '--no-sync'], request)
         self.assertEqual(out.strip(), '該当なし')
 
+    def test_markdown_escapes_are_removed_for_match_and_snippet(self):
+        bodies = {self.A: '\\[\\[2026-09-01\\_AgentSkills定番\\]\\] を参照\n'}
+        request, _ = self.fake([self.page(self.A, 'a', '2026-12-01T00:00:00.000Z')], bodies)
+        code, out = self.run_grep(['09-01_agentskills'], request)
+        self.assertEqual(code, 0, out)
+        self.assertIn('  [[2026-09-01_AgentSkills定番]] を参照', out)
+
     def test_incremental_sync_reads_only_changed_and_drops_removed(self):
         old = '2026-11-01T00:00:00.000Z'
         bodies = {self.A: '古い本文\n', self.B: 'B の本文\n'}
