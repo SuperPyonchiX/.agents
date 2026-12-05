@@ -110,14 +110,19 @@ nlm download quiz <notebook-id> <artifact-id> --format markdown
 
 ### 6. 結果を残す
 
-保存先は環境で2通りある。**書き始める前にどちらかを決める。** 推測で決めず、どちらにも当たらなければ保存先を尋ねる。
+保存先は環境で3通りある。上の行ほど優先する。**書き始める前にいずれかに決める。** 推測で決めず、いずれにも当たらなければ保存先を尋ねる。
 
 | 環境 | 見分け方 | 保存先と書き方 |
 |---|---|---|
-| Obsidian あり | obsidian スキルが使える | vault の `リサーチ/`。以下の Obsidian の手順に従う |
+| Notion | notion-brain スキルが使え、環境変数 `NOTION_BRAIN_DS` が設定されている（会社 PC には設定しない） | `DB_第二の脳` の種別リサーチ。notion-brain の「人が読むページを作る」に従う |
+| Obsidian あり | notion-brain が使えず、obsidian スキルが使える | vault の `リサーチ/`。以下の Obsidian の手順に従う |
 | Obsidian なし（会社PCなど） | obsidian スキルが無く、作業フォルダ（ワークスペース）直下の `AGENTS.md` に `リサーチ` フォルダの規約がある | そのワークスペースの `リサーチ/`。`AGENTS.md` の規約に従い、frontmatter や callout は付けない |
 
-どちらもファイル名は `YYYY-MM-DD_テーマ名.md`。カレントディレクトリの `リサーチ/` を当て推量で使わない。内容は**結論・根拠・出典の3点**を最低限含める。NotebookLM が返した出典は消さない。
+Obsidian とフォルダはファイル名を `YYYY-MM-DD_テーマ名.md` にする（Notion はタイトルがテーマ名、日付は `日付` 列）。カレントディレクトリの `リサーチ/` を当て推量で使わない。内容は**結論・根拠・出典の3点**を最低限含める。NotebookLM が返した出典は消さない。
+
+#### Notion の場合
+
+notion-brain の SKILL.md を読み、雛形 research.md で原稿を作って `create` し、`read` で読み戻して検証する。完了条件・上限3周・フォールバック（書けなければ作業フォルダに原稿を残し、Notion 保存は未完と伝える）は notion-brain の記述に従う。
 
 #### Obsidian ありの場合
 

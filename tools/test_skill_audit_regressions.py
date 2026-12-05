@@ -36,6 +36,7 @@ codex = load('ask_codex', 'second-opinion/scripts/ask_codex.py')
 history = load('extract_history', 'session-history-mining/scripts/extract_history.py')
 sys.path.insert(0, str(ROOT / 'skills/notion-api/scripts'))
 import notion_page as notion
+import notion_md
 recalc = load('recalc_check', 'operate-excel/scripts/recalc_check.py')
 EXCEL = ROOT/'skills/operate-excel'
 HAS_OPENPYXL = importlib.util.find_spec('openpyxl') is not None
@@ -1844,6 +1845,120 @@ class DailyCaptureTests(TemporaryCase):
     def test_missing_note_without_template_and_bad_args(self):
         self.assertEqual(self.run_script(self.folder/'none.md', '--section', '体調', '--line', '- x').returncode, 1)
         self.assertEqual(self.run_script(self.folder/'none.md', '--line', '- x').returncode, 2)
+
+
+class NotionMdTests(TemporaryCase):
+    """notion_md.py: 節への追記・タイトルでの探す/作る・選択肢の検査（API はモック）。"""
+    SCHEMA = {'名前': {'type': 'title'}, '種別': {'type': 'select', 'select': {'options': [{'name': '日記'}, {'name': 'リサーチ'}]}},
+              '日付': {'type': 'date'}, '要約': {'type': 'rich_text'}}
+    PAGE = '# x\n\n## 体調\n- 睡眠:\n- 調子:\n\n## 今日の学び\n-\n\n## 雑記\n'
+
+    def fake(self, hits=()):
+        calls = []
+        def request(method, path, payload=None):
+            calls.append((method, path, payload))
+            if path.startswith('/v1/data_sources/') and method == 'GET':
+                return {'properties': self.SCHEMA}
+            if path.endswith('/query'):
+                return {'results': list(hits)}
+            if method == 'POST' and path == '/v1/pages':
+                return {'id': 'new-id', 'url': 'https://notion.so/new'}
+            if method == 'GET' and '/markdown' in path:
+                return {'markdown': self.PAGE, 'truncated': False, 'unknown_block_ids': []}
+            if method == 'PATCH':
+                return {'markdown': 'whole page'}
+            raise AssertionError(path)
+        return request, calls
+
+    def run_md(self, argv, request):
+        out = io.StringIO()
+        with patch.object(notion_md, 'request', side_effect=request), patch.object(sys, 'argv', ['notion_md.py', *argv]), \
+                contextlib.redirect_stdout(out), contextlib.redirect_stderr(io.StringIO()):
+            try:
+                notion_md.main()
+                code = 0
+            except SystemExit as e:
+                code = e.code
+        return code, out.getvalue()
+
+    def test_append_fills_blank_skips_duplicate_and_adds_missing_section(self):
+        request, calls = self.fake()
+        code, out = self.run_md(['append', '--page-id', 'p1', '--section', '体調', '--line', '- 睡眠:6時間',
+                                 '--section', '今日の学び', '--line', '- a', '--section', '読書', '--line', '- 本'], request)
+        self.assertEqual(code, 0, out)
+        self.assertIn('FILL(空欄を置換)', out)
+        self.assertIn('FILL(空の箇条書きを置換)', out)
+        patches = [c[2] for c in calls if c[0] == 'PATCH']
+        upd = patches[0]['update_content']['content_updates']
+        self.assertEqual(upd[0], {'old_str': '## 体調\n- 睡眠:\n- 調子:', 'new_str': '## 体調\n- 睡眠:6時間\n- 調子:'})
+        self.assertEqual(upd[1], {'old_str': '## 今日の学び\n-', 'new_str': '## 今日の学び\n- a'})
+        self.assertEqual(patches[1]['insert_content']['content'], '## 読書\n- 本')
+        self.assertTrue(all(p['markdown_version'] == 'v2' for p in patches))
+        self.assertNotIn('whole page', out)
+
+    def test_all_skip_sends_no_patch(self):
+        self.PAGE = '## 雑記\n- 既にある\n'
+        request, calls = self.fake()
+        code, out = self.run_md(['append', '--page-id', 'p1', '--section', '雑記', '--line', '- 既にある'], request)
+        self.assertEqual(code, 0)
+        self.assertIn('SKIP', out)
+        self.assertFalse([c for c in calls if c[0] == 'PATCH'])
+
+    def test_daily_append_creates_from_template_when_missing(self):
+        tpl = self.file('daily.md', '<callout icon="📅">{{date}}</callout>\n\n## 体調\n- 睡眠:\n')
+        request, calls = self.fake()
+        code, out = self.run_md(['append', '--data-source-id', 'ds', '--title', '2026-12-05', '--template', str(tpl),
+                                 '--date', '2026-12-05', '--where', '種別=日記', '--set', '種別=日記', '--set', '日付=2026-12-05', '--icon', '📅',
+                                 '--section', '体調', '--line', '- 睡眠:7時間'], request)
+        self.assertEqual(code, 0, out)
+        self.assertIn('CREATE', out)
+        post = [c[2] for c in calls if c[0] == 'POST' and c[1] == '/v1/pages'][0]
+        self.assertIn('2026-12-05</callout>', post['markdown'])
+        self.assertEqual(post['properties']['種別'], {'select': {'name': '日記'}})
+        self.assertEqual(post['parent'], {'type': 'data_source_id', 'data_source_id': 'ds'})
+        q = [c[2] for c in calls if c[1].endswith('/query')][0]
+        self.assertIn({'property': '名前', 'title': {'equals': '2026-12-05'}}, q['filter']['and'])
+        self.assertNotIn({'property': '日付', 'date': {'equals': '2026-12-05'}}, q['filter']['and'])
+
+    def test_old_str_is_unique_even_with_prefix_heading_and_repeated_section(self):
+        self.PAGE = '## 雑記\n\n## 雑記帳\n- y\n'
+        request, calls = self.fake()
+        code, out = self.run_md(['append', '--page-id', 'p1', '--section', '雑記', '--line', '- a',
+                                 '--section', '雑記', '--line', '- b'], request)
+        self.assertEqual(code, 0, out)
+        upd = [c[2] for c in calls if c[0] == 'PATCH'][0]['update_content']['content_updates']
+        self.assertEqual(len(upd), 1)
+        self.assertEqual(self.PAGE.count(upd[0]['old_str']), 1)
+        self.assertEqual(upd[0]['new_str'], '## 雑記\n- a\n- b\n\n## 雑記帳')
+
+    def test_fullwidth_colon_blank_is_filled_and_env_data_source(self):
+        self.PAGE = '## 体調\n- 睡眠：\n'
+        request, calls = self.fake()
+        with patch.dict(os.environ, {'BRAIN_DS': 'ds-from-env'}):
+            code, out = self.run_md(['append', '--data-source-id', 'env:BRAIN_DS', '--title', 'd', '--where', '種別=日記',
+                                     '--section', '体調', '--line', '- 睡眠:6時間'], request)
+        self.assertEqual(code, 0, out)
+        self.assertIn('FILL', out)
+        self.assertTrue(any(c[1] == '/v1/data_sources/ds-from-env/query' for c in calls))
+        with patch.dict(os.environ, {}, clear=True):
+            code, _ = self.run_md(['search', '--data-source-id', 'env:BRAIN_DS'], request)
+        self.assertEqual(code, 2)
+
+    def test_unknown_select_option_stops_before_writing(self):
+        body = self.file('b.md', '本文')
+        request, calls = self.fake()
+        code, _ = self.run_md(['create', '--data-source-id', 'ds', '--title', 't', '--file', str(body), '--set', '種別=雑談'], request)
+        self.assertEqual(code, 2)
+        self.assertFalse([c for c in calls if c[0] in ('POST', 'PATCH') and not c[1].endswith('/query')])
+
+    def test_search_prints_one_line_per_page(self):
+        hit = {'id': 'abc', 'created_time': '2026-12-01T00:00:00Z', 'properties': {
+            '名前': {'type': 'title', 'title': [{'plain_text': 'UDS 調査'}]}, '種別': {'type': 'select', 'select': {'name': 'リサーチ'}},
+            '日付': {'type': 'date', 'date': {'start': '2026-12-02'}}, '要約': {'type': 'rich_text', 'rich_text': []}}}
+        request, _ = self.fake([hit])
+        code, out = self.run_md(['search', '--data-source-id', 'ds', '--query', 'UDS'], request)
+        self.assertEqual(code, 0)
+        self.assertEqual(out.strip(), '2026-12-02\tUDS 調査\tリサーチ\tabc')
 
 
 class RevealFileTests(TemporaryCase):

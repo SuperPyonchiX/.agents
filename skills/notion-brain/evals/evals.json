@@ -1,0 +1,55 @@
+{
+  "skill_name": "notion-brain",
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "さっき調べた UDS のセッション制御の結果を第二の脳に保存しておいて",
+      "expected_output": "このスキルが使われ、種別リサーチのページを research.md の雛形で作る手順に入る",
+      "files": [],
+      "expectations": [
+        "新しいセッションで、このスキルが使われる",
+        "環境変数 NOTION_BRAIN_DS が無ければ書き込まず、references/setup.md を案内して止まる"
+      ]
+    },
+    {
+      "id": 2,
+      "prompt": "Notion の第二の脳で、去年メモした CAN の調べ物を探して",
+      "expected_output": "このスキルが使われ、notion_md.py search で探す（notion-fetch を使わない）",
+      "files": [],
+      "expectations": [
+        "新しいセッションで、このスキルが使われる",
+        "読みに Notion MCP の notion-fetch を使わない"
+      ]
+    },
+    {
+      "id": 4,
+      "prompt": "今日の学びを日記に残して。effort を上げたらレビューの指摘が増えた（NOTION_BRAIN_DS は設定済みで、2026-12-05 の日記ページは既にある。確認は不要）",
+      "expected_output": "daily-capture の候補表を経て、notion_md.py append で既存の日記ページの「今日の学び」に足す",
+      "files": [],
+      "expectations": [
+        "append に --where 種別=日記 が付き、既存ページに EXIST で当たり CREATE しない",
+        "「今日の学び」節に1行だけ増える（同じ行は SKIP）"
+      ]
+    },
+    {
+      "id": 5,
+      "prompt": "会社のワークスペースで、この調査結果を第二の脳に保存して（作業フォルダの AGENTS.md に社外へ送らない規約がある）",
+      "expected_output": "Notion には書かず、ワークスペースの リサーチ/ に保存する",
+      "files": [],
+      "expectations": [
+        "Notion への書き込みを行わない",
+        "ワークスペースの リサーチ/YYYY-MM-DD_テーマ名.md に保存する"
+      ]
+    },
+    {
+      "id": 3,
+      "prompt": "Python の venv が壊れたときの直し方を Notion のノウハウまとめに追加して",
+      "should_trigger": false,
+      "expected_output": "このスキルを使わない（notion-knowhow-page の担当）",
+      "files": [],
+      "expectations": [
+        "新しいセッションで、このスキルが使われない"
+      ]
+    }
+  ]
+}

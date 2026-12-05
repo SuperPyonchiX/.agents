@@ -9,7 +9,7 @@ Notion を REST API で操作するための基盤。ワークフローは持た
 「トークンを確認 → スクリプトを呼ぶ」の直列だけで、判断が要るのはペイロードの中身と、
 どのスクリプトをどの順で呼ぶかのみ。
 
-他の Notion 系スキル（notion-knowhow-page / youtube-member-summary）から書き込み基盤として
+他の Notion 系スキル（notion-knowhow-page / youtube-member-summary / notion-brain）から書き込み基盤として
 参照される。それらのスキルが発火している場合、承認ゲートや対象 DB の規約は**呼び出し元の
 スキルの記述が優先**。このスキルは経路（API の呼び方）だけを提供する。
 
@@ -31,10 +31,11 @@ Notion を REST API で操作するための基盤。ワークフローは持た
 | --- | --- |
 | `scripts/md2blocks.py` | Markdown → ブロック JSON 変換。2000字分割を吸収。Markdown の表は table ブロックにする（1表100行まで）。コードフェンスの `csharp` `cpp` などは Notion の言語名（`c#` `c++`）へ直す。`####` 以下の見出しは heading_3 にし、全体が太字の行の内側の `**` は落とす |
 | `scripts/notion_page.py` | `create`（目次付きページ作成と分割追送）/ `append`（読み戻しで照合した不足分の追送）/ `set-icon` / `archive`。create/appendは `--progress <json>` で途中結果を保存する |
+| `scripts/notion_md.py` | Markdown エンドポイント（Notion-Version 2026-03-11、Markdown v2）で読み書きする。`search`（タイトル検索・一覧を1行ずつ）/ `read`（本文を Markdown で）/ `create`（Markdown 本文でページ作成。`--set 列=値` は型に合わせて変換し、無い選択肢は終了2）/ `append`（`## 節` の直下に行を足す。タイトルで探して無ければ雛形から作る形も持つ）。応答の全文は捨て、要点だけ出す |
 | `scripts/notion_query.py` | `schema`（プロパティ定義と選択肢一覧）/ `query`（全件クエリ。`--compact` は `icon` も返す）/ `blocks`（本文読み戻し） |
 
-終了コードは3本とも共通: **0=成功 / 1=APIエラー（レスポンス本文を stderr に表示）/
-2=引数・トークン・入力の不備**（md2blocks.py は API を呼ばないので 0 か 2 のみ）。notion_page.pyには **3=部分成功・結果不明・進捗保存失敗** もある。stdoutのstatusとidを必ず確認する。
+終了コードは4本とも共通: **0=成功 / 1=APIエラー（レスポンス本文を stderr に表示）/
+2=引数・トークン・入力の不備**（md2blocks.py は API を呼ばないので 0 か 2 のみ。notion_md.py の append は全件 SKIP でも 0）。notion_page.pyには **3=部分成功・結果不明・進捗保存失敗** もある。stdoutのstatusとidを必ず確認する。
 
 呼び出し例:
 

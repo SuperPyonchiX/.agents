@@ -34,8 +34,10 @@ def get_token():
     return token
 
 
-def request(method, path, payload=None):
+def request(method, path, payload=None, version=None):
     """API を1回呼び、レスポンス JSON を返す。429 は Retry-After に従い最大2回リトライ。
+
+    version を渡すとその Notion-Version で呼ぶ（Markdown エンドポイント用。既定は NOTION_VERSION）。
 
     失敗時はエラー内容を stderr に出して終了コード1で止まる。
     """
@@ -43,7 +45,7 @@ def request(method, path, payload=None):
     data = json.dumps(payload).encode("utf-8") if payload is not None else None
     headers = {
         "Authorization": "Bearer " + token,
-        "Notion-Version": NOTION_VERSION,
+        "Notion-Version": version or NOTION_VERSION,
         "Content-Type": "application/json",
     }
     for attempt in range(3):
