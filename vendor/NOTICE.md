@@ -139,41 +139,6 @@ M365 Copilot のサンドボックスに和文フォントが無く、確認用�
 ライセンスが無い、または再配布の許諾が確認できないもの。**`.gitignore` で除外し、手元にだけ置く。**
 新しい環境では git clone だけでは入らないので、下の「再取得」に従って各自で入れ直す。
 
-### obsidian
-
-| | |
-|---|---|
-| 出典 | YouTube 動画の特典として配布されたもの https://www.youtube.com/watch?v=TU8DSyuMto4 |
-| ライセンス | **付与されていない。** 既定の著作権が働き、再配布の許諾は無い |
-| 扱い | `.gitignore` で `skills/obsidian/` を除外。**コミットしない** |
-| 取得日 | 2026-08-29 時点で手元にあることを確認 |
-| 改変 | あり（Windows 対応、プレースホルダ展開、`agents/` の移設） |
-
-改変の内訳:
-
-- `agents/vault-page-reviewer.md` を削除し、内容を `references/page-review.md` へ移した（Claude Code のサブエージェント機能への依存を外すため。AGENTS.md の移植性の規約）
-- `{{VAULT_PATH}}` `{{VAULT_ID}}` `{{VAULT_NAME}}` を自環境の値へ展開
-- CLI 本体・設定ファイル・トラブルシュートを Windows 向けに修正。`_SETUP.md` に OS 差の表を追加
-- デイリーノートの位置を実測値（`01_日記/YYYY-MM-DD.md`）に修正
-- `description` を200文字以内に短縮（2026-10-03。一時期置いていた `metadata.web-description` は削除）
-- 2026-10-03に本文全体の直接書き込みにも読み戻し検証を適用するよう明記した（ローカルのスキルのみ変更）
-
-**vault 側のセットアップ（2026-08-29 実施済み）**: このスキルは vault 内の設定にも依存する。
-新しい環境では `_SETUP.md` の Phase 6・7 をやり直すこと。
-
-| 項目 | 状態 |
-|---|---|
-| `.obsidian/snippets/rich-vault.css` | `assets/rich-vault.css` からコピー済み |
-| `.obsidian/appearance.json` の `enabledCssSnippets` | `["rich-vault"]` |
-| コアプラグイン | `daily-notes` / `bases` / `file-recovery` いずれも有効 |
-
-**`_SETUP.md` と `_CONFIG.md` は削除しない。** Phase 10 は setup 後の削除を指示しているが、
-このスキルは git に含めていないため、消すと新しい環境で再構築する手がかりが無くなる。
-
-**再取得**: 配布元の動画特典から入手し直す。取得後に上の改変を当て直し、vault 側のセットアップも行う。
-**コミットしたくなったら**: 先に配布者へ再配布の可否を確認する。許諾が取れたら、その旨とライセンス表記を
-`skills/obsidian/LICENSE` に置き、`.gitignore` から外して SKILL.md の frontmatter に `license:` を足す。
-
 ### remotion-best-practices
 
 | | |
@@ -216,6 +181,17 @@ Standard の公開 Wiki を参照するか、SEI 配布の PDF を入手する�
 
 再び取り込むときのために出典だけ残す。
 
+### obsidian
+
+| | |
+|---|---|
+| 出典 | YouTube 動画の特典として配布されたもの https://www.youtube.com/watch?v=TU8DSyuMto4 |
+| ライセンス | 付与されていない（コミットしたことはない。手元だけに置いていた） |
+| 削除日 | 2026-12-05 |
+
+第二の脳を Notion に移したため削除した（`notion-brain` スキル。vault の全ノートを DB_第二の脳 へ移行済み）。
+手元の `skills/obsidian/`・`dist/obsidian.zip`・CLI ラッパー（`~/.local/bin/obsidian.cmd`・`~/.local/bin/obsidian`）も消した。
+
 ### show-me
 
 | | |
@@ -228,14 +204,3 @@ Standard の公開 Wiki を参照するか、SEI 配布の PDF を入手する�
 会話中に図・スケッチを出すときの表現の選び方を例示するだけのスキルで、手順・検査・状態を持たず、
 現行モデルの素の振る舞いと重なるため削除した。`markdown-doc` と `drawio-diagram` の description にあった
 show-me への振り分けは「その場で見せるだけの図には使わない」旨の記述に置き換えた。
-
-## ラッパースクリプト（リポジトリ外）
-
-`obsidian` スキルは PATH 上のラッパーに依存する。これはリポジトリの管理対象外なので、環境ごとに作る。
-
-| ファイル | 用途 |
-|---|---|
-| `~/.local/bin/obsidian.cmd` | PowerShell・cmd 用 |
-| `~/.local/bin/obsidian` | Git Bash 用 |
-
-作り方は `skills/obsidian/references/cli-commands.md` の「再セットアップ手順」にある。

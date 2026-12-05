@@ -70,8 +70,8 @@ graph LR
 | `japanese-prose-polish` | AIくさい日本語を人間の文章に直す。21パターンを検出して書き換え、文書種別に応じて業務文書モード／個人発信モードを使い分ける。文書系スキルの最終工程から呼ばれる。ユーザーの指摘は feedback.md に記録し、反映は人が判断する（外部取り込み・MIT） | 150行 |
 | `notion-api` | NotionをREST API（`NOTION_TOKEN`）経由で操作する基盤。DBスキーマ取得・クエリ・ページ作成・アーカイブ・Markdown→ブロック変換、Markdown エンドポイントでの読み書き（節の直下への追記を含む）を標準ライブラリのみのスクリプトで行う。他のNotion系スキルの書き込み基盤 | 108行 |
 | `notion-knowhow-page` | Notionの「DB_ノウハウまとめ」へノウハウ記事ページを投稿する。会話の知見の整理と既存Markdownの変換の両方に対応し、承認を得てから notion-api 経由で書き込む | 133行 |
-| `notion-brain` | 第二の脳を Notion の「DB_第二の脳」（種別: 受信箱・リサーチ・日記・読書）に置く。obsidian スキルと同じ操作（search / read / create / append / daily:append）を notion-api の `notion_md.py` で行い、Notion MCP より少ないトークンで読み書きする。使う PC は環境変数 `NOTION_BRAIN_DS` で決め、会社 PC には設定しない。人が読むページは要約 callout などの決まりで作り、読み戻して検証する | 93行 |
-| `notebooklm` | 重い読み込み仕事をNotebookLMに外注してトークンを節約する。資料が3件以上、または合計1万字を超えそうなときに使う | 148行 |
+| `notion-brain` | 第二の脳を Notion の「DB_第二の脳」（種別: 受信箱・リサーチ・日記・読書）に置く。旧 obsidian スキルと同じ操作（search / read / create / append / daily:append）を notion-api の `notion_md.py` で行い、Notion MCP より少ないトークンで読み書きする。使う PC は環境変数 `NOTION_BRAIN_DS` で決め、会社 PC には設定しない。人が読むページは要約 callout などの決まりで作り、読み戻して検証する | 93行 |
+| `notebooklm` | 重い読み込み仕事をNotebookLMに外注してトークンを節約する。資料が3件以上、または合計1万字を超えそうなときに使う | 137行 |
 | `last30days` | 直近30日の Reddit・X・YouTube・HN・Polymarket・Web の反応を横断して集め、出典つきで要約する。Python 3.12 以上が要る。API キーは `LAST30DAYS_ALLOW_API_KEYS=1` を明示したときだけ使い、リランキングは既定でローカル（外部取り込み・MIT） | 208行 |
 | `nextdesign-cpp14-implementation` | Next Design の詳細設計から組込みC++14の関数設計と実装を構築。Doxygenコメント（retval の成立条件・sideeffect）を関数仕様の正本として書き切ってから実装し、レビューゲートと設計⇔宣言の機械突合で漏れを防ぐ。DEBUG/INFO/ERROR のログ出力方針を含む。単体テストは別スキルの担当 | 198行 |
 | `nextdesign-extension` | Next Design の拡張機能を C# スクリプト（manifest.json + main.cs）か DLL（.NET SDK でビルド、Visual Studio 不要）で作る。最初にバージョンを、新規なら方式も尋ね、配置前に manifest を機械検査してから実機で動作確認する | 331行 |
@@ -88,7 +88,7 @@ graph LR
 | `cpp14-rule-reference` | AUTOSAR C++14 / CERT C++ の規約をルール番号や違反内容から引き、番号・要旨・根拠・出典箇所を返す基盤。規約資料は git 管理外の local/ に置く（vendor/NOTICE.md 参照） | 88行 |
 | `agents-md-advisor` | AGENTS.md を整える（CLAUDE.md は作らず、残っていれば AGENTS.md への統合を提案する）。未整備なら導入診断して AGENTS.md 草案・スキル候補・運用ルールの提案書に、整備済みなら監査して台帳化し1件ずつ判定を得てから適用する | 129行 |
 | `ui-visual-verify` | Web 画面の見た目の指摘を、要素の合意→修正→同条件で再撮影→前後比較→ユーザー確認で1件ずつ閉じる。playwright-cli で撮影・計測し、指摘台帳の未クローズ残ゼロを機械判定する。新しい画面の設計判断は `ui-ux-pro-max`、撮影できない実機での確認は `manual-test-sheet` | 162行 |
-| `daily-capture` | 会話に出た体調・トレード・今日の学び・読んだ本を Obsidian のデイリーノートと読書ログ（`NOTION_BRAIN_DS` がある PC では Notion の DB_第二の脳）へ1行ずつ追記する。候補を表で提示し、承認された行だけをスクリプトで節の直下に差し込む | 126行 |
+| `daily-capture` | 会話に出た体調・トレード・今日の学び・読んだ本を Notion の第二の脳（DB_第二の脳）の日記と読書ログへ1行ずつ追記する。候補を表で提示し、承認された行だけを notion-api の `notion_md.py` で節の直下に差し込む。`NOTION_BRAIN_DS` が無い PC では書かずに止まる | 94行 |
 | `reveal-file` | 生成した PDF・Excel などの成果物をエクスプローラー（macOS は Finder）で選択状態にして開く。OS ごとの差はスクリプトが吸収する | 65行 |
 | `session-history-mining` | Claude Code / Codex / Antigravity CLI のセッション履歴を集計し、反復する依頼と指摘を拾って、既存スキルへの追記・常時ルール・新スキル候補・見送りに仕分ける。作るかどうかは提案で止める | 136行 |
 | `ui-ux-pro-max` | UI を作る前に、画面の種類に合うスタイル・配色・フォント・UX ガイドライン・22スタック（WPF・WinUI を含む）の実装指針をローカルのデータから検索し、デザインシステムとして返す（外部取り込み・MIT） | 217行 |
@@ -108,7 +108,7 @@ graph LR
 
 **表の行数は実測値。** `skill-portfolio-audit` が実体と突き合わせるので、スキルを直したらここも直す。
 
-`skills/obsidian/` と `skills/remotion-best-practices/` はこの表に載っていない。再配布の許諾が確認できない配布物で、リポジトリには含めていない（後述の「ライセンス」と [vendor/NOTICE.md](vendor/NOTICE.md) を参照）。
+`skills/remotion-best-practices/` はこの表に載っていない。再配布の許諾が確認できない配布物で、リポジトリには含めていない（後述の「ライセンス」と [vendor/NOTICE.md](vendor/NOTICE.md) を参照）。
 
 ## セットアップ（新しい環境で）
 
@@ -154,9 +154,9 @@ ls -la ~/.gemini/antigravity-cli/skills      # Antigravity CLI を使う場合�
 
 Claude Code を起動し、上の「収録スキル」の一覧が出ることを確認する。Antigravity CLI は `agy` の中で `/skills` を打って確かめる。どちらも、すでに起動していた場合は再起動が必要。
 
-### Obsidian の無い PC（会社PCなど）
+### Notion を使わない PC（会社PCなど）
 
-第二の脳は普通のフォルダで代用する。**中身はその PC の外に出さない**（git で履歴を取るのはよいが remote は追加しない）。
+第二の脳は普通のフォルダで代用する（自宅 PC は Notion の DB_第二の脳。環境変数 `NOTION_BRAIN_DS` を会社 PC には設定しない）。**中身はその PC の外に出さない**（git で履歴を取るのはよいが remote は追加しない）。
 
 1. 上の手順1でこのリポジトリを clone する。Codex はユーザー単位のスキルを `~/.agents/skills` から読む（導入先で一覧に出るか確認する）。シンボリックリンクを張れず Claude Code も使う場合は、`skills/` を `~/.claude/skills/` へコピーする
 2. ワークスペースを作る（例 `~/brain`）。フォルダは `00_受信箱` `04_ノウハウ` `リサーチ`。直下に下の雛形で `AGENTS.md` を、`@AGENTS.md` の1行だけで `CLAUDE.md` を置く
@@ -413,7 +413,7 @@ python skills/workflow-skill-architect/scripts/validate_skill.py skills/<name>
 | `skills/japanese-prose-polish/` | `skills/japanese-prose-polish/LICENSE`（MIT / Copyright (c) 2025 Siqi Chen、Copyright (c) 2026 SuguruKun_ai）。**こちらが優先**し、ルートの LICENSE では上書きされない |
 | `skills/rea-video/` | `skills/rea-video/LICENSE`（Apache-2.0 / Copyright 2026 JuneYaooo）と同梱の `NOTICE`。**こちらが優先**し、ルートの LICENSE では上書きされない |
 | `skills/last30days/` | `skills/last30days/LICENSE`（MIT / Copyright (c) 2026 Matt Van Horn）。同梱の `scripts/lib/vendor/bird-search/` は自身の LICENSE（MIT / Copyright (c) 2025 Peter Steinberger）。**こちらが優先**し、ルートの LICENSE では上書きされない |
-| `skills/obsidian/`、`skills/remotion-best-practices/`、`skills/cpp14-rule-reference/local/` | **リポジトリに含めていない。** 再配布の許諾が無いため `.gitignore` で除外している。出典と再取得の手順は [vendor/NOTICE.md](vendor/NOTICE.md) |
+| `skills/remotion-best-practices/`、`skills/cpp14-rule-reference/local/` | **リポジトリに含めていない。** 再配布の許諾が無いため `.gitignore` で除外している。出典と再取得の手順は [vendor/NOTICE.md](vendor/NOTICE.md) |
 
 スキルディレクトリに `LICENSE` があれば、そのスキルについてはそちらが正本。無ければルートの MIT が適用される。
 
@@ -428,4 +428,4 @@ python skills/workflow-skill-architect/scripts/validate_skill.py skills/<name>
 
 ## 監査修正の回帰検査
 
-`python tools/test_skill_audit_regressions.py` で、台帳の誤合格、監査の集計と再開、Notionの途中失敗、Claude相談の制限、相談スクリプトの Windows コンソール向け出力符号化、セッション履歴の Antigravity 読み取り（second-opinion の自動相談の除外・切り詰められた発話の復元）と Codex 読み取り（2026 年の形式・.jsonl.zst・exec とサブエージェントの除外・IDE の前置き）、Excel の再計算検査・構造把握・差分の誤判定、PowerPoint の検査の見逃しとスライド削除後の破損、Word の読み取りの取りこぼしと置換の誤り（タブ・改行・脚注番号をまたぐ一致、件数の食い違い、変更履歴付き置換）、mermaid 図の崩れの判定（線の突き抜け・サブグラフの横切り・ラベルの重なり・角のかすめ）と構文エラーの行、draw.io の図の線の微小な傾き・半角ラベルの箱幅・枠の外の大回り・分岐の頂点の共有・書き出しのページ番号と Linux での起動、確認シートの次の回へのスモーク行と説明文の引き継ぎ、開発台帳の未クローズ・証拠の欠け・コミットの実在の判定とレビュー記録の未対応の判定、Notion の見出しと太字の変換、Markdown での節への追記（空欄の置換・重複の除外・見出しの一意化・探す条件と作る値の分離）と YouTube 要約の整形、validate_skill.py の雛形ディレクトリの孤児判定、静的解析トリアージの読み出しから申請書への書き戻しまでの通し、日記への追記、reveal-file の対象の絞り込み、C++ の規約スキャンと Doxygen 検査、規約資料の番号索引を確認する。標準ライブラリのみで動き、外部通信はモックする。Excel と静的解析トリアージの一部のケースは openpyxl か LibreOffice が無ければ、PowerPoint のケースは python-pptx が、Word のケースは python-docx が、draw.io の見出しの検査のケースは draw.io デスクトップ版が無ければスキップする。終了コード0は全件成功、1はテスト失敗。
+`python tools/test_skill_audit_regressions.py` で、台帳の誤合格、監査の集計と再開、Notionの途中失敗、Claude相談の制限、相談スクリプトの Windows コンソール向け出力符号化、セッション履歴の Antigravity 読み取り（second-opinion の自動相談の除外・切り詰められた発話の復元）と Codex 読み取り（2026 年の形式・.jsonl.zst・exec とサブエージェントの除外・IDE の前置き）、Excel の再計算検査・構造把握・差分の誤判定、PowerPoint の検査の見逃しとスライド削除後の破損、Word の読み取りの取りこぼしと置換の誤り（タブ・改行・脚注番号をまたぐ一致、件数の食い違い、変更履歴付き置換）、mermaid 図の崩れの判定（線の突き抜け・サブグラフの横切り・ラベルの重なり・角のかすめ）と構文エラーの行、draw.io の図の線の微小な傾き・半角ラベルの箱幅・枠の外の大回り・分岐の頂点の共有・書き出しのページ番号と Linux での起動、確認シートの次の回へのスモーク行と説明文の引き継ぎ、開発台帳の未クローズ・証拠の欠け・コミットの実在の判定とレビュー記録の未対応の判定、Notion の見出しと太字の変換、Markdown での節への追記（空欄の置換・重複の除外・見出しの一意化・探す条件と作る値の分離）と YouTube 要約の整形、validate_skill.py の雛形ディレクトリの孤児判定、静的解析トリアージの読み出しから申請書への書き戻しまでの通し、reveal-file の対象の絞り込み、C++ の規約スキャンと Doxygen 検査、規約資料の番号索引を確認する。標準ライブラリのみで動き、外部通信はモックする。Excel と静的解析トリアージの一部のケースは openpyxl か LibreOffice が無ければ、PowerPoint のケースは python-pptx が、Word のケースは python-docx が、draw.io の見出しの検査のケースは draw.io デスクトップ版が無ければスキップする。終了コード0は全件成功、1はテスト失敗。

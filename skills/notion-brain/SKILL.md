@@ -5,8 +5,8 @@ description: 第二の脳を Notion の「DB_第二の脳」に置き、調べ�
 
 # notion-brain
 
-obsidian スキルと同じ使い方で、保存先を Notion にしたもの。obsidian の動詞（search / read / create / append / daily:append / files）を、そのまま Notion の1つの DB に当てる。
-呼び出し元のスキル（daily-capture・notebooklm・second-opinion）は、保存先の行を Notion に読み替えるだけで同じ手順で動く。
+旧 obsidian スキル（2026-12-05 に削除）と同じ使い方で、保存先を Notion にしたもの。obsidian の動詞（search / read / create / append / daily:append / files）を、そのまま Notion の1つの DB に当てる。
+呼び出し元のスキル（daily-capture・notebooklm・second-opinion）はここに保存する。
 
 勘所は2つ。(1) **読み書きは `notion_md.py` だけで行い、Notion MCP の fetch・search は使わない。** MCP の応答は1回ごとに祖先・スキーマが付き、Obsidian の CLI より大きい。スクリプトは Markdown と要点だけを返す。(2) **人が読むページは見た目の決まり（`references/page-style.md`）で作り、読み戻して確かめる。** Notion で開いたときに読みやすいことがこのスキルの目的の半分。
 

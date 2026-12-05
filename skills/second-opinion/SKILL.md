@@ -114,8 +114,8 @@ else:
 
 保存先・書式・検証手順は **notebooklm スキルのフェーズ6「結果を残す」と同じ**なので、利用可能なスキル一覧からnotebooklmの実体パスを解決して該当節を読む。不在なら勝手な配置を仮定せず、作業フォルダに結果を残してvault保存未完と伝える。要点だけ:
 
-- 保存先は notion-brain が使え `NOTION_BRAIN_DS` が設定されていれば Notion の `DB_第二の脳`（種別リサーチ）、使えなければ Obsidian vault の `リサーチ/YYYY-MM-DD_テーマ名.md`。どちらも本文全体を書いてから読み戻し検証を行う
-- 見た目は Notion なら notion-brain の page-style、Obsidian なら obsidian スキルのリッチ表示ルール（frontmatter・顔callout・ピル行）に従う
+- 保存先は notion-brain が使え `NOTION_BRAIN_DS` が設定されていれば Notion の `DB_第二の脳`（種別リサーチ）、使えなければ作業フォルダ（ワークスペース）の `リサーチ/YYYY-MM-DD_テーマ名.md`。どちらも本文全体を書いてから読み戻し検証を行う
+- 見た目は Notion なら notion-brain の page-style、ローカルフォルダならワークスペースの `AGENTS.md` の規約に従う
 - 読み戻し検証を上限3周。PASS しなければ残指摘をユーザーに提示する
 
 このスキル固有の追加要件:

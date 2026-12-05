@@ -47,7 +47,7 @@ nlm notebook create "YYYY-MM-DD_テーマ"
 ### 3. 資料を投入する
 
 送る資料とGoogleへの送信範囲を明らかにする。会話で承認済みなら再確認は不要。自動発火しても未承認の資料は送信せず、必要な範囲の許可を得る。機密・個人情報はソース化しない。
-作業フォルダの `AGENTS.md` が社外への送信を禁じている（Obsidian の無い PC の雛形はそうなっている）なら、資料を送ること自体が規約に触れる。**送る前に止まり、その資料を送ってよいか許可を得る。** 会話でその許可が出ていれば再確認しない。
+作業フォルダの `AGENTS.md` が社外への送信を禁じている（会社 PC のワークスペースの雛形はそうなっている）なら、資料を送ること自体が規約に触れる。**送る前に止まり、その資料を送ってよいか許可を得る。** 会話でその許可が出ていれば再確認しない。
 ```
 nlm source add <notebook-id> --url "https://..." --wait
 nlm source add <notebook-id> --file /path/to/doc.pdf --wait
@@ -110,31 +110,20 @@ nlm download quiz <notebook-id> <artifact-id> --format markdown
 
 ### 6. 結果を残す
 
-保存先は環境で3通りある。上の行ほど優先する。**書き始める前にいずれかに決める。** 推測で決めず、いずれにも当たらなければ保存先を尋ねる。
+保存先は環境で2通りある。上の行を優先する。**書き始める前にどちらかに決める。** 推測で決めず、どちらにも当たらなければ保存先を尋ねる。
 
 | 環境 | 見分け方 | 保存先と書き方 |
 |---|---|---|
 | Notion | notion-brain スキルが使え、環境変数 `NOTION_BRAIN_DS` が設定されている（会社 PC には設定しない） | `DB_第二の脳` の種別リサーチ。notion-brain の「人が読むページを作る」に従う |
-| Obsidian あり | notion-brain が使えず、obsidian スキルが使える | vault の `リサーチ/`。以下の Obsidian の手順に従う |
-| Obsidian なし（会社PCなど） | obsidian スキルが無く、作業フォルダ（ワークスペース）直下の `AGENTS.md` に `リサーチ` フォルダの規約がある | そのワークスペースの `リサーチ/`。`AGENTS.md` の規約に従い、frontmatter や callout は付けない |
+| ローカルフォルダ（会社PCなど） | `NOTION_BRAIN_DS` が無く、作業フォルダ（ワークスペース）直下の `AGENTS.md` に `リサーチ` フォルダの規約がある | そのワークスペースの `リサーチ/`。`AGENTS.md` の規約に従い、frontmatter や callout は付けない |
 
-Obsidian とフォルダはファイル名を `YYYY-MM-DD_テーマ名.md` にする（Notion はタイトルがテーマ名、日付は `日付` 列）。カレントディレクトリの `リサーチ/` を当て推量で使わない。内容は**結論・根拠・出典の3点**を最低限含める。NotebookLM が返した出典は消さない。
+ローカルフォルダはファイル名を `YYYY-MM-DD_テーマ名.md` にする（Notion はタイトルがテーマ名、日付は `日付` 列）。カレントディレクトリの `リサーチ/` を当て推量で使わない。内容は**結論・根拠・出典の3点**を最低限含める。NotebookLM が返した出典は消さない。
 
 #### Notion の場合
 
 notion-brain の SKILL.md を読み、雛形 research.md で原稿を作って `create` し、`read` で読み戻して検証する。完了条件・上限3周・フォールバック（書けなければ作業フォルダに原稿を残し、Notion 保存は未完と伝える）は notion-brain の記述に従う。
 
-#### Obsidian ありの場合
-
-書き方は obsidian スキルの「リッチ表示ルール」に従う（人が読むページ扱い）。frontmatter（type / summary / updated / tags / cssclasses）、H1直下の顔callout、ピル行を付ける。構成の正本は obsidian スキルの references/design-guide.md と templates/ なので、**書き始める前にそちらを読む**。
-
-保存方法はobsidianスキルを正本とする。vault直下のAGENTS.mdを読み、本文全体はvault内の確定パスへ直接書く。既存ファイルがあれば内容と上書き意図を確認する。CLIが使えれば `obsidian file path="..."` で反映を確認する。長文を `content=` へ流し込まない。
-
-**完了条件**: `obsidian read path="リサーチ/YYYY-MM-DD_テーマ名.md"` で読み戻し（CLI不通時はファイルを直接読む）、obsidian スキルの references/page-review.md の手順で検証して PASS になったこと。FIX なら指摘どおり直して読み戻す。**上限3周**。3周しても PASS にならなければ、残った指摘をそのままユーザーに提示して判断を仰ぐ。「保存した」で終わらせない。
-
-**フォールバック**: CLI が不通ならObsidianを勝手に起動せず、確定済みvaultパスへの直接書き込み・読み戻しで続行し、代替した旨を報告する。vault自体へ書けない場合は作業フォルダに下書きを保管し、vault保存未完と伝える。
-
-#### Obsidian なしの場合
+#### ローカルフォルダの場合
 
 ワークスペースの `AGENTS.md` を読み、`リサーチ/` に直接書く。同じテーマの既存ファイルがあれば、上書きせず追記か別名にするかを尋ねる。
 

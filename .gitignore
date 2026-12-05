@@ -7,10 +7,6 @@ dist/
 # 監査・検証の作業ログと確認用生成物（手元に保持する）
 /work/
 
-# ライセンスが付与されていない取り込みスキル。このリポジトリは公開されているため
-# コミットは再配布にあたる。出典と扱いは vendor/NOTICE.md を参照。
-skills/obsidian/
-
 # Remotion 公式のスキル。Remotion License で再配布の許諾が明記されていない。vendor/NOTICE.md 参照
 skills/remotion-best-practices/
 

@@ -1816,37 +1816,6 @@ class StaticTriageTests(TemporaryCase):
         self.assertTrue(all(c['auto_applied'] for c in again['clusters'] if c['uniformity'] != 'individual'))
 
 
-class DailyCaptureTests(TemporaryCase):
-    SCRIPT = ROOT/'skills/daily-capture/scripts/append_daily.py'
-
-    def run_script(self, *args):
-        return subprocess.run([sys.executable, str(self.SCRIPT), *map(str, args)], capture_output=True, text=True,
-                              encoding='utf-8', env=dict(os.environ, PYTHONIOENCODING='utf-8'))
-
-    def test_fills_blanks_skips_duplicates_and_keeps_crlf(self):
-        tpl = self.file('tpl.md', '# {{date}}\n\n## 体調\n- 睡眠:\n- 調子:\n\n## 今日の学び\n-\n\n## 雑記\n')
-        note = self.folder/'01_日記/2026-10-26.md'
-        r = self.run_script(note, '--template', tpl, '--date', '2026-10-26', '--section', '体調', '--line', '- 睡眠:6時間',
-                            '--section', '今日の学び', '--line', '- effort で精度が変わる', '--line', '- 二つ目')
-        self.assertEqual(r.returncode, 0, r.stdout)
-        text = note.read_text(encoding='utf-8')
-        self.assertIn('# 2026-10-26', text)
-        self.assertIn('- 睡眠:6時間\n- 調子:\n', text)
-        self.assertIn('## 今日の学び\n- effort で精度が変わる\n- 二つ目\n', text)
-        note.write_bytes(note.read_bytes().replace(b'\n', b'\r\n'))
-        r = self.run_script(note, '--section', '今日の学び', '--line', '- 二つ目', '--section', '読書', '--line', '- 新しい節')
-        self.assertEqual(r.returncode, 0, r.stdout)
-        self.assertIn('SKIP', r.stdout)
-        raw = note.read_bytes().decode('utf-8')
-        self.assertEqual(raw.count('- 二つ目'), 1)
-        self.assertTrue(raw.rstrip('\r\n').endswith('## 読書\r\n- 新しい節'))
-        self.assertNotIn('\n', raw.replace('\r\n', ''))
-
-    def test_missing_note_without_template_and_bad_args(self):
-        self.assertEqual(self.run_script(self.folder/'none.md', '--section', '体調', '--line', '- x').returncode, 1)
-        self.assertEqual(self.run_script(self.folder/'none.md', '--line', '- x').returncode, 2)
-
-
 class NotionMdTests(TemporaryCase):
     """notion_md.py: 節への追記・タイトルでの探す/作る・選択肢の検査（API はモック）。"""
     SCHEMA = {'名前': {'type': 'title'}, '種別': {'type': 'select', 'select': {'options': [{'name': '日記'}, {'name': 'リサーチ'}]}},
