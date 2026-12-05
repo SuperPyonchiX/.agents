@@ -1865,6 +1865,17 @@ class NotionMdTests(TemporaryCase):
         self.assertTrue(all(p['markdown_version'] == 'v2' for p in patches))
         self.assertNotIn('whole page', out)
 
+    def test_empty_html_bullet_from_notion_is_filled_as_bullet(self):
+        # Notion は雛形の空の `-` を <ul><li></li></ul> で返す。そこを箇条書きの1行で置き換える
+        self.PAGE = '## トレード\n\n<ul>\n<li></li>\n</ul>\n\n## 雑記\n\n<ul>\n<li></li>\n</ul>\n'
+        request, calls = self.fake()
+        code, out = self.run_md(['append', '--page-id', 'p1', '--section', '雑記', '--line', 'テスト',
+                                 '--line', '- 2行目'], request)
+        self.assertEqual(code, 0, out)
+        self.assertIn('FILL(空の箇条書きを置換)', out)
+        upd = [c[2] for c in calls if c[0] == 'PATCH'][0]['update_content']['content_updates']
+        self.assertEqual(upd, [{'old_str': '## 雑記\n\n<ul>\n<li></li>\n</ul>', 'new_str': '## 雑記\n\n- テスト\n- 2行目'}])
+
     def test_all_skip_sends_no_patch(self):
         self.PAGE = '## 雑記\n- 既にある\n'
         request, calls = self.fake()

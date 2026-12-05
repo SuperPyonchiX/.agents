@@ -222,6 +222,27 @@ def is_empty_bullet(s):
     return s.strip() in ("-", "- <p />", "<p />")
 
 
+EMPTY_LI = re.compile(r"^<li>\s*(?:<p\s*/>)?\s*</li>$")
+
+
+def empty_list_block(lines, body):
+    """節の最後の非空行が中身の無い HTML の箇条書き（<ul>/<li></li>/</ul>）なら、その3行の位置を返す。
+
+    Notion は空の箇条書きを Markdown の `-` ではなく HTML で返すため。
+    """
+    filled = [k for k in body if lines[k].strip()]
+    if len(filled) >= 3:
+        a, b, c = filled[-3:]
+        if (lines[a].strip() == "<ul>" and EMPTY_LI.match(lines[b].strip())
+                and lines[c].strip() == "</ul>"):
+            return a, c
+    return None
+
+
+def as_bullet(s):
+    return s if re.match(r"^\s*(?:[-*+]|\d+\.)\s", s) else "- " + s
+
+
 def insert_line(lines, name, new):
     b = section_bounds(lines, name)
     if b is None:
@@ -243,7 +264,11 @@ def insert_line(lines, name, new):
         if lines[k].strip():
             last = k
     if last is not None and is_empty_bullet(lines[last]):
-        lines[last] = new
+        lines[last] = as_bullet(new)
+        return "FILL(空の箇条書きを置換)"
+    block = empty_list_block(lines, body)
+    if block:
+        lines[block[0]:block[1] + 1] = [as_bullet(new)]
         return "FILL(空の箇条書きを置換)"
     pos = (last + 1) if last is not None else start + 1
     lines.insert(pos, new)
