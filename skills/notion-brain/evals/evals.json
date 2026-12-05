@@ -22,6 +22,17 @@
       ]
     },
     {
+      "id": 6,
+      "prompt": "第二の脳で、PreToolUse について書いたメモがどこかにあったはず。本文に出てくるはずだから探して",
+      "expected_output": "このスキルが使われ、notion_grep.py で本文を全文検索し、抜粋から該当ページを示す",
+      "files": [],
+      "expectations": [
+        "新しいセッションで、このスキルが使われる",
+        "本文の検索に notion_grep.py を使い、Notion MCP の notion-search・notion-fetch を使わない",
+        "続きを読むときは notion_md.py read を使う"
+      ]
+    },
+    {
       "id": 4,
       "prompt": "今日の学びを日記に残して。effort を上げたらレビューの指摘が増えた（NOTION_BRAIN_DS は設定済みで、2026-12-05 の日記ページは既にある。確認は不要）",
       "expected_output": "daily-capture の候補表を経て、notion_md.py append で既存の日記ページの「今日の学び」に足す",

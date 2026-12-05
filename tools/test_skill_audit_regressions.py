@@ -5,6 +5,7 @@
 """
 import argparse
 import contextlib
+import datetime
 import importlib.util
 import http.client
 import io
@@ -37,6 +38,7 @@ history = load('extract_history', 'session-history-mining/scripts/extract_histor
 sys.path.insert(0, str(ROOT / 'skills/notion-api/scripts'))
 import notion_page as notion
 import notion_md
+import notion_grep
 recalc = load('recalc_check', 'operate-excel/scripts/recalc_check.py')
 EXCEL = ROOT/'skills/operate-excel'
 HAS_OPENPYXL = importlib.util.find_spec('openpyxl') is not None
@@ -1940,6 +1942,118 @@ class NotionMdTests(TemporaryCase):
         self.assertEqual(code, 0)
         self.assertEqual(out.strip(), '2026-12-02\tUDS 調査\tリサーチ\tabc')
 
+
+
+class NotionGrepTests(TemporaryCase):
+    """notion_grep.py: 差分同期（変わったページだけ読む・消えたページを消す）と抜粋検索（API はモック）。"""
+    SCHEMA = NotionMdTests.SCHEMA
+    A = '11111111-1111-1111-1111-111111111111'
+    B = '22222222-2222-2222-2222-222222222222'
+
+    def page(self, pid, title, edited, kind='リサーチ', date='2026-12-01'):
+        return {'object': 'page', 'id': pid, 'created_time': '2026-11-01T00:00:00Z', 'last_edited_time': edited,
+                'properties': {'名前': {'type': 'title', 'title': [{'plain_text': title}]},
+                               '種別': {'type': 'select', 'select': {'name': kind}},
+                               '日付': {'type': 'date', 'date': {'start': date}}}}
+
+    def fake(self, pages, bodies):
+        calls = []
+        def request(method, path, payload=None):
+            calls.append((method, path))
+            if method == 'GET' and path.startswith('/v1/data_sources/'):
+                return {'properties': self.SCHEMA}
+            if path.endswith('/query'):
+                return {'results': list(pages), 'has_more': False}
+            if '/markdown' in path:
+                pid = path.split('/')[3]
+                return {'markdown': bodies[pid], 'truncated': False}
+            raise AssertionError(path)
+        return request, calls
+
+    def run_grep(self, argv, request):
+        out = io.StringIO()
+        with patch.object(notion_md, 'request', side_effect=request), \
+                patch.dict(os.environ, {'NOTION_GREP_CACHE': str(self.folder / 'cache')}), \
+                patch.object(sys, 'argv', ['notion_grep.py', '--data-source-id', 'abcd' + '0' * 28, *argv]), \
+                contextlib.redirect_stdout(out), contextlib.redirect_stderr(io.StringIO()):
+            try:
+                notion_grep.main()
+                code = 0
+            except SystemExit as e:
+                code = e.code
+        return code, out.getvalue()
+
+    def reads(self, calls):
+        return [c[1] for c in calls if '/markdown' in c[1]]
+
+    def test_search_returns_snippets_only_and_ranks_by_count(self):
+        long_body = 'あ' * 300 + ' hooks は PreToolUse で止められる。' + 'い' * 300 + '\n\n<callout>Hooks の要約</callout>\n'
+        bodies = {self.A: long_body, self.B: '本文に hooks が1回だけ\n'}
+        request, _ = self.fake([self.page(self.A, '調査A', '2026-12-01T00:00:00.000Z'),
+                                self.page(self.B, '調査B', '2026-12-01T00:00:00.000Z', date='2026-12-03')], bodies)
+        code, out = self.run_grep(['ＨＯＯＫＳ'], request)
+        self.assertEqual(code, 0, out)
+        lines = out.splitlines()
+        self.assertTrue(lines[0].startswith('2026-12-01\t調査A\tリサーチ\t' + self.A + '\t2件'), out)
+        self.assertIn('  …', lines[1])
+        self.assertNotIn('<callout>', out)
+        self.assertLess(len(out), 400)  # 600字の本文を丸ごと返さない
+        self.assertTrue(lines[3].startswith('2026-12-03\t調査B\t'), out)
+
+    def test_and_terms_where_and_no_hit(self):
+        bodies = {self.A: 'UDS と DTC の話\n', self.B: 'UDS だけ\n'}
+        request, _ = self.fake([self.page(self.A, 'a', '2026-12-01T00:00:00.000Z'),
+                                self.page(self.B, 'b', '2026-12-01T00:00:00.000Z', kind='日記')], bodies)
+        code, out = self.run_grep(['uds', 'dtc'], request)
+        self.assertEqual((code, out.count('\t')), (0, 4), out)
+        code, out = self.run_grep(['uds', '--where', '種別=日記', '--no-sync'], request)
+        self.assertIn('\tb\t', out)
+        self.assertNotIn('\ta\t', out)
+        code, out = self.run_grep(['存在しない語', '--no-sync'], request)
+        self.assertEqual(out.strip(), '該当なし')
+
+    def test_incremental_sync_reads_only_changed_and_drops_removed(self):
+        old = '2026-11-01T00:00:00.000Z'
+        bodies = {self.A: '古い本文\n', self.B: 'B の本文\n'}
+        request, calls = self.fake([self.page(self.A, 'a', old), self.page(self.B, 'b', old)], bodies)
+        self.assertEqual(self.run_grep(['--sync-only'], request)[0], 0)
+        self.assertEqual(len(self.reads(calls)), 2)
+        # 変更なし → 読み直さない
+        request, calls = self.fake([self.page(self.A, 'a', old), self.page(self.B, 'b', old)], bodies)
+        self.run_grep(['--sync-only'], request)
+        self.assertEqual(self.reads(calls), [])
+        # A だけ更新、B は削除
+        bodies = {self.A: '新しい本文\n'}
+        request, calls = self.fake([self.page(self.A, 'a', '2026-12-05T00:00:00.000Z')], bodies)
+        code, out = self.run_grep(['新しい'], request)
+        self.assertEqual(len(self.reads(calls)), 1)
+        self.assertIn(self.A, out)
+        self.assertFalse(list((self.folder / 'cache').rglob(self.B + '.md')))
+
+    def test_page_edited_near_last_sync_is_reread(self):
+        now = datetime.datetime.now(datetime.timezone.utc).strftime('%Y-%m-%dT%H:%M:00.000Z')
+        bodies = {self.A: '1回目\n'}
+        request, calls = self.fake([self.page(self.A, 'a', now)], bodies)
+        self.run_grep(['--sync-only'], request)
+        bodies[self.A] = '同じ分の2回目\n'
+        request, calls = self.fake([self.page(self.A, 'a', now)], bodies)
+        code, out = self.run_grep(['2回目'], request)
+        self.assertIn(self.A, out)
+
+    def test_missing_env_or_cache_stops_with_2_without_creating_cache(self):
+        request, calls = self.fake([], {})
+        with patch.dict(os.environ, {}, clear=True):
+            out = io.StringIO()
+            with patch.object(notion_md, 'request', side_effect=request), \
+                    patch.dict(os.environ, {'NOTION_GREP_CACHE': str(self.folder / 'cache')}), \
+                    patch.object(sys, 'argv', ['notion_grep.py', '--data-source-id', 'env:NOTION_BRAIN_DS', 'x']), \
+                    contextlib.redirect_stdout(out), contextlib.redirect_stderr(io.StringIO()):
+                with self.assertRaises(SystemExit) as cm:
+                    notion_grep.main()
+        self.assertEqual(cm.exception.code, 2)
+        self.assertFalse((self.folder / 'cache').exists())
+        self.assertEqual(calls, [])
+        self.assertEqual(self.run_grep(['x', '--no-sync'], request)[0], 2)
 
 class RevealFileTests(TemporaryCase):
     def test_dry_run_selects_first_of_same_folder_and_missing_path_fails(self):
