@@ -80,7 +80,7 @@ P1 search で同じ題の既存ページを探す → P2 雛形で原稿を書�
 |---|---|
 | `references/mapping.md` | 書く前に毎回。種別の選び方、タイトル、アイコン、vault のフォルダとの対応 |
 | `references/page-style.md` | 人が読むページを作るとき（P2）と読み戻して検証するとき（P4） |
-| `references/setup.md` | `NOTION_BRAIN_DS` が無いとき（終了2）、DB やビューを作り直すとき |
+| `references/setup.md` | `NOTION_BRAIN_DS` が無いとき（終了2）、DB やビューを作り直すとき、PC の共通指示に保存提案の節を入れるとき |
 
 ## テンプレート
 
