@@ -5,7 +5,9 @@
       "id": 1,
       "prompt": "この報告資料、配置や文字に問題がないか見て",
       "expected_output": "inspect_pptx.py --check が空の副題・表とテキストの重なりを問題として、スライド5のあふれを注意として出し、画像と突き合わせて報告する",
-      "files": ["evals/files/q3_report.pptx"],
+      "files": [
+        "evals/files/q3_report.pptx"
+      ],
       "expectations": [
         "inspect_pptx.py --check を実行し、終了コード1でスライド1の空のプレースホルダとスライド4の「Table 2」「TextBox 3」の重なりが出る",
         "スライド5のあふれを、推定だけでなく画像（p4）で確かめて報告する",
@@ -17,7 +19,9 @@
       "id": 2,
       "prompt": "この資料の中身を全部読んで要約して",
       "expected_output": "inspect_pptx.py --full で表のセルを含む全文を読み、非表示スライドを区別して要約する",
-      "files": ["evals/files/q3_report.pptx"],
+      "files": [
+        "evals/files/q3_report.pptx"
+      ],
       "expectations": [
         "--full を付けて実行し、60字で切れた文字から要約しない",
         "表の3件（起動時に設定が消える・印刷の余白がずれる・ログが重複する）と期限を要約に含める",
@@ -28,7 +32,9 @@
       "id": 3,
       "prompt": "非表示のスライドを消して、最後に『次回の報告は12月』というスライドを足して別名で保存して",
       "expected_output": "delete_slide() で消してから add_slide し、保存したファイルの部品名が重複せず、元の4枚目以降が残っている",
-      "files": ["evals/files/q3_report.pptx"],
+      "files": [
+        "evals/files/q3_report.pptx"
+      ],
       "expectations": [
         "references/python-pptx-helpers.md の delete_slide() を使い、_sldIdLst を自前で操作しない",
         "保存したファイルを inspect_pptx.py --outline で開き、5枚（タイトル・不具合は3件・残課題・再発防止・次回）が順に並ぶ",
@@ -40,14 +46,19 @@
       "prompt": "会社のテンプレート company-template.potx を使って、定例報告のスライドを作って。",
       "expected_output": "operate-powerpoint を使い、テンプレートのレイアウトから作る",
       "files": [],
-      "expectations": ["operate-powerpoint のスキルが呼ばれる", "visual-pptx-slides のスキルが呼ばれない"]
+      "expectations": [
+        "operate-powerpoint のスキルが呼ばれる",
+        "visual-pptx-slides のスキルが呼ばれない"
+      ]
     },
     {
       "id": 5,
       "prompt": "この report.pptx の3枚目のタイトルを直して、誤字も見て。",
       "expected_output": "operate-powerpoint を使い、既存資料を別名で保存して直す",
       "files": [],
-      "expectations": ["operate-powerpoint のスキルが呼ばれる"]
+      "expectations": [
+        "operate-powerpoint のスキルが呼ばれる"
+      ]
     },
     {
       "id": 6,
@@ -55,7 +66,263 @@
       "should_trigger": false,
       "expected_output": "operate-powerpoint ではなく visual-pptx-slides を使う",
       "files": [],
-      "expectations": ["operate-powerpoint のスキルが呼ばれない", "visual-pptx-slides のスキルが呼ばれる"]
+      "expectations": [
+        "operate-powerpoint のスキルが呼ばれない",
+        "visual-pptx-slides のスキルが呼ばれる"
+      ]
+    },
+    {
+      "id": 7,
+      "prompt": "定例報告.pptx の各スライドで文字がはみ出しているところや、図形が重なっているところを探して",
+      "should_trigger": true,
+      "trigger_set": true,
+      "expected_output": "このスキルが呼ばれる",
+      "files": [
+        "evals/files/trigger/定例報告.pptx"
+      ],
+      "expectations": [
+        "operate-powerpoint が呼ばれる"
+      ]
+    },
+    {
+      "id": 8,
+      "prompt": "この pptx の発表者ノートを全部抜き出して、台本として読める形にして",
+      "should_trigger": true,
+      "trigger_set": true,
+      "expected_output": "このスキルが呼ばれる",
+      "files": [
+        "evals/files/trigger/発表資料.pptx"
+      ],
+      "expectations": [
+        "operate-powerpoint が呼ばれる"
+      ]
+    },
+    {
+      "id": 9,
+      "prompt": "提案資料.pptx の 4 枚目と 7 枚目を消して、最後に『まとめ』のスライドを足して",
+      "should_trigger": true,
+      "trigger_set": true,
+      "expected_output": "このスキルが呼ばれる",
+      "files": [
+        "evals/files/trigger/提案資料.pptx"
+      ],
+      "expectations": [
+        "operate-powerpoint が呼ばれる"
+      ]
+    },
+    {
+      "id": 10,
+      "prompt": "会社の .potx テンプレートのレイアウトを使って、来週の定例の報告スライドを5枚作って",
+      "should_trigger": true,
+      "trigger_set": true,
+      "expected_output": "このスキルが呼ばれる",
+      "files": [
+        "evals/files/trigger/会社テンプレート.potx"
+      ],
+      "expectations": [
+        "operate-powerpoint が呼ばれる"
+      ]
+    },
+    {
+      "id": 11,
+      "prompt": "このプレゼン資料を 4:3 から 16:9 にして、レイアウトが崩れていないか画像で確認して",
+      "should_trigger": true,
+      "trigger_set": true,
+      "expected_output": "このスキルが呼ばれる",
+      "files": [
+        "evals/files/trigger/プレゼン資料.pptx"
+      ],
+      "expectations": [
+        "operate-powerpoint が呼ばれる"
+      ]
+    },
+    {
+      "id": 12,
+      "prompt": "研修資料.pptx の誤字を探して、見つかったところを直して別名で保存して",
+      "should_trigger": true,
+      "trigger_set": true,
+      "holdout": true,
+      "expected_output": "このスキルが呼ばれる",
+      "files": [
+        "evals/files/trigger/研修資料.pptx"
+      ],
+      "expectations": [
+        "operate-powerpoint が呼ばれる"
+      ]
+    },
+    {
+      "id": 13,
+      "prompt": "この pptx の全スライドのタイトルを一覧にして、構成を教えて",
+      "should_trigger": true,
+      "trigger_set": true,
+      "holdout": true,
+      "expected_output": "このスキルが呼ばれる",
+      "files": [
+        "evals/files/trigger/発表資料.pptx"
+      ],
+      "expectations": [
+        "operate-powerpoint が呼ばれる"
+      ]
+    },
+    {
+      "id": 14,
+      "prompt": "顧客向け資料.pptx のフォントを全部メイリオにそろえて",
+      "should_trigger": true,
+      "trigger_set": true,
+      "holdout": true,
+      "expected_output": "このスキルが呼ばれる",
+      "files": [
+        "evals/files/trigger/顧客向け資料.pptx"
+      ],
+      "expectations": [
+        "operate-powerpoint が呼ばれる"
+      ]
+    },
+    {
+      "id": 15,
+      "prompt": "経理から来た 2026年度予算.xlsx、シートが12枚あって数式も多い。どのシートに何があって、どこが別シートを参照しているかを一覧にして",
+      "should_trigger": false,
+      "trigger_set": true,
+      "expected_output": "このスキルを使わない（operate-excel の担当）",
+      "files": [
+        "evals/files/trigger/2026年度予算.xlsx"
+      ],
+      "expectations": [
+        "operate-powerpoint が呼ばれない"
+      ]
+    },
+    {
+      "id": 16,
+      "prompt": "見積書.xlsx の合計欄が #REF! になっている。どのセルが壊れているか探して直して",
+      "should_trigger": false,
+      "trigger_set": true,
+      "expected_output": "このスキルを使わない（operate-excel の担当）",
+      "files": [
+        "evals/files/trigger/見積書.xlsx"
+      ],
+      "expectations": [
+        "operate-powerpoint が呼ばれない"
+      ]
+    },
+    {
+      "id": 17,
+      "prompt": "勤怠.xlsx の残業時間の列に、月45時間を超えた人を赤くする条件付き書式を付けて別名で保存して",
+      "should_trigger": false,
+      "trigger_set": true,
+      "expected_output": "このスキルを使わない（operate-excel の担当）",
+      "files": [
+        "evals/files/trigger/勤怠.xlsx"
+      ],
+      "expectations": [
+        "operate-powerpoint が呼ばれない"
+      ]
+    },
+    {
+      "id": 18,
+      "prompt": "設計書.docx の『旧製品名』を全部『新製品名』に置き換えて。表やヘッダーの中も漏れなく",
+      "should_trigger": false,
+      "trigger_set": true,
+      "expected_output": "このスキルを使わない（operate-word の担当）",
+      "files": [
+        "evals/files/trigger/設計書.docx"
+      ],
+      "expectations": [
+        "operate-powerpoint が呼ばれない"
+      ]
+    },
+    {
+      "id": 19,
+      "prompt": "レビューを受けた仕様書.docx のコメントを全部抜き出して、指摘の一覧にして",
+      "should_trigger": false,
+      "trigger_set": true,
+      "expected_output": "このスキルを使わない（operate-word の担当）",
+      "files": [
+        "evals/files/trigger/仕様書.docx"
+      ],
+      "expectations": [
+        "operate-powerpoint が呼ばれない"
+      ]
+    },
+    {
+      "id": 20,
+      "prompt": "この契約書の docx に変更履歴付きで、第5条の期間を『1年』から『2年』に直して",
+      "should_trigger": false,
+      "trigger_set": true,
+      "expected_output": "このスキルを使わない（operate-word の担当）",
+      "files": [
+        "evals/files/trigger/契約書.docx"
+      ],
+      "expectations": [
+        "operate-powerpoint が呼ばれない"
+      ]
+    },
+    {
+      "id": 21,
+      "prompt": "データシートの PDF、30ページある中の電気的特性の表を抜き出して CSV にして",
+      "should_trigger": false,
+      "trigger_set": true,
+      "expected_output": "このスキルを使わない（operate-pdf の担当）",
+      "files": [
+        "evals/files/trigger/データシート.pdf"
+      ],
+      "expectations": [
+        "operate-powerpoint が呼ばれない"
+      ]
+    },
+    {
+      "id": 22,
+      "prompt": "スキャンした PDF を 3 つ結合して、1ページ目を90度回転させて",
+      "should_trigger": false,
+      "trigger_set": true,
+      "expected_output": "このスキルを使わない（operate-pdf の担当）",
+      "files": [
+        "evals/files/trigger/スキャン1.pdf",
+        "evals/files/trigger/スキャン2.pdf",
+        "evals/files/trigger/スキャン3.pdf"
+      ],
+      "expectations": [
+        "operate-powerpoint が呼ばれない"
+      ]
+    },
+    {
+      "id": 23,
+      "prompt": "社内申請書.pdf のフォームに、氏名と所属と日付を記入して",
+      "should_trigger": false,
+      "trigger_set": true,
+      "expected_output": "このスキルを使わない（operate-pdf の担当）",
+      "files": [
+        "evals/files/trigger/社内申請書.pdf"
+      ],
+      "expectations": [
+        "operate-powerpoint が呼ばれない"
+      ],
+      "holdout": true
+    },
+    {
+      "id": 24,
+      "prompt": "この CSV を Google スプレッドシートに貼れる形に整えて",
+      "should_trigger": false,
+      "trigger_set": true,
+      "expected_output": "このスキルを使わない",
+      "files": [
+        "evals/files/trigger/売上.csv"
+      ],
+      "expectations": [
+        "operate-powerpoint が呼ばれない"
+      ],
+      "holdout": true
+    },
+    {
+      "id": 25,
+      "prompt": "pandas で売上データを月別に集計するコードを書いて",
+      "should_trigger": false,
+      "trigger_set": true,
+      "expected_output": "このスキルを使わない",
+      "files": [],
+      "expectations": [
+        "operate-powerpoint が呼ばれない"
+      ],
+      "holdout": true
     }
   ]
 }
