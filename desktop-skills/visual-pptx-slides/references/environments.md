@@ -1,6 +1,6 @@
 # 実行環境ごとの違い（デスクトップ版）
 
-SKILL.md の手順はどの環境でも同じ。ここには claude.ai と Microsoft 365 Copilot で変わる点だけを書く。自分が動いている環境の節だけ読む。
+SKILL.md の手順はどの環境でも同じ。ここには claude.ai・ChatGPT・Microsoft 365 Copilot で変わる点だけを書く。自分が動いている環境の節だけ読む。
 
 ## 共通の前提
 
@@ -18,6 +18,12 @@ SKILL.md の手順はどの環境でも同じ。ここには claude.ai と Micro
   - SVG をスライドの `<section>` の中に `<svg aria-label="…">` として入れる。1つの SVG は 52KB 以内。枠（タイトル・現在地・結論帯）はスライド側の HTML で書き、SVG は本文の図だけにする。結論帯は下端に固定した薄緑（背景 #E2EAEA・文字 #2C5F75・太字）の1行にする。
   - SVG の文字は閲覧側のフォントで描かれるので、ブラウザで開いて折り返しを確かめる。
 - 既存の pptx を直す依頼は、組み込みの pptx スキルに任せる。
+
+## ChatGPT（Work モード）
+
+- アップロードしたスキルは Work モードでだけ読まれる（Chat モードでは読まれない。2026-12-06 実機）。
+- 実行時の通信は無い。python-pptx・Pillow・PyMuPDF・LibreOffice（`soffice`）は最初から入っていて、和文フォントもある（同日の実機）。無ければ止まり、ユーザーに伝える。
+- `/mnt/user-data/outputs/` は無い。作業フォルダ（カレントディレクトリ）に `outputs/` を作って成果物を置き、パスを伝える。
 
 ## Microsoft 365 Copilot
 

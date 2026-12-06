@@ -1,6 +1,6 @@
 ---
 name: drawio-diagram
-description: 図の種類を問わず、人が後から直せる draw.io 形式（.drawio）で図を作る（claude.ai・M365 Copilot 用）。構成図・概念図も自由な配置で描け、確認用の画像も付ける。「draw.io で図を作って」「構成図を作って」「シーケンス図を作って」で使う。その場で見せるだけの図には使わない。
+description: 図の種類を問わず、人が後から直せる draw.io 形式（.drawio）で図を作る（アップロード版）。構成図・概念図も自由な配置で描け、確認用の画像も付ける。「draw.io で図を作って」「構成図を作って」「シーケンス図を作って」で使う。その場で見せるだけの図には使わない。
 ---
 
 # draw.io で編集できる図を作る
@@ -113,7 +113,7 @@ else:
 
 ### D6: 納品
 
-1. `.drawio` と `spec.json` をダウンロードできる形で渡す（claude.ai なら `/mnt/user-data/outputs/` に置く）。`.drawio` は draw.io デスクトップ版か VS Code の Draw.io Integration 拡張で開いて編集・書き出しできる、と一言添える。`spec.json` は「直すときに添付してください。要素を足して生成し直す元になります」と添える。
+1. `.drawio` と `spec.json` をダウンロードできる形で渡す（`/mnt/user-data/outputs/` があればそこ、無い環境（ChatGPT など）では作業フォルダに `outputs/` を作って置き、パスを伝える）。`.drawio` は draw.io デスクトップ版か VS Code の Draw.io Integration 拡張で開いて編集・書き出しできる、と一言添える。`spec.json` は「直すときに添付してください。要素を足して生成し直す元になります」と添える。
 2. D5 の PNG を「確認用の簡易描画（文字の折り返し・フォントは draw.io と違う）」と書いて添える。資料に貼る画像は draw.io で書き出してもらう。
 3. 検査用に作った `.svg` は渡さなくてよい。
 

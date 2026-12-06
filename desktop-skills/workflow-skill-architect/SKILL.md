@@ -210,7 +210,7 @@ python scripts/pack_desktop_skill.py <スキルディレクトリ> --target <cla
 ```
 
 1. ステップ6の `check_platform.py` が ERROR 0 件であることを確かめてから作る
-2. zip と確認シートを、ダウンロードできる形で渡す（claude.ai なら `/mnt/user-data/outputs/` に置く）
+2. zip と確認シートを、ダウンロードできる形で渡す（`/mnt/user-data/outputs/` があればそこ、無い環境（ChatGPT など）では作業フォルダに `outputs/` を作って置き、パスを伝える）
 3. アップロードの手順を1〜2行添える
    - claude.ai: Customize > Skills > 「+」> Upload a skill。同名のスキルがあれば先に削除してから上げる
    - M365 Copilot: Agents > More agents > Add の横の一覧 > Upload skill。宣言型エージェントに付けるなら Agent Builder の Configure > Skills > Add（1エージェント8スキルまで）
