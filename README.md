@@ -70,17 +70,18 @@ graph LR
 | `japanese-prose-polish` | AIくさい日本語を人間の文章に直す。21パターンを検出して書き換え、文書種別に応じて業務文書モード／個人発信モードを使い分ける。文書系スキルの最終工程から呼ばれる。ユーザーの指摘は feedback.md に記録し、反映は人が判断する（外部取り込み・MIT） | 150行 |
 | `notion-api` | NotionをREST API（`NOTION_TOKEN`）経由で操作する基盤。DBスキーマ取得・クエリ・ページ作成・アーカイブ・Markdown→ブロック変換、Markdown エンドポイントでの読み書き（節の直下への追記を含む）、PC に置いたキャッシュを差分同期しての本文の全文検索（抜粋だけ返す）を標準ライブラリのみのスクリプトで行う。他のNotion系スキルの書き込み基盤 | 122行 |
 | `notion-knowhow-page` | Notionの「DB_ノウハウまとめ」へノウハウ記事ページを投稿する。会話の知見の整理と既存Markdownの変換の両方に対応し、承認を得てから notion-api 経由で書き込む | 133行 |
-| `notion-brain` | 第二の脳を Notion の「DB_第二の脳」（種別: 受信箱・リサーチ・日記・読書）に置く。旧 obsidian スキルと同じ操作（search / read / create / append / daily:append）を notion-api の `notion_md.py` で、本文の全文検索を `notion_grep.py` で行い、Notion MCP より少ないトークンで読み書きする。使う PC は環境変数 `NOTION_BRAIN_DS` で決め、会社 PC には設定しない。人が読むページは要約 callout などの決まりで作り、読み戻して検証する | 95行 |
-| `notebooklm` | 重い読み込み仕事をNotebookLMに外注してトークンを節約する。資料が3件以上、または合計1万字を超えそうなときに使う | 137行 |
+| `notion-brain` | 第二の脳を Notion の「DB_第二の脳」（種別: 受信箱・リサーチ・日記・読書）に置く。旧 obsidian スキルと同じ操作（search / read / create / append / daily:append）を notion-api の `notion_md.py` で、本文の全文検索を `notion_grep.py` で行い、Notion MCP より少ないトークンで読み書きする。使う PC は環境変数 `NOTION_BRAIN_DS` で決め、会社 PC には設定しない。人が読むページは要約 callout などの決まりで作り、読み戻して検証する | 119行 |
+| `notebooklm` | 重い読み込み仕事をNotebookLMに外注してトークンを節約する。資料が3件以上、または合計1万字を超えそうなときに使う | 141行 |
 | `last30days` | 直近30日の Reddit・X・YouTube・HN・Polymarket・Web の反応を横断して集め、出典つきで要約する。Python 3.12 以上が要る。API キーは `LAST30DAYS_ALLOW_API_KEYS=1` を明示したときだけ使い、リランキングは既定でローカル（外部取り込み・MIT） | 208行 |
-| `nextdesign-cpp14-implementation` | Next Design の詳細設計から組込みC++14の関数設計と実装を構築。Doxygenコメント（retval の成立条件・sideeffect）を関数仕様の正本として書き切ってから実装し、レビューゲートと設計⇔宣言の機械突合で漏れを防ぐ。DEBUG/INFO/ERROR のログ出力方針を含む。単体テストは別スキルの担当 | 198行 |
+| `nextdesign-cpp14-implementation` | Next Design の詳細設計から組込みC++14の関数設計と実装を構築。Doxygenコメント（retval の成立条件・sideeffect）を関数仕様の正本として書き切ってから実装し、レビューゲートと設計⇔宣言の機械突合で漏れを防ぐ。DEBUG/INFO/ERROR のログ出力方針を含む。単体テストは cpp14-unit-test スキルの担当 | 198行 |
 | `nextdesign-extension` | Next Design の拡張機能を C# スクリプト（manifest.json + main.cs）か DLL（.NET SDK でビルド、Visual Studio 不要）で作る。最初にバージョンを、新規なら方式も尋ね、配置前に manifest を機械検査してから実機で動作確認する | 331行 |
 | `cpp14-code-review` | 組込みC++14の既存コード・git差分のレビュー。規約違反をスキャナで機械抽出し、判断が要る観点に集中させる。指摘は台帳化し未クローズ残ゼロを機械判定する | 217行 |
 | `cpp14-defect-analysis` | 動いているコードが期待どおり動かないときの原因究明。現象の確定をゲートにし、仮説を確度と切り分けコストで並べて1件ずつ検証、根本原因の確定・再発防止テストのRED確認・同種パターンの水平展開まで行う | 285行 |
 | `static-analysis-triage` | CodeSonar / Helix QAC の大量指摘を修正・逸脱・誤検知に仕分ける。同種の指摘をフィンガープリントで束ねて代表1件で判断し、過去の判定を判定DBから再適用する。申請書Excelへの書き戻しと逸脱記録書の生成まで行う | 255行 |
-| `workflow-skill-architect` | スキルそのものの設計。ループ設計・DAG分解・状態管理・データ受け渡し契約まで含む。評価ケースを evals/ に残し、改修時に全件回して退行を確かめる | 250行 |
-| `skill-portfolio-audit` | スキル置き場の横断検査。description の200文字超過・発火競合・READMEとの乖離を機械検査し、競合候補を1組ずつ判定する。モデル更新時は本文監査モードで、古いモデル前提・過剰な強調・確認なしの危険操作を行単位で拾って見直す | 228行 |
-| `second-opinion` | ClaudeからCodex CLIへ、CodexからClaude Code CLIへ、指名があればどちらからもAntigravity CLI（Gemini）へ同じ問いを独立に投げ、相違点だけを最大2ラウンド反論させる。Antigravityは作業コピー上で答えさせ、元のディレクトリに書き込ませない。第三AIへの相談・委任は禁止。結果をリサーチフォルダに残す | 190行 |
+| `cpp14-unit-test` | 組込みC++14の単体テストを GoogleTest で作る。ヘッダの Doxygen（@retval の成立条件・@sideeffect・@pre）から観点表を起こし、テスト実装・実行（最大3周）・カバレッジ・トレース検査まで行う。落ちたテストは弱めず、実装の不具合はユーザーに報告する | 180行 |
+| `workflow-skill-architect` | スキルそのものの設計。ループ設計・DAG分解・状態管理・データ受け渡し契約まで含む。評価ケースを evals/ に残し、改修時に全件回して退行を確かめる。スキルなしとの比較と、発火率の測定（`run_trigger_eval.py`）の手順を持つ | 261行 |
+| `skill-portfolio-audit` | スキル置き場の横断検査。description の200文字超過・発火競合・READMEとの乖離を機械検査し、競合候補を1組ずつ判定する。モデル更新時は本文監査モードで、古いモデル前提・過剰な強調・確認なしの危険操作を行単位で拾って見直し、退役判定モードでスキルなしでも足りるスキルを候補に挙げる | 230行 |
+| `second-opinion` | ClaudeからCodex CLIへ、CodexからClaude Code CLIへ、指名があればどちらからもAntigravity CLI（Gemini）へ同じ問いを独立に投げ、相違点だけを最大2ラウンド反論させる。Antigravityは作業コピー上で答えさせ、元のディレクトリに書き込ませない。第三AIへの相談・委任は禁止。結果をリサーチフォルダに残す | 192行 |
 | `youtube-member-summary` | YouTube動画（メンバー限定を含む）を要約してNotionの「DB_YouTube要約」に保存する。公開動画はNotebookLMにURL直接登録、メンバー限定はClaude in Chromeで字幕を抜いてから登録し、notion-api 経由で書き込む | 204行 |
 | `implementation-plan-grill` | 実装計画・設計案を着工前に観点表で問い詰めて穴を潰す。汎用7観点＋組込み8観点で論点を台帳化し、調べて潰せないものだけ推奨回答つきで質問する。プランモードで計画を出す前のチェックリストとしても使う。要件書・議事録からは質問を立てて資料だけで自答し、根拠つきの Q&A 表を作る | 66行 |
 | `ai-driven-dev` | 開発の目的を聞き取り、リポジトリを診断し、出典つきのカタログ（公式ガイド・調査・実践者の声、2026-11 時点）から AI駆動開発の進め方を提案してすり合わせ、その目的専用の開発スキルを生成する。作業はローカルで行いコミットしない。ユーザーのレビューの指摘と対応は `ai-dev/REVIEW_LOG.md` に記録し、未対応の残りはスクリプトで判定する。生成スキル用の部品としてレビュー記録とタスク台帳ループを持つ | 186行 |
