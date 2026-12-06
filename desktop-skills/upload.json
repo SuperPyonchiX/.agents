@@ -19,5 +19,22 @@
     "logical-communication",
     "technical-research",
     "notion-brain"
+  ],
+  "gemini": [
+    "workflow-skill-architect",
+    "japanese-prose-polish",
+    "implementation-plan-grill",
+    "logical-communication",
+    "technical-research"
+  ],
+  "chatgpt": [
+    "visual-pptx-slides",
+    "drawio-diagram",
+    "markdown-doc",
+    "workflow-skill-architect",
+    "japanese-prose-polish",
+    "implementation-plan-grill",
+    "logical-communication",
+    "technical-research"
   ]
 }

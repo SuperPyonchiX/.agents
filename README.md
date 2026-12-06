@@ -43,7 +43,7 @@ graph LR
 ├── tools/
 │   └── pack_skill.py          ← claude.ai・M365 Copilot へアップロードする zip を作る（--target）
 ├── desktop-skills/            ← claude.ai・M365 Copilot のサンドボックス用に書き換えた版（後述）
-├── upload/                    ← アップロード用 zip（m365/・claude-ai/。pack_skill.py --upload で作る）
+├── upload/                    ← アップロード用 zip（m365/・claude-ai/・gemini/・chatgpt/。pack_skill.py --upload で作る）
 ├── vendor/
 │   └── NOTICE.md              ← 外部から取り込んだスキルの出典・ライセンス・改変の記録
 └── skills/
@@ -216,11 +216,15 @@ M365 Copilot のサンドボックスには和文フォントが無いことが�
 ```
 upload/
 ├── m365/<name>.zip        ← M365 Copilot 用（SKILL.md が zip のルート）
-└── claude-ai/<name>.zip   ← claude.ai 用（zip のルートに <name>/）
+├── claude-ai/<name>.zip   ← claude.ai 用（zip のルートに <name>/）
+├── gemini/<name>.zip      ← Gemini アプリ用（SKILL.md が zip のルート。同梱フォントは入れない）
+└── chatgpt/<name>.zip     ← ChatGPT 用（zip のルートに <name>/）
 ```
 
 - M365 Copilot: Agents > More agents > Add の横の一覧 > Upload skill から1本ずつ上げる
 - claude.ai: Customize > Skills > 「+」> Upload a skill から1本ずつ上げる。同名のスキルがあれば先に削除する
+- Gemini アプリ: スキル画面からアップロードする。載せているのは文章で完結する5本だけ（スクリプトを実行するかが未確認のため）。同梱フォントの字の一覧（`*.chars.txt`）が入っているとセキュリティスキャンで失敗するので、`--target gemini` はフォントの2ファイルを外す（2026-12-06 実機で確認）
+- ChatGPT: デスクトップアプリの Skills からアップロードする。スキルが読まれるのは Work モードだけ（Chat モードでは読まれない）。python-pptx・LibreOffice・Chromium・和文フォントがあり、通信は無い（2026-12-06 実機）。notion-brain は Notion コネクタのツール名を確かめていないので載せていない
 
 どのスキルを固めるかは `desktop-skills/upload.json` に書く。スキル（`skills/` か `desktop-skills/`）を直したら、作り直してスキルと一緒にコミットする。zip の中の時刻は固定しているので、中身が変わらなければ zip も変わらない。
 

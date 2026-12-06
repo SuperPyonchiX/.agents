@@ -1,11 +1,17 @@
 #!/usr/bin/env python3
-"""スキルディレクトリを claude.ai（WEB版・デスクトップアプリ）か Microsoft 365 Copilot へ
-アップロードできる zip に固める。
+"""スキルディレクトリを claude.ai（WEB版・デスクトップアプリ）・Microsoft 365 Copilot・
+Gemini アプリ・ChatGPT へアップロードできる zip に固める。
 
 zip の形は送り先で違う。
 - claude.ai（--target claude-ai、既定）: zip のルート直下に `<skill-name>/`、その中に SKILL.md
 - M365 Copilot（--target m365）: zip のルート直下に SKILL.md（外側のフォルダを入れない）
   出典: https://learn.microsoft.com/plugins/build-copilot-chat-skills
+- Gemini アプリ（--target gemini）: zip のルート直下に SKILL.md。100 ファイル・合計 100MB まで、
+  受け付けない拡張子がある。出典: https://support.google.com/gemini/answer/17094296
+  同梱フォントの字の一覧（*.chars.txt、改行なしの1行に約7千字）が入っているとアップロード時の
+  セキュリティスキャンが失敗する（2026-12-06 実機で確認）。base64 のフォントとあわせて入れない。
+- ChatGPT（--target chatgpt）: claude.ai と同じ形。zip 50MB・1ファイル 25MB・500 ファイルまで。
+  出典: https://help.openai.com/en/articles/20001066 、https://developers.openai.com/api/docs/guides/tools-skills
 
 claude.ai は zip のルート直下に `<skill-name>/` が来ることを要求する。
 また description の上限が 200 文字と、Agent Skills 仕様（1024 文字）より厳しい。
@@ -24,7 +30,7 @@ git 管理外の取り込みスキルなど、description が 200 文字を超�
 中身が変わらなければ zip も変わらない。
 
 使い方:
-    python tools/pack_skill.py --upload                     # upload/m365/*.zip と upload/claude-ai/*.zip
+    python tools/pack_skill.py --upload                     # upload/<載せ先>/*.zip（upload.json に書いた載せ先すべて）
     python tools/pack_skill.py --all
     python tools/pack_skill.py --all --target m365          # dist/m365/*.zip
     python tools/pack_skill.py skills/<name> [skills/<name> ...]
@@ -61,7 +67,27 @@ M365_ALLOWED_SUFFIXES = {
     ".html", ".htm", ".png", ".jpg", ".jpeg", ".gif", ".bmp", ".log",
     ".py", ".js", ".mjs", ".cjs", ".ts", ".mts", ".sh", ".bash",
 }
-TARGETS = ("claude-ai", "m365")
+# Gemini アプリの制約（2026-12 時点の Gemini Apps Help「Transfer skills from other platforms」）
+GEMINI_MAX_FILES = 100
+GEMINI_MAX_TOTAL_BYTES = 100 * 1024 * 1024
+GEMINI_SKILL_MD_MAX_BYTES = 10 * 1024 * 1024
+GEMINI_DESCRIPTION_MAX_CHARS = 1024
+GEMINI_REJECTED_SUFFIXES = {
+    ".cs", ".kt", ".kts", ".php", ".r", ".rb", ".scala", ".swift", ".ts", ".jsx", ".tsx", ".sql",
+    ".doc", ".xls", ".ppt", ".raw", ".zip", ".tar", ".7z", ".rar", ".gz", ".tgz", ".skill",
+}
+# 入れるとセキュリティスキャンが失敗する同梱フォント（字の一覧）と、その本体の base64。
+# Gemini はスクリプトを実行するか分からないので、フォントを入れる意味も無い。
+GEMINI_EXCLUDE_SUFFIXES = (".chars.txt", ".ttf.b64.txt")
+
+# ChatGPT の制約（2026-12 時点の OpenAI API の Skills ガイド）
+CHATGPT_MAX_FILES = 500
+CHATGPT_MAX_FILE_BYTES = 25 * 1024 * 1024
+CHATGPT_MAX_ZIP_BYTES = 50 * 1024 * 1024
+
+TARGETS = ("claude-ai", "m365", "gemini", "chatgpt")
+# zip のルート直下に SKILL.md を置く送り先。それ以外は <skill-name>/ の下に置く
+ROOT_SKILL_MD_TARGETS = ("m365", "gemini")
 
 # zip に含めない。実行環境の残骸であってスキルの一部ではない。
 # "local" は git 管理外の資料置き場（cpp14-rule-reference の規約資料など、再配布不可のもの）。
@@ -233,6 +259,39 @@ def m365_arcname(rel):
     return rel.as_posix()
 
 
+def check_gemini(name, skill_md_text, files):
+    """Gemini アプリの制約を検査する。戻り値は WARN の文言のリスト。違反は SkillError。"""
+    if not M365_NAME.match(name) or len(name) > 64:
+        raise SkillError(f"name `{name}` が Gemini の形式（1-64字の小文字英数とハイフン）に合わない")
+    fm_lines, body = split_frontmatter(skill_md_text)
+    desc = dict(split_blocks(fm_lines))["description"][0].split(":", 1)[1].strip()
+    if len(desc) > GEMINI_DESCRIPTION_MAX_CHARS:
+        raise SkillError(f"description が {len(desc)} 字。Gemini の上限は {GEMINI_DESCRIPTION_MAX_CHARS} 字")
+    if not "\n".join(body).strip():
+        raise SkillError("SKILL.md の本文が空。Gemini は本文の無いスキルを受け付けない")
+    if len(skill_md_text.encode("utf-8")) >= GEMINI_SKILL_MD_MAX_BYTES:
+        raise SkillError("SKILL.md が 10MB 以上。Gemini の上限は 10MB")
+    if len(files) + 1 > GEMINI_MAX_FILES:
+        raise SkillError(f"ファイルが {len(files) + 1} 個。Gemini の上限は {GEMINI_MAX_FILES} 個")
+    total = len(skill_md_text.encode("utf-8")) + sum(p.stat().st_size for p, _ in files)
+    if total > GEMINI_MAX_TOTAL_BYTES:
+        raise SkillError(f"合計 {total} バイト。Gemini の上限は 100MB")
+    for _, rel in files:
+        if rel.suffix.lower() in GEMINI_REJECTED_SUFFIXES:
+            raise SkillError(f"{rel.as_posix()} は Gemini が受け付けない拡張子")
+    return []
+
+
+def check_chatgpt(files):
+    """ChatGPT の制約を検査する。zip の大きさは書き出した後に pack() で見る。"""
+    if len(files) + 1 > CHATGPT_MAX_FILES:
+        raise SkillError(f"ファイルが {len(files) + 1} 個。ChatGPT の上限は {CHATGPT_MAX_FILES} 個")
+    for path, rel in files:
+        if path.stat().st_size > CHATGPT_MAX_FILE_BYTES:
+            raise SkillError(f"{rel.as_posix()} が 25MB を超える。ChatGPT の上限は 1 ファイル 25MB")
+    return []
+
+
 # zip の中の時刻を固定する。中身が同じなら zip のバイト列も同じになり、コミットの差分が出ない
 FIXED_TIME = (2026, 1, 1, 0, 0, 0)
 
@@ -254,21 +313,30 @@ def pack(skill_dir, out_dir, target="claude-ai"):
     # description は両方とも 200 字以内に揃える（M365 の上限 1024 字にも収まる）
     web_md = build_web_skill_md(skill_md.read_text(encoding="utf-8"))
     files = [(p, r) for p, r in collect_files(skill_dir) if r.as_posix() != "SKILL.md"]
+    if target == "gemini":
+        files = [(p, r) for p, r in files if not r.name.endswith(GEMINI_EXCLUDE_SUFFIXES)]
 
     warnings = []
     if target == "m365":
         warnings = check_m365(name, web_md, files)
-        prefix = ""  # M365 は SKILL.md をルートに置く
-    else:
-        prefix = f"{name}/"  # claude.ai はルート直下の <skill-name>/ を見る。ネストさせない。
+    elif target == "gemini":
+        warnings = check_gemini(name, web_md, files)
+    elif target == "chatgpt":
+        warnings = check_chatgpt(files)
+    # M365・Gemini は SKILL.md をルートに置く。claude.ai・ChatGPT はルート直下の <skill-name>/ を見る
+    prefix = "" if target in ROOT_SKILL_MD_TARGETS else f"{name}/"
 
     out_dir.mkdir(parents=True, exist_ok=True)
     out_path = out_dir / f"{name}.zip"
     with zipfile.ZipFile(out_path, "w", zipfile.ZIP_DEFLATED) as zf:
         _write(zf, f"{prefix}SKILL.md", web_md.encode("utf-8"))
         for path, rel in files:
-            arc = m365_arcname(rel) if target == "m365" else rel.as_posix()
+            # 拡張子の無い LICENSE は M365 も Gemini も弾きうるので .txt を付ける
+            arc = m365_arcname(rel) if target in ROOT_SKILL_MD_TARGETS else rel.as_posix()
             _write(zf, f"{prefix}{arc}", path.read_bytes())
+    if target == "chatgpt" and out_path.stat().st_size > CHATGPT_MAX_ZIP_BYTES:
+        out_path.unlink()
+        raise SkillError("zip が 50MB を超える。ChatGPT の上限は 50MB")
     return out_path, warnings
 
 
@@ -339,13 +407,15 @@ def upload():
         print(f"失敗 {failed} 件。上の ERROR を解消すること。")
         return 1
     print("upload/m365/ の zip は M365 Copilot の Agents > More agents > Upload skill、"
-          "upload/claude-ai/ の zip は claude.ai の Customize > Skills から1本ずつ上げる。")
+          "upload/claude-ai/ の zip は claude.ai の Customize > Skills、"
+          "upload/gemini/ の zip は Gemini アプリのスキル画面、"
+          "upload/chatgpt/ の zip は ChatGPT デスクトップアプリの Skills から1本ずつ上げる。")
     return 0
 
 
 def main(argv=None):
     parser = argparse.ArgumentParser(
-        description="スキルを claude.ai / M365 Copilot 用の zip に固める",
+        description="スキルを claude.ai / M365 Copilot / Gemini / ChatGPT 用の zip に固める",
         epilog="終了コード: 0 成功 / 1 検証エラー / 2 引数エラー",
     )
     parser.add_argument("skill_dirs", nargs="*", type=Path, help="スキルディレクトリ")
@@ -356,7 +426,7 @@ def main(argv=None):
     parser.add_argument("--target", choices=TARGETS, default="claude-ai",
                         help="送り先（既定: claude-ai）。zip の形が変わる")
     parser.add_argument("-o", "--out-dir", type=Path, default=None,
-                        help="出力先（既定: claude-ai は dist、m365 は dist/m365）")
+                        help="出力先（既定: claude-ai は dist、それ以外は dist/<target>）")
     args = parser.parse_args(argv)
 
     if args.upload:
@@ -404,7 +474,9 @@ def main(argv=None):
     if failed:
         print("不合格。上の ERROR を解消すること。")
         return 1
-    if args.target == "m365":
+    if args.target in ("gemini", "chatgpt"):
+        print(f"{args.out_dir} の zip を {args.target} のスキル画面からアップロードする。")
+    elif args.target == "m365":
         print(f"{args.out_dir} の zip を M365 Copilot の Agents > More agents > Upload skill からアップロードする。")
     else:
         print(f"{args.out_dir} の zip を claude.ai の Customize > Skills からアップロードする。")
