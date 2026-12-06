@@ -9,7 +9,7 @@ zip の形は送り先で違う。
 - Gemini アプリ（--target gemini）: zip のルート直下に SKILL.md。100 ファイル・合計 100MB まで、
   受け付けない拡張子がある。出典: https://support.google.com/gemini/answer/17094296
   同梱フォントの字の一覧（*.chars.txt、改行なしの1行に約7千字）が入っているとアップロード時の
-  セキュリティスキャンが失敗する（2026-12-06 実機で確認）。base64 のフォントとあわせて入れない。
+  セキュリティスキャンが失敗し、.cjs・.mjs は形式で弾かれる（2026-12-06 実機で確認）。どちらも入れない。
 - ChatGPT（--target chatgpt）: claude.ai と同じ形。zip 50MB・1ファイル 25MB・500 ファイルまで。
   出典: https://help.openai.com/en/articles/20001066 、https://developers.openai.com/api/docs/guides/tools-skills
 
@@ -77,8 +77,10 @@ GEMINI_REJECTED_SUFFIXES = {
     ".doc", ".xls", ".ppt", ".raw", ".zip", ".tar", ".7z", ".rar", ".gz", ".tgz", ".skill",
 }
 # 入れるとセキュリティスキャンが失敗する同梱フォント（字の一覧）と、その本体の base64。
-# Gemini はスクリプトを実行するか分からないので、フォントを入れる意味も無い。
-GEMINI_EXCLUDE_SUFFIXES = (".chars.txt", ".ttf.b64.txt")
+# Task モードには和文フォントがあるので、同梱フォントは要らない。
+# .cjs・.mjs は「別のファイル形式で」と弾かれる（2026-12-06 実機。受け付けるスクリプトは .py・.sh・.js）。
+# markdown-doc の render_mermaid.cjs がこれに当たり、外すと Python 版の描画経路に回る。
+GEMINI_EXCLUDE_SUFFIXES = (".chars.txt", ".ttf.b64.txt", ".cjs", ".mjs")
 
 # ChatGPT の制約（2026-12 時点の OpenAI API の Skills ガイド）
 CHATGPT_MAX_FILES = 500

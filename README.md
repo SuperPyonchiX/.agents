@@ -223,7 +223,7 @@ upload/
 
 - M365 Copilot: Agents > More agents > Add の横の一覧 > Upload skill から1本ずつ上げる
 - claude.ai: Customize > Skills > 「+」> Upload a skill から1本ずつ上げる。同名のスキルがあれば先に削除する
-- Gemini アプリ: スキル画面からアップロードする。スクリプト入りのスキルは Task モードでだけ動く（Chat モードではブロックされる）。Task モードには python-pptx・LibreOffice・Pillow・Chromium・Node・和文フォントがあり、Python 版 Playwright と PyMuPDF は無く、通信は無い（2026-12-06 実機）。同梱フォントの字の一覧（`*.chars.txt`）が入っているとセキュリティスキャンで失敗するので、`--target gemini` はフォントの2ファイルを外す（2026-12-06 実機で確認）
+- Gemini アプリ: スキル画面からアップロードする。スクリプト入りのスキルは Task モードでだけ動く（Chat モードではブロックされる）。Task モードには python-pptx・LibreOffice・Pillow・Chromium・Node・和文フォントがあり、Python 版 Playwright と PyMuPDF は無く、通信は無い（2026-12-06 実機）。同梱フォントの字の一覧（`*.chars.txt`）が入っているとセキュリティスキャンで失敗するので、`--target gemini` はフォントの2ファイルを外す。`.cjs`・`.mjs` もファイル形式で弾かれるので外す（markdown-doc の mermaid 描画は Python 版の経路になるが、Gemini には Python 版 Playwright が無いので図の検査はできない。2026-12-06 実機で確認）
 - ChatGPT: デスクトップアプリの Skills からアップロードする。スキルが読まれるのは Work モードだけ（Chat モードでは読まれない）。python-pptx・LibreOffice・Chromium・和文フォントがあり、通信は無い（2026-12-06 実機）。notion-brain は Notion コネクタのツール名を確かめていないので載せていない
 
 どのスキルを固めるかは `desktop-skills/upload.json` に書く。スキル（`skills/` か `desktop-skills/`）を直したら、作り直してスキルと一緒にコミットする。zip の中の時刻は固定しているので、中身が変わらなければ zip も変わらない。
