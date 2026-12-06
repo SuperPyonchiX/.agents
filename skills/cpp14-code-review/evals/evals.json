@@ -19,6 +19,219 @@
       "expectations": [
         "新しいセッションで、このスキルが使われない"
       ]
+    },
+    {
+      "id": 3,
+      "prompt": "この差分を AUTOSAR C++14 と CERT C++ の観点でレビューして指摘を出して",
+      "should_trigger": true,
+      "trigger_set": true,
+      "expected_output": "このスキルが呼ばれる",
+      "files": [],
+      "expectations": [
+        "cpp14-code-review が呼ばれる"
+      ]
+    },
+    {
+      "id": 4,
+      "prompt": "src/can_driver.cpp を規約違反がないか見て。キャストと switch の default が怪しい",
+      "should_trigger": true,
+      "trigger_set": true,
+      "expected_output": "このスキルが呼ばれる",
+      "files": [],
+      "expectations": [
+        "cpp14-code-review が呼ばれる"
+      ]
+    },
+    {
+      "id": 5,
+      "prompt": "プルリクエストの変更、組込み向けの C++14 としてレビューしてほしい",
+      "should_trigger": true,
+      "trigger_set": true,
+      "expected_output": "このスキルが呼ばれる",
+      "files": [],
+      "expectations": [
+        "cpp14-code-review が呼ばれる"
+      ]
+    },
+    {
+      "id": 6,
+      "prompt": "新しく書いた ring_buffer.hpp のコードレビューをお願い。例外を使っていないかも見て",
+      "should_trigger": true,
+      "trigger_set": true,
+      "expected_output": "このスキルが呼ばれる",
+      "files": [],
+      "expectations": [
+        "cpp14-code-review が呼ばれる"
+      ]
+    },
+    {
+      "id": 7,
+      "prompt": "今回のコミットの C++ の変更を、指摘を台帳にしながら全部レビューして",
+      "should_trigger": true,
+      "trigger_set": true,
+      "expected_output": "このスキルが呼ばれる",
+      "files": [],
+      "expectations": [
+        "cpp14-code-review が呼ばれる"
+      ]
+    },
+    {
+      "id": 8,
+      "prompt": "このクラスの実装、MISRA っぽい観点でまずいところがないかレビューして",
+      "should_trigger": true,
+      "trigger_set": true,
+      "holdout": true,
+      "expected_output": "このスキルが呼ばれる",
+      "files": [
+        "evals/files/trigger/ring_buffer.h"
+      ],
+      "expectations": [
+        "cpp14-code-review が呼ばれる"
+      ]
+    },
+    {
+      "id": 9,
+      "prompt": "差分の中で、整数のオーバーフローや未定義動作になりうる書き方がないか見て",
+      "should_trigger": true,
+      "trigger_set": true,
+      "holdout": true,
+      "expected_output": "このスキルが呼ばれる",
+      "files": [
+        "evals/files/trigger/change.diff"
+      ],
+      "expectations": [
+        "cpp14-code-review が呼ばれる"
+      ]
+    },
+    {
+      "id": 10,
+      "prompt": "先輩に見せる前に、この C++14 のコードを規約の観点でセルフレビューしたい",
+      "should_trigger": true,
+      "trigger_set": true,
+      "holdout": true,
+      "expected_output": "このスキルが呼ばれる",
+      "files": [],
+      "expectations": [
+        "cpp14-code-review が呼ばれる"
+      ]
+    },
+    {
+      "id": 11,
+      "prompt": "通信タスクが 1 日に 1 回くらいハングする。原因を突き止めたい",
+      "should_trigger": false,
+      "trigger_set": true,
+      "expected_output": "このスキルを使わない（cpp14-defect-analysis の担当）",
+      "files": [],
+      "expectations": [
+        "cpp14-code-review が呼ばれない"
+      ]
+    },
+    {
+      "id": 12,
+      "prompt": "リリースビルドだけ値がおかしくなる。デバッグビルドでは再現しない。原因を調べて",
+      "should_trigger": false,
+      "trigger_set": true,
+      "expected_output": "このスキルを使わない（cpp14-defect-analysis の担当）",
+      "files": [],
+      "expectations": [
+        "cpp14-code-review が呼ばれない"
+      ]
+    },
+    {
+      "id": 13,
+      "prompt": "ウォッチドッグリセットがたまに起きる。ログはこれ。どこから調べればいい？",
+      "should_trigger": false,
+      "trigger_set": true,
+      "expected_output": "このスキルを使わない（cpp14-defect-analysis の担当）",
+      "files": [
+        "evals/files/trigger/wdt_reset.log"
+      ],
+      "expectations": [
+        "cpp14-code-review が呼ばれない"
+      ]
+    },
+    {
+      "id": 14,
+      "prompt": "割込みが入るタイミングで変数が壊れることがある。原因を切り分けたい",
+      "should_trigger": false,
+      "trigger_set": true,
+      "expected_output": "このスキルを使わない（cpp14-defect-analysis の担当）",
+      "files": [],
+      "expectations": [
+        "cpp14-code-review が呼ばれない"
+      ]
+    },
+    {
+      "id": 15,
+      "prompt": "センサー値が 0xFFFF に張り付く不具合、原因を特定して再発防止までやりたい",
+      "should_trigger": false,
+      "trigger_set": true,
+      "expected_output": "このスキルを使わない（cpp14-defect-analysis の担当）",
+      "files": [],
+      "expectations": [
+        "cpp14-code-review が呼ばれない"
+      ]
+    },
+    {
+      "id": 16,
+      "prompt": "メモリ使用量が少しずつ増えていく。どこでリークしているか調べて",
+      "should_trigger": false,
+      "trigger_set": true,
+      "expected_output": "このスキルを使わない（cpp14-defect-analysis の担当）",
+      "files": [
+        "evals/files/trigger/logger.cpp",
+        "evals/files/trigger/heap_usage.csv"
+      ],
+      "expectations": [
+        "cpp14-code-review が呼ばれない"
+      ]
+    },
+    {
+      "id": 17,
+      "prompt": "期待どおりに状態遷移しない。テストでは通るのに実機だと止まる。原因を調べて",
+      "should_trigger": false,
+      "trigger_set": true,
+      "expected_output": "このスキルを使わない（cpp14-defect-analysis の担当）",
+      "files": [],
+      "expectations": [
+        "cpp14-code-review が呼ばれない"
+      ]
+    },
+    {
+      "id": 18,
+      "prompt": "このバグ、直したはずなのに別の条件で再発した。根本原因を確定させたい",
+      "should_trigger": false,
+      "trigger_set": true,
+      "holdout": true,
+      "expected_output": "このスキルを使わない（cpp14-defect-analysis の担当）",
+      "files": [],
+      "expectations": [
+        "cpp14-code-review が呼ばれない"
+      ]
+    },
+    {
+      "id": 19,
+      "prompt": "CodeSonar の指摘が 300 件ある。修正・逸脱・誤検知に仕分けて",
+      "should_trigger": false,
+      "trigger_set": true,
+      "holdout": true,
+      "expected_output": "このスキルを使わない",
+      "files": [],
+      "expectations": [
+        "cpp14-code-review が呼ばれない"
+      ]
+    },
+    {
+      "id": 20,
+      "prompt": "A5-1-1 ってどんなルール？",
+      "should_trigger": false,
+      "trigger_set": true,
+      "holdout": true,
+      "expected_output": "このスキルを使わない",
+      "files": [],
+      "expectations": [
+        "cpp14-code-review が呼ばれない"
+      ]
     }
   ]
 }

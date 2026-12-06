@@ -1,0 +1,7 @@
+--- a/src/calc.cpp
++++ b/src/calc.cpp
+@@ -10,3 +10,6 @@
++int Scale(int x, int k) {
++  return x * k / 100;
++}
++unsigned char ToByte(int v) { return (unsigned char)v; }
