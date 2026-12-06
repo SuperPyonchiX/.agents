@@ -1,0 +1,4 @@
+[000123.456] comm: tx start
+[000123.957] comm: waiting ack
+[000124.000] WDT RESET cause=0x02
+[000000.001] boot
