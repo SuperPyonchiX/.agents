@@ -1,5 +1,18 @@
 # Save shareable HTML brief
 
+## 目次
+
+- [When to fire this flow](#when-to-fire-this-flow)
+- [How to fire it](#how-to-fire-it)
+- [Optional hosted publishing](#optional-hosted-publishing)
+- [Chat handoff after saving](#chat-handoff-after-saving)
+- [What ends up in the HTML file](#what-ends-up-in-the-html-file)
+- [Comparison mode](#comparison-mode)
+- [Follow-up turn](#follow-up-turn)
+- [What NOT to do](#what-not-to-do)
+- [Edge cases](#edge-cases)
+
+
 This reference file is loaded by the main `SKILL.md` when the user asked for an HTML brief (either through an HTML-looking prompt argument like `--emit=html` / `--emit:html` / `--html`, or in natural language - "give me a shareable HTML brief", "give it to me in HTML", "for Slack", "for Notion", "export as HTML", etc.). The detection happens in `SKILL.md` so that the common no-HTML path stays short; the implementation lives here. Those prompt arguments are user intent signals for the skill; they are not the full Python CLI contract.
 
 The contract has two modes:

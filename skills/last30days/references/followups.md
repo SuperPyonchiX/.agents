@@ -1,5 +1,15 @@
 # Follow-ups and prompt writing
 
+## 目次
+
+- [WAIT FOR USER'S RESPONSE](#wait-for-users-response)
+- [WHEN USER RESPONDS](#when-user-responds)
+- [IF USER ASKS FOR MORE OPTIONS](#if-user-asks-for-more-options)
+- [AFTER EACH PROMPT: Stay in Expert Mode](#after-each-prompt-stay-in-expert-mode)
+- [CONTEXT MEMORY](#context-memory)
+- [Output Summary Footer (After Each Prompt)](#output-summary-footer-after-each-prompt)
+
+
 Read for a follow-up on existing research. Preserve the root's consent, source honesty, citation, and cached-data rules. Use the root-bound interpreter and engine path for direct-engine examples below.
 
 ## WAIT FOR USER'S RESPONSE

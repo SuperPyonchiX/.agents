@@ -1,5 +1,12 @@
 # Runtime and configuration
 
+## 目次
+
+- [Runtime Preflight](#runtime-preflight)
+- [Save-directory resolution](#save-directory-resolution)
+- [Configuration](#configuration)
+
+
 Read before any engine command. Bind `SKILL_DIR` to the loaded root SKILL.md before running these snippets. A reference directory is never an install root.
 
 # STEP 0: STALE-CLONE SELF-CHECK — RUN BEFORE READING BELOW

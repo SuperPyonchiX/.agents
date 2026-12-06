@@ -1,5 +1,18 @@
 # Topic research runbook
 
+## 目次
+
+- [CRITICAL: Parse User Intent](#critical-parse-user-intent)
+- [Step 0.45: Query Quality Pre-Flight (detect keyword-trap topics BEFORE running the engine)](#step-045-query-quality-pre-flight-detect-keyword-trap-topics-before-running-the-engine)
+- [Isolated web search](#isolated-web-search)
+- [Step 0.5: Pre-Flight Resolution (handles, repos, communities)](#step-05-pre-flight-resolution-handles-repos-communities)
+- [Step 0.55: Pre-Research Intelligence (resolve communities + handles)](#step-055-pre-research-intelligence-resolve-communities--handles)
+- [Step 0.75: Generate Query Plan (YOU are the planner)](#step-075-generate-query-plan-you-are-the-planner)
+- [Research Execution](#research-execution)
+- [STEP 2: HOST WEB SEARCH SUPPLEMENTS AFTER SCRIPT COMPLETES](#step-2-host-web-search-supplements-after-script-completes)
+- [Step 2.5: Append WebSearch Results to Saved Raw File](#step-25-append-websearch-results-to-saved-raw-file)
+
+
 Read for ordinary topic research after the root dispatch and first-run gate. Return to the root's conditional reference gates whenever intent or resolved entities select a mode. Load that mode before its engine command or synthesis.
 
 ## CRITICAL: Parse User Intent

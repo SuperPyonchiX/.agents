@@ -1,5 +1,13 @@
 # First-run setup and source repair
 
+## 目次
+
+- [Claude Code Modal Flow](#claude-code-modal-flow)
+- [Non-Modal Prose Flow](#non-modal-prose-flow)
+- [Grok Bot Prose Flow](#grok-bot-prose-flow)
+- [Manual Setup Guide](#manual-setup-guide)
+
+
 Read when either root setup or repair gate applies. For first-run setup, follow Step 0 below. After onboarding, resume the original requested route, including discovery; do not replace it with ordinary topic research.
 
 **Repair entry (including when `SETUP_COMPLETE=true`):** For a requested repair or a doctor's host-specific prescription, go directly to the applicable **Manual Setup Guide** subsection below. Skip Step 0, its welcome, offers, source-tier prompts, and topic picker. The Manual Setup Guide's completion tail applies only to onboarding: during repair, do not write `SETUP_COMPLETE=true`, and do not start research unless it was requested. Return to the original request after the authorized repair or repair guidance.

@@ -1,5 +1,12 @@
 # Comparison research and synthesis
 
+## 目次
+
+- [With host web search](#with-host-web-search)
+- [Without host web search](#without-host-web-search)
+- [If QUERY_TYPE = COMPARISON](#if-querytype--comparison)
+
+
 Read for explicit comparison intent before engine execution and synthesis. The root output laws define the comparison exceptions.
 
 Comparison execution uses the local engine only. Follow the research runbook's backend diagnosis first. If it selects the hosted API, ask whether to run locally and wait for the user's choice before resolving entities, planning, or submitting research.
