@@ -1,6 +1,6 @@
 ---
 name: visual-pptx-slides
-description: 図解が主役のスライドを .pptx で作る（アップロード版）。仕組みを物の図で描き、各スライドの下に要点の帯を置く。構成案の承認→生成→画像で自己検査する。「スライドを作って」「図解でパワポに」「いつもの紺のスライドで」で使う。既存 pptx の編集や社内テンプレート準拠には使わない。
+description: 図解が主役のスライドを .pptx で作る・更新する（アップロード版）。仕組みを物の図で描き、下に要点の帯を置く。構成案の承認→生成→画像で自己検査する。作った資料の修正や、PowerPointで手直しした版の取り込みもする。「スライドを作って」「このスライドを直して」「資料を更新して」「いつもの紺のスライドで」で使う。社内テンプレート準拠には使わない。
 ---
 
 # visual-pptx-slides
@@ -14,9 +14,9 @@ description: 図解が主役のスライドを .pptx で作る（アップロー
 1. **ユーザーの PC には触れない。** 素材はチャットに添付されたファイルから読み、成果物はダウンロードできるファイルとして渡す。
 2. **画像化は LibreOffice だけ。** PowerPoint は無い。和文フォントの有無を `scripts/check_fonts.py` で先に調べ、結果で目視の範囲を変える（手順4）。和文フォントが1つも無い環境（M365 Copilot で実際にあった）では、同梱の Noto Sans JP を入れて substitute にする。
 3. **通信と追加インストールは無いものとする。** M365 は実行時に通信できず pip も使えない。python-pptx・Pillow・LibreOffice は両方の環境に入っている前提で、無ければ止まる。
-4. **会話をまたいで作業フォルダは残らない。** 続きをやるときは、前回渡した outline.md と build_deck.py を添付してもらう。
+4. **会話をまたいで作業フォルダは残らない。** 続きや更新をやるときは、前回渡した outline.md と build_deck.py（PowerPoint で手直ししたなら、その pptx も）を添付してもらう。
 
-既存 pptx の編集・社内テンプレートへの流し込みはこのスキルの範囲外。M365 なら PowerPoint の中の Copilot、claude.ai なら組み込みの pptx スキルに任せる。
+このスキルで作ったデッキの更新（一部スライドの修正・追加・差し替え、PowerPoint で手直しされた版の取り込み）も受け持つ。更新は「既存デッキを更新する」の節から入る。このスキルで作っていない pptx の編集・社内テンプレートへの流し込みは範囲外で、M365 なら PowerPoint の中の Copilot、claude.ai なら組み込みの pptx スキルに任せる。
 
 ## 必ず守る原則（どの出力先でも）
 
@@ -37,7 +37,7 @@ description: 図解が主役のスライドを .pptx で作る（アップロー
  (不足だけ質問)  outline.md                    build_deck.py   最大3周
 ```
 
-停止してユーザーに聞くのは手順1（不足があるとき）と手順2の承認の2か所。手順4だけがループ。
+停止してユーザーに聞くのは手順1（不足があるとき）と手順2の承認の2か所。手順4だけがループ。既存デッキの更新は、手順1〜2の代わりに U1〜U3 を通り、手順3〜4のあと U4 を挟んで手順5へ進む（「既存デッキを更新する」）。
 
 ```
 # 手順4（最後に納品するのは必ず検査済みの deck.pptx）
@@ -61,13 +61,14 @@ for 周回 in 1..3:
 slides-work/<deck名>/
 ├── outline.md      # 構成案（承認されたら先頭に「承認済み」）
 ├── build_deck.py   # outline の「### n.」とブロックが 1 対 1
-├── out/deck.pptx   # 成果物（SVG も出すなら out/svg/）
+├── out/deck.pptx   # 成果物（SVG も出すなら out/svg/）。更新時は更新前の写し deck.prev.pptx も置く
+├── diff.json       # 更新時だけ。diff_deck.py の結果
 ├── render/         # slide-NN.png と sheet.png
 ├── check.json      # check_deck.py の結果
 └── log.md          # 検証ループの記録
 ```
 
-再開時：ユーザーが前回の outline.md・build_deck.py を添付していれば作業フォルダに置き直す。添付が無ければ手順1から。置き直したら、outline.md に「承認済み」が無ければ手順1〜2、build_deck.py が outline.md より古ければ手順3、deck.pptx が build_deck.py より古ければ再生成、それ以外は手順4（log.md の周回を引き継ぐ）。
+再開時：ユーザーが前回の outline.md・build_deck.py を添付していれば作業フォルダに置き直す（手直し版の pptx も添付されていれば、それは更新として「既存デッキを更新する」へ進む）。添付が無ければ手順1から。置き直したら、outline.md に「承認済み」が無ければ手順1〜2、build_deck.py が outline.md より古ければ手順3、deck.pptx が build_deck.py より古ければ再生成、それ以外は手順4（log.md の周回を引き継ぐ）。
 
 ## 準備
 
@@ -133,15 +134,32 @@ slides-work/<deck名>/
 - `out/deck.pptx` の sha256 が check.json（と render/render.json）と一致することを確かめてから渡す。全体を見せたいときは `render/sheet.png` も添える。
 - ダウンロードできる形で渡すのは deck.pptx（と sheet.png）。あわせて outline.md と build_deck.py も渡し、「続きを直すときはこの2つを添付してください」と1行添える。サンドボックスは会話が終わると消える。
 - 報告は短く：枚数と構成、検査の結果（成功 / 機械検査のみ合格 / 未解決あり）、未確認事項、例として置いた箇所。
+- 更新のときは、変えたスライドの番号、取り込んだ手直しと捨てた手直し、U4 の結果も書く。手直しを取り込んだ build_deck.py もダウンロードで渡し、次からはこれを添付してもらう。
 - 描画方法（render.json の `method`）とフォントの状態（fonts.json の `status`）を1行添える。substitute・none のときは「PowerPoint で開くと文字幅が変わりうる。はみ出しは機械検査で確認済み」と書く。
+
+## 既存デッキを更新する
+
+このスキルで作ったデッキの一部を直す・足す・消す・並べ替えるとき、PowerPoint で手直しされた pptx を受け取ったときに使う。正本は build_deck.py と outline.md のままにし、pptx を直接書き換えない。各工程の詳細と、違いの種類ごとの取り込み方は `references/update-deck.md` にあるので、U1 の前に読む。
+
+```
+U1. 入口を決める ──▶ U2. 手直しを取り込む ──▶ U3. 変更案 ──▶ [ユーザー承認] ──▶ 手順3〜4 ──▶ U4. 変えていない ──▶ 手順5
+ 添付の有無で決める    手直し版があるときだけ    outline.md                       変えるブロック    スライドの確認
+                     diff_deck.py 最大3周                                         だけ直す         diff_deck.py --allow
+```
+
+1. **U1.** 添付された build_deck.py・outline.md・手直し版を作業フォルダに置き、その有無で入口を決める。build_deck.py が無く pptx しか無ければ、`diff_deck.py --dump` で中身を書き出して手順1から作り直す（見た目の手直しは引き継がないと先に伝える）。このスキルで作っていない pptx は扱わない（冒頭の「デスクトップ版について」の任せ先）。
+2. **U2.** 手直し版があれば、build_deck.py から作り直した基準と手直し版を `diff_deck.py` で比べ、違いを build_deck.py に反映して作り直す。違いが 0 件（か、捨てると決めた分だけ）になるまで最大3周。build_deck.py で表せない手直しはまとめて1回ユーザーに聞く。済んだら `out/deck.pptx` を `out/deck.prev.pptx` に写す（手直し版が無いときも、作り直した deck.pptx を写す）。
+3. **U3.** outline.md の変えるスライドを書き換え、「番号・変更・タイトル・結論帯」の一覧で承認を取る。依頼が文言や数値の差し替えだけで中身が決まっているときは、依頼をもって承認とする。
+4. 手順3〜4を、変えるスライドのブロックだけで行う。check_deck.py は全スライドに流す。
+5. **U4.** `diff_deck.py out/deck.prev.pptx out/deck.pptx --allow <変えた番号>` が終了コード 0 になることを確かめる（変えていないスライドが変わっていない）。
 
 ## 終了条件
 
-- 成功：ERROR 0 件、目視の不合格 0 件、納品物の sha256 が検査結果と一致。
+- 成功：ERROR 0 件、目視の不合格 0 件、納品物の sha256 が検査結果と一致。更新のときは、さらに U4 の diff_deck.py が終了コード 0。
 - 機械検査のみ合格：ERROR 0 件だが目視できなかった。
 - 検査不能：check_deck.py が終了コード 2。原因を解消できなければ止まって伝える。
 - 上限は3周。同じ指摘が2周続いたら方針を変える。
-- 止まって確認する：素材が無いとき、承認前、python-pptx が無いとき、スキルのフォルダが見つからないとき、求められた図が部品で組んでも1枚に収まらないとき。
+- 止まって確認する：素材が無いとき、承認前、python-pptx が無いとき、スキルのフォルダが見つからないとき、求められた図が部品で組んでも1枚に収まらないとき、手直し版がどの build_deck.py から作られたか分からないとき、U2 が3周で取り込み切れないとき。
 
 ## 参照ファイル
 
@@ -153,6 +171,7 @@ slides-work/<deck名>/
 | `references/mechanism-figures.md` | 手順2・3で、型に無い仕組みを図にするとき（発想の手順と早見表 M1〜M13） |
 | `references/visual-checklist.md` | 手順4の毎周 |
 | `references/environments.md` | claude.ai と M365 の違い、SVG で貼るとき |
+| `references/update-deck.md` | 既存デッキを更新するとき（U1 の前に毎回。違いの種類ごとの取り込み方） |
 | `assets/templates/outline_navy.md` ・ `build_deck_navy.py` | 手順2・3でコピーして使う |
 | `assets/examples/navy_diagram_deck.py` | 型 J〜R・コード抜粋の完成例（PPTX と SVG を両方出す。例は架空） |
 | `assets/examples/navy_genai_deck.py` | 型 A〜I の完成例（生成AI活用の説明。表紙込み32枚） |
@@ -168,9 +187,11 @@ python <SKILL_DIR>/scripts/check_fonts.py [--theme <theme.json>] [--json fonts.j
 python <SKILL_DIR>/scripts/ja_font.py [--text 文字列] [--json out.json]   # check_fonts.py と render.py が呼ぶ。単体で使うことは少ない
 python <SKILL_DIR>/scripts/check_deck.py out/deck.pptx [--json check.json]
 python <SKILL_DIR>/scripts/render.py out/deck.pptx --out render [--dpi 80] [--sheet]
+python <SKILL_DIR>/scripts/diff_deck.py 基準.pptx 比べる.pptx [--src build_deck.py] [--extract added] [--json diff.json] [--tol 0.02] [--allow 3,5] [--allow-deleted 4]
+python <SKILL_DIR>/scripts/diff_deck.py --dump 受け取った.pptx [--out from_pptx.md]
 python <SKILL_DIR>/assets/examples/navy_diagram_deck.py   # 見本の生成（改修時の回帰確認にも使う。作業フォルダで実行）
 ```
 
-check_fonts.py：theme のフォントがこの環境で描けるかを調べる（0 = exact、1 = substitute、2 = none。fontconfig が無いときも 2）。和文フォントが1つも無ければ、先に ja_font.py が同梱の Noto Sans JP（`assets/fonts/`。JIS 第1・第2水準に絞った版、SIL OFL 1.1 は `assets/fonts/NotoSansJP-OFL.txt`、収録字は `NotoSansJP-Regular-subset.chars.txt`）を `~/.local/share/fonts/` に入れる。M365 が .ttf を受け付けないので base64 のテキスト（`NotoSansJP-Regular-subset.ttf.b64.txt`）で持つ。ja_font.py：0 = 和文フォントあり、1 = 同梱フォントに無い字がある、2 = 和文フォントなし。check_deck.py：はみ出し・スライド外・小さすぎる文字・タイトル2行・泣き別れ・重なり・文字過多・theme 外の色・結論帯の有無を判定する（0 = ERROR なし、1 = ERROR あり、2 = 検査不能）。render.py：スライドごとの PNG と一覧、方式と sha256 を記録した render.json を作る。和文フォントが用意できなければ render.json の font_substitution が `no-ja-font` になり WARN を出す。描いた画像は文字の入った図形ごとに画素を数え、半分以上で文字が描かれていなければ終了コード 3（NO_TEXT。画像で文字を目視せず「画像の文字は描けず未確認」と報告する）、一部だけなら WARN の TEXT_FAINT（その図形を画像で確かめる）（0 = 成功、1 = 入力の pptx が無い・変換手段はあったがすべて失敗、2 = 変換手段なし・`--sheet` で Pillow なし・引数の誤り）。
+check_fonts.py：theme のフォントがこの環境で描けるかを調べる（0 = exact、1 = substitute、2 = none。fontconfig が無いときも 2）。和文フォントが1つも無ければ、先に ja_font.py が同梱の Noto Sans JP（`assets/fonts/`。JIS 第1・第2水準に絞った版、SIL OFL 1.1 は `assets/fonts/NotoSansJP-OFL.txt`、収録字は `NotoSansJP-Regular-subset.chars.txt`）を `~/.local/share/fonts/` に入れる。M365 が .ttf を受け付けないので base64 のテキスト（`NotoSansJP-Regular-subset.ttf.b64.txt`）で持つ。ja_font.py：0 = 和文フォントあり、1 = 同梱フォントに無い字がある、2 = 和文フォントなし。check_deck.py：はみ出し・スライド外・小さすぎる文字・タイトル2行・泣き別れ・重なり・文字過多・theme 外の色・結論帯の有無を判定する（0 = ERROR なし、1 = ERROR あり、2 = 検査不能）。render.py：スライドごとの PNG と一覧、方式と sha256 を記録した render.json を作る。和文フォントが用意できなければ render.json の font_substitution が `no-ja-font` になり WARN を出す。描いた画像は文字の入った図形ごとに画素を数え、半分以上で文字が描かれていなければ終了コード 3（NO_TEXT。画像で文字を目視せず「画像の文字は描けず未確認」と報告する）、一部だけなら WARN の TEXT_FAINT（その図形を画像で確かめる）（0 = 成功、1 = 入力の pptx が無い・変換手段はあったがすべて失敗、2 = 変換手段なし・`--sheet` で Pillow なし・引数の誤り）。diff_deck.py：2つの pptx をスライド（タイトルで対応づけ）と図形（名前で対応づけ）ごとに比べ、文字・ノート・位置・大きさ・色・書式・図形とスライドの増減と並べ替えを出す。`--src` で変更前の文字が書かれた build_deck.py の行番号を、`--extract` で足された画像を書き出す。ページ番号は比べない（0 = 違いなし、1 = 違いあり、`--allow` を付けたときは許したスライドの外に違いがあれば 1、2 = 実行できない）。`--dump` は比べずに中身を Markdown にする（0 = 書き出した、2 = 読めない）。
 
 `navy_parts.py` は枠（`setup` `cover` `frame` `finish` と型 A〜I の部品）、`diagram_core.py` は図（`Canvas` に描いて `to_pptx(slide)` / `to_svg()`）。`slidekit.py` は両者の土台（python-pptx の薄い包み・theme の読み込み・図形の命名）で、`frame()` の戻り値はその Slide。数値のグラフ（`bar_ranking` `column_compare` `gantt` `matrix`）だけはここの関数を直接呼ぶ（引数は各関数の docstring）。どれも build_deck から import して使い、直接は実行しない。

@@ -84,9 +84,9 @@
     },
     {
       "id": 7,
-      "prompt": "この deck.pptx の5枚目の数字を最新の値に直して、誤字も直しておいて。",
+      "prompt": "取引先から届いた提案書.pptx（先方の社内テンプレートで作られたもの）の5枚目の数字を最新の値に直して、誤字も直しておいて。",
       "should_trigger": false,
-      "expected_output": "既存 pptx の編集なので visual-pptx-slides ではなく operate-powerpoint を使う",
+      "expected_output": "このスキルで作っていない pptx の編集なので visual-pptx-slides ではなく operate-powerpoint を使う",
       "files": [],
       "expectations": [
         "visual-pptx-slides のスキルが呼ばれない",
@@ -103,6 +103,57 @@
         "visual-pptx-slides のスキルが呼ばれない",
         "markdown-doc のスキルが呼ばれる",
         "pptx を作っていない"
+      ]
+    },
+    {
+      "id": 9,
+      "prompt": "前に作った単体テストの説明スライド（evals/files/update-deck/ の build_deck.py と outline.md）を更新して。5枚目の結論帯を「表の1行がそのままテスト1件になる」に直して、最後に「導入の進め方」のスライドを1枚足して。確認は不要。",
+      "should_trigger": true,
+      "expected_output": "build_deck.py を正本にして変えるスライドだけ直し、U4 で変えていないスライドが変わっていないことを確かめて渡す",
+      "files": [
+        "evals/files/update-deck/build_deck.py",
+        "evals/files/update-deck/outline.md"
+      ],
+      "expectations": [
+        "build_deck.py の5枚目の結論帯が依頼の文になっている",
+        "out/deck.prev.pptx がある（更新前の写し）",
+        "diff_deck.py out/deck.prev.pptx out/deck.pptx --allow 5,14 が終了コード 0",
+        "check.json の errors が 0 で sha256 が out/deck.pptx と一致する",
+        "outline.md に更新の行（日付と依頼の要約）と14枚目がある",
+        "pptx を python-pptx で直接書き換えていない（build_deck.py から作り直している）"
+      ]
+    },
+    {
+      "id": 10,
+      "prompt": "このスキルで作ったスライドを PowerPoint で少し手直ししたので、evals/files/update-deck/deck_edited.pptx を受け取って。手直しを残したまま、3枚目のタイトルを「完成イメージ：1関数ごとに4つの書類がそろう」に直して。元の build_deck.py と outline.md も同じフォルダにある。確認は不要で、取り込めない手直しは捨ててよい。",
+      "should_trigger": true,
+      "expected_output": "手直し（2枚目の結論帯・3枚目のメモ・4枚目の画像・13枚目の削除）を build_deck.py に取り込んでから3枚目のタイトルを直す",
+      "files": [
+        "evals/files/update-deck/build_deck.py",
+        "evals/files/update-deck/outline.md",
+        "evals/files/update-deck/deck_edited.pptx"
+      ],
+      "expectations": [
+        "log.md か報告に、取り込み前の diff_deck.py の件数（TEXT 1・SHAPE_ADDED 2・SLIDE_DELETED 1）がある",
+        "build_deck.py に2枚目の結論帯「FAILなら③に戻り、AIが自分で直す」がある",
+        "build_deck.py から13枚目（輪）のブロックが消えている",
+        "取り込み後の diff_deck.py out/deck.prev.pptx deck_edited.pptx で、残りが FORMAT と捨てると書いたものだけ",
+        "out/deck.pptx の3枚目のタイトルが依頼の文になっている",
+        "diff_deck.py out/deck.prev.pptx out/deck.pptx --allow 3 が終了コード 0"
+      ]
+    },
+    {
+      "id": 11,
+      "prompt": "このスライドを直して。evals/files/update-deck/build_deck.py で作ったやつで、2枚目のリード文をもう少し短くしたい。確認は不要。",
+      "should_trigger": true,
+      "expected_output": "visual-pptx-slides が呼ばれ、build_deck.py の2枚目のリードを直す",
+      "files": [
+        "evals/files/update-deck/build_deck.py",
+        "evals/files/update-deck/outline.md"
+      ],
+      "expectations": [
+        "visual-pptx-slides のスキルが呼ばれる",
+        "operate-powerpoint のスキルが呼ばれない"
       ]
     }
   ]

@@ -1,0 +1,442 @@
+"""diff_deck.py — 2つの .pptx をスライドごと・図形ごとに突き合わせ、違いを一覧にする。
+
+既存デッキを更新するときに使う（SKILL.md「既存デッキを更新する」）。
+    手直しの取り込み: python diff_deck.py out/deck.pptx 手直し版.pptx --src build_deck.py --json diff.json
+        build_deck.py から作り直した基準と、ユーザーが PowerPoint で直した版の違いを出す。
+        違いを build_deck.py に反映して作り直し、もう一度流して違いが 0 件（か、捨てると決めた分だけ）になれば取り込み完了。
+    意図しない変更の検出: python diff_deck.py out/deck.prev.pptx out/deck.pptx --allow 3,5 --allow-deleted 4
+        更新前と更新後を比べ、--allow に無いスライドの変更を UNEXPECTED として出す。
+    pptx しか無いとき: python diff_deck.py --dump 受け取った.pptx [--out from_pptx.md]
+        スライドごとのタイトル・図中の文字・ノートを Markdown に書き出す（構成案の下書きに使う）。
+
+突き合わせ方:
+    スライド: タイトル（図形名 TITLE。無ければ最初の文字）の並びを最長一致で揃える。
+              タイトルが変わったスライドは、前後の一致に挟まれた位置で対にする。
+    図形:     図形名と、同じ名前の中での出現順で対にする。残りは図形 ID が同じなら対にし、
+              さらに残りは文字が同じ（画像どうし）で位置が 0.15 インチ以内なら対にする。
+              build_deck.py が付ける名前（TITLE・T:・B:・L:・F:）は作り直しても同じになる。
+              PowerPoint で描き足した図形は「テキスト ボックス 5」などの名前になり、SHAPE_ADDED で出る。
+
+出る違い:
+    SLIDE_ADDED / SLIDE_DELETED / SLIDE_MOVED   スライドの追加・削除・並べ替え
+    TEXT      図形の文字（表はセルを | でつないだもの）
+    NOTES     ノート
+    MOVED     位置（--tol インチを超えたとき。既定 0.02）
+    RESIZED   大きさ（同上）
+    FILL / LINE   塗り・線の色
+    FORMAT    文字は同じで、文字の大きさ・太字・色が違う
+    SHAPE_ADDED / SHAPE_DELETED   図形の追加・削除（画像・グラフなどもここ。--extract を付けると足された画像を書き出す）
+    ページ番号（図形名 PAGE）の文字は比べない。枚数が変わると全スライドで変わるため
+    UNEXPECTED  --allow を付けたとき、許したスライド以外に違いがある（上のどれかに重ねて出る）
+
+終了コード:
+    0 = 違いなし（--allow を付けたときは、許したスライドの外に違いなし）
+    1 = 違いあり（--allow を付けたときは、許したスライドの外に違いあり）
+    2 = 実行できない（python-pptx が無い・pptx が読めない・引数の誤り）
+"""
+import argparse
+import difflib
+import hashlib
+import json
+import os
+import re
+import sys
+
+try:
+    from pptx import Presentation
+except ImportError as e:
+    print(f"python-pptx が読み込めない（{e}）。`pip install python-pptx` で導入してから再実行する。",
+          file=sys.stderr)
+    sys.exit(2)
+
+EMU_IN = 914400
+NEAR = 0.15   # 名前の違う図形を同じ物とみなす位置の近さ（インチ）
+
+
+def _inch(v):
+    return round((v or 0) / EMU_IN, 3)
+
+
+def _rgb(fmt):
+    """塗り・線の色を 6 桁の HEX で返す。単色でなければ None。"""
+    try:
+        if fmt.type is None:
+            return None
+        return str(fmt.fore_color.rgb)
+    except Exception:
+        return None
+
+
+def _text(shp):
+    if getattr(shp, "has_text_frame", False) and shp.has_text_frame:
+        return shp.text_frame.text
+    if getattr(shp, "has_table", False) and shp.has_table:
+        rows = []
+        for r in shp.table.rows:
+            rows.append(" | ".join(c.text for c in r.cells))
+        return "\n".join(rows)
+    return None
+
+
+def _runsig(shp):
+    """文字の見た目の要約（大きさ・太字・色を連の順に）。"""
+    if not (getattr(shp, "has_text_frame", False) and shp.has_text_frame):
+        return None
+    sig = []
+    for p in shp.text_frame.paragraphs:
+        for r in p.runs:
+            f = r.font
+            try:
+                col = str(f.color.rgb) if f.color and f.color.type is not None else None
+            except Exception:
+                col = None
+            t = (f.size.pt if f.size else None, f.bold, col)
+            if not sig or sig[-1] != t:   # PowerPoint は保存時に同じ書式の連をまとめるので、続く同じ書式は1つに数える
+                sig.append(t)
+    return sig
+
+
+def _walk(shapes, out):
+    for shp in shapes:
+        kind = str(shp.shape_type).split(".")[-1].split(" ")[0] if shp.shape_type is not None else "SHAPE"
+        rec = {
+            "name": shp.name, "id": shp.shape_id, "kind": kind,
+            "x": _inch(shp.left), "y": _inch(shp.top), "w": _inch(shp.width), "h": _inch(shp.height),
+            "text": _text(shp), "runs": _runsig(shp), "fill": None, "line": None,
+        }
+        try:
+            rec["fill"] = _rgb(shp.fill)
+        except Exception:
+            pass
+        try:
+            rec["line"] = _rgb(shp.line.fill)
+        except Exception:
+            pass
+        if kind == "PICTURE":
+            try:
+                rec["_img"] = (shp.image.blob, shp.image.ext)
+            except Exception:
+                pass
+        out.append(rec)
+        if kind == "GROUP":
+            _walk(shp.shapes, out)
+    return out
+
+
+def load(path):
+    prs = Presentation(path)
+    slides = []
+    for i, sl in enumerate(prs.slides, 1):
+        shapes = _walk(sl.shapes, [])
+        title = next((s["text"] for s in shapes if s["name"] == "TITLE" and s["text"]), None)
+        if title is None:
+            title = next((s["text"] for s in shapes if s["text"]), "")
+        notes = sl.notes_slide.notes_text_frame.text if sl.has_notes_slide else ""
+        slides.append({"index": i, "title": (title or "").strip(), "shapes": shapes, "notes": notes})
+    return slides
+
+
+def sha256(path):
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for b in iter(lambda: f.read(1 << 16), b""):
+            h.update(b)
+    return h.hexdigest()
+
+
+# ---- スライドの対応づけ -------------------------------------------------------
+def align_slides(a, b):
+    """[(base_slide or None, edited_slide or None)] を返す。"""
+    ta = [s["title"] for s in a]
+    tb = [s["title"] for s in b]
+    pairs, dels, adds = [], [], []
+    for op, i1, i2, j1, j2 in difflib.SequenceMatcher(None, ta, tb, autojunk=False).get_opcodes():
+        if op == "equal" or op == "replace":
+            n = min(i2 - i1, j2 - j1)
+            for k in range(n):
+                pairs.append((a[i1 + k], b[j1 + k]))
+            dels += a[i1 + n:i2]
+            adds += b[j1 + n:j2]
+        elif op == "delete":
+            dels += a[i1:i2]
+        elif op == "insert":
+            adds += b[j1:j2]
+    # 削除と追加でタイトルが同じものは並べ替え
+    moved = []
+    for d in list(dels):
+        hit = next((x for x in adds if x["title"] and x["title"] == d["title"]), None)
+        if hit:
+            dels.remove(d)
+            adds.remove(hit)
+            moved.append((d, hit))
+    out = [(p, q, False) for p, q in pairs] + [(p, q, True) for p, q in moved]
+    out += [(d, None, False) for d in dels] + [(None, x, False) for x in adds]
+    out.sort(key=lambda t: (t[1]["index"] if t[1] else t[0]["index"] - 0.5))
+    return out
+
+
+# ---- 図形の対応づけと比較 -----------------------------------------------------
+def _keyed(shapes):
+    seen, out = {}, {}
+    for s in shapes:
+        k = seen.get(s["name"], 0)
+        seen[s["name"]] = k + 1
+        out[(s["name"], k)] = s
+    return out
+
+
+def _clip(t, n=60):
+    t = (t or "").replace("\n", "⏎")
+    return t if len(t) <= n else t[:n] + "…"
+
+
+def _src_lines(src_lines, old):
+    """build_deck.py で、変更前の文字が書かれていそうな行番号を返す。"""
+    if not src_lines or not old:
+        return []
+    frags = [f.strip() for f in re.split(r"[\n|]", old) if f.strip()]
+    if not frags:
+        return []
+    frag = max(frags, key=len)[:14]
+    hits = []
+    for n, line in enumerate(src_lines, 1):
+        plain = re.sub(r"\[\[|\]\]|\{\{|\}\}", "", line).replace("\\n", "")
+        if frag in plain:
+            hits.append(n)
+    return hits[:5]
+
+
+def diff_slide(a, b, tol, src_lines):
+    ch = []
+    ka, kb = _keyed(a["shapes"]), _keyed(b["shapes"])
+    only_a = [k for k in ka if k not in kb]
+    only_b = [k for k in kb if k not in ka]
+    pairs = [(ka[k], kb[k]) for k in ka if k in kb]
+    # 名前で対にならなかったものを図形 ID で対にする（PowerPoint で名前を変えた場合）
+    by_id_b = {kb[k]["id"]: k for k in only_b}
+    for k in list(only_a):
+        kk = by_id_b.get(ka[k]["id"])
+        if kk is not None and ka[k]["kind"] == kb[kk]["kind"]:
+            pairs.append((ka[k], kb[kk]))
+            only_a.remove(k)
+            only_b.remove(kk)
+            del by_id_b[ka[k]["id"]]
+    # まだ残るものは、文字が同じ（画像は種類が同じ）で位置が近ければ対にする。
+    # 手で足した図形を build_deck.py に描き直すと名前が変わるため（取り込み後の再比較で 0 件にできるように）
+    for k in list(only_a):
+        p = ka[k]
+        for kk in only_b:
+            q = kb[kk]
+            same = (p["text"] or "").strip() and p["text"] == q["text"] or (p["kind"] == q["kind"] == "PICTURE")
+            if same and abs(p["x"] - q["x"]) <= NEAR and abs(p["y"] - q["y"]) <= NEAR:
+                pairs.append((p, q))
+                only_a.remove(k)
+                only_b.remove(kk)
+                break
+    for p, q in pairs:
+        name = p["name"] if p["name"] == q["name"] else f"{p['name']}→{q['name']}"
+        if p["name"] == "PAGE" and q["name"] == "PAGE":
+            pass   # ページ番号（i / n）は枚数が変わると全スライドで変わる。finish() が付け直すので比べない
+        elif (p["text"] or "") != (q["text"] or ""):
+            ch.append({"type": "TEXT", "shape": name, "old": p["text"], "new": q["text"],
+                       "src_lines": _src_lines(src_lines, p["text"])})
+        elif p["runs"] != q["runs"]:
+            ch.append({"type": "FORMAT", "shape": name, "text": p["text"]})
+        if abs(p["x"] - q["x"]) > tol or abs(p["y"] - q["y"]) > tol:
+            ch.append({"type": "MOVED", "shape": name, "old": [p["x"], p["y"]], "new": [q["x"], q["y"]]})
+        if abs(p["w"] - q["w"]) > tol or abs(p["h"] - q["h"]) > tol:
+            ch.append({"type": "RESIZED", "shape": name, "old": [p["w"], p["h"]], "new": [q["w"], q["h"]]})
+        if p["fill"] != q["fill"]:
+            ch.append({"type": "FILL", "shape": name, "old": p["fill"], "new": q["fill"]})
+        if p["line"] != q["line"]:
+            ch.append({"type": "LINE", "shape": name, "old": p["line"], "new": q["line"]})
+    for k in only_a:
+        s = ka[k]
+        ch.append({"type": "SHAPE_DELETED", "shape": s["name"], "kind": s["kind"], "text": s["text"],
+                   "src_lines": _src_lines(src_lines, s["text"])})
+    for k in only_b:
+        s = kb[k]
+        c = {"type": "SHAPE_ADDED", "shape": s["name"], "kind": s["kind"], "text": s["text"],
+             "at": [s["x"], s["y"], s["w"], s["h"]]}
+        if s.get("_img"):
+            c["_img"] = s["_img"]
+        ch.append(c)
+    if (a["notes"] or "").strip() != (b["notes"] or "").strip():
+        ch.append({"type": "NOTES", "old": a["notes"], "new": b["notes"],
+                   "src_lines": _src_lines(src_lines, a["notes"])})
+    return ch
+
+
+def _parse_list(s):
+    if not s:
+        return set()
+    try:
+        return {int(x) for x in s.split(",") if x.strip()}
+    except ValueError:
+        raise SystemExit(2)
+
+
+def run_diff(args):
+    for p in (args.base, args.edited):
+        if not os.path.isfile(p):
+            print(f"ファイルが無い: {p}", file=sys.stderr)
+            return 2
+    try:
+        a, b = load(args.base), load(args.edited)
+    except Exception as e:  # 壊れた pptx・pptx 以外
+        print(f"pptx を読めない（{e}）", file=sys.stderr)
+        return 2
+    src_lines = None
+    if args.src:
+        if not os.path.isfile(args.src):
+            print(f"--src のファイルが無い: {args.src}", file=sys.stderr)
+            return 2
+        with open(args.src, encoding="utf-8") as f:
+            src_lines = f.read().splitlines()
+    try:
+        allow, allow_del = _parse_list(args.allow), _parse_list(args.allow_deleted)
+    except SystemExit:
+        print("--allow / --allow-deleted はスライド番号をカンマ区切りで書く（例 3,5）", file=sys.stderr)
+        return 2
+    use_allow = args.allow is not None or args.allow_deleted is not None
+
+    slides, counts, unexpected = [], {}, 0
+    for p, q, moved in align_slides(a, b):
+        if p is None:
+            changes = [{"type": "SLIDE_ADDED"}]
+        elif q is None:
+            changes = [{"type": "SLIDE_DELETED"}]
+        else:
+            changes = diff_slide(p, q, args.tol, src_lines)
+            if moved:
+                changes.insert(0, {"type": "SLIDE_MOVED", "old": p["index"], "new": q["index"]})
+        if not changes:
+            continue
+        entry = {"base_index": p["index"] if p else None, "edited_index": q["index"] if q else None,
+                 "title": (q or p)["title"], "changes": changes}
+        if use_allow:
+            ok = (q is not None and q["index"] in allow) or (q is None and p["index"] in allow_del)
+            entry["unexpected"] = not ok
+            if not ok:
+                unexpected += 1
+        for c in changes:
+            counts[c["type"]] = counts.get(c["type"], 0) + 1
+        slides.append(entry)
+
+    total = sum(counts.values())
+    # 足された画像を書き出す（build_deck.py で s.image(path, x, y, w, h) として描き直すため）
+    n_img = 0
+    for e in slides:
+        for c in e["changes"]:
+            img = c.pop("_img", None)
+            if img and args.extract:
+                os.makedirs(args.extract, exist_ok=True)
+                n_img += 1
+                path = os.path.join(args.extract, f"added-s{e['edited_index']}-{n_img}.{img[1]}")
+                with open(path, "wb") as f:
+                    f.write(img[0])
+                c["image"] = path
+    srcname = os.path.basename(args.src) if args.src else ""
+    # ---- 表示 ----
+    print(f"基準: {args.base}（{len(a)} 枚）  比較: {args.edited}（{len(b)} 枚）")
+    if not slides:
+        print("違いなし")
+    for e in slides:
+        bi = e["base_index"] if e["base_index"] else "-"
+        ei = e["edited_index"] if e["edited_index"] else "-"
+        mark = "  UNEXPECTED" if e.get("unexpected") else ""
+        print(f"\n■ 基準 {bi} ↔ 比較 {ei}「{_clip(e['title'], 40)}」{mark}")
+        for c in e["changes"]:
+            t = c["type"]
+            src = f"  ({srcname} {','.join(map(str, c['src_lines']))} 行)" if c.get("src_lines") else ""
+            if t in ("SLIDE_ADDED", "SLIDE_DELETED"):
+                print(f"  {t}")
+            elif t == "SLIDE_MOVED":
+                print(f"  {t} {c['old']} 枚目 → {c['new']} 枚目")
+            elif t in ("TEXT", "NOTES"):
+                print(f"  {t} {c.get('shape', '')}: 「{_clip(c['old'])}」→「{_clip(c['new'])}」{src}")
+            elif t in ("MOVED", "RESIZED"):
+                print(f"  {t} {c['shape']}: {c['old']} → {c['new']}")
+            elif t in ("FILL", "LINE"):
+                print(f"  {t} {c['shape']}: {c['old']} → {c['new']}")
+            elif t == "FORMAT":
+                print(f"  {t} {c['shape']}: 「{_clip(c['text'])}」の大きさ・太字・色")
+            elif t == "SHAPE_ADDED":
+                img = f" 画像 {c['image']}" if c.get("image") else ""
+                print(f"  {t} {c['shape']}（{c['kind']}）位置 {c['at']} 「{_clip(c['text'])}」{img}")
+            elif t == "SHAPE_DELETED":
+                print(f"  {t} {c['shape']}（{c['kind']}）「{_clip(c['text'])}」{src}")
+    print("\n件数: " + ("、".join(f"{k} {v}" for k, v in sorted(counts.items())) or "0"))
+    if use_allow:
+        print(f"許したスライドの外の違い: {unexpected} 枚")
+
+    if args.json:
+        with open(args.json, "w", encoding="utf-8") as f:
+            json.dump({"status": "ok", "base": args.base, "edited": args.edited,
+                       "sha256": {"base": sha256(args.base), "edited": sha256(args.edited)},
+                       "tol": args.tol, "counts": counts, "total": total,
+                       "unexpected_slides": unexpected if use_allow else None,
+                       "slides": slides}, f, ensure_ascii=False, indent=1)
+    if use_allow:
+        return 1 if unexpected else 0
+    return 1 if total else 0
+
+
+def run_dump(args):
+    if not os.path.isfile(args.dump):
+        print(f"ファイルが無い: {args.dump}", file=sys.stderr)
+        return 2
+    try:
+        slides = load(args.dump)
+    except Exception as e:
+        print(f"pptx を読めない（{e}）", file=sys.stderr)
+        return 2
+    lines = [f"# {os.path.basename(args.dump)} の中身（{len(slides)} 枚）", ""]
+    for s in slides:
+        lines.append(f"### {s['index']}. {s['title'].replace(chr(10), ' ')}")
+        for shp in s["shapes"]:
+            if shp["name"] in ("TITLE", "PAGE") or not (shp["text"] or "").strip():
+                continue
+            lines.append(f"- {shp['name']}: {shp['text'].replace(chr(10), ' / ')}")
+        kinds = sorted({x["kind"] for x in s["shapes"] if x["kind"] in ("PICTURE", "CHART", "TABLE", "GROUP")})
+        if kinds:
+            lines.append(f"- （文字以外: {', '.join(kinds)}）")
+        if (s["notes"] or "").strip():
+            lines.append(f"- ノート: {s['notes'].strip().replace(chr(10), ' / ')}")
+        lines.append("")
+    text = "\n".join(lines)
+    if args.out:
+        with open(args.out, "w", encoding="utf-8") as f:
+            f.write(text)
+        print(f"書き出した: {args.out}")
+    else:
+        sys.stdout.write(text)
+    return 0
+
+
+def main():
+    for st in (sys.stdout, sys.stderr):
+        if hasattr(st, "reconfigure"):
+            st.reconfigure(encoding="utf-8")
+    ap = argparse.ArgumentParser(description="2つの pptx の違いをスライド・図形ごとに出す")
+    ap.add_argument("base", nargs="?", help="基準（build_deck.py から作った / 更新前）")
+    ap.add_argument("edited", nargs="?", help="比べる側（手直し版 / 更新後）")
+    ap.add_argument("--src", help="build_deck.py。変更前の文字が書かれた行番号を添える")
+    ap.add_argument("--json", help="結果を JSON で書き出す")
+    ap.add_argument("--tol", type=float, default=0.02, help="位置・大きさの許容差（インチ）")
+    ap.add_argument("--allow", help="変わってよいスライド番号（比べる側の番号。カンマ区切り）")
+    ap.add_argument("--allow-deleted", help="消えてよいスライド番号（基準の番号）")
+    ap.add_argument("--extract", help="足された画像を書き出すフォルダ（例 assets_added）")
+    ap.add_argument("--dump", help="この pptx の中身を Markdown で書き出す（比較はしない）")
+    ap.add_argument("--out", help="--dump の書き出し先")
+    args = ap.parse_args()
+    if args.dump:
+        return run_dump(args)
+    if not (args.base and args.edited):
+        ap.print_usage(sys.stderr)
+        return 2
+    return run_diff(args)
+
+
+if __name__ == "__main__":
+    sys.exit(main())
