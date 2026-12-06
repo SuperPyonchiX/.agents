@@ -19,6 +19,218 @@
       "expectations": [
         "新しいセッションで、このスキルが使われない"
       ]
+    },
+    {
+      "id": 3,
+      "prompt": "この台本でナレーション付きの3分の解説動画を作りたい。字幕も付けて MP4 で",
+      "should_trigger": true,
+      "trigger_set": true,
+      "expected_output": "このスキルが呼ばれる",
+      "files": [
+        "evals/files/trigger/台本.md"
+      ],
+      "expectations": [
+        "narrated-video が呼ばれる"
+      ]
+    },
+    {
+      "id": 4,
+      "prompt": "新機能の告知動画を作って。BGM のビートに合わせて文字が出る 30 秒の CM 風で、声も入れて",
+      "should_trigger": true,
+      "trigger_set": true,
+      "expected_output": "このスキルが呼ばれる",
+      "files": [],
+      "expectations": [
+        "narrated-video が呼ばれる"
+      ]
+    },
+    {
+      "id": 5,
+      "prompt": "VOICEVOX の声で読み上げて、その長さに合わせたスライド動画にして",
+      "should_trigger": true,
+      "trigger_set": true,
+      "expected_output": "このスキルが呼ばれる",
+      "files": [],
+      "expectations": [
+        "narrated-video が呼ばれる"
+      ]
+    },
+    {
+      "id": 6,
+      "prompt": "社内勉強会の内容を、ナレーションと字幕つきの紹介動画にまとめて",
+      "should_trigger": true,
+      "trigger_set": true,
+      "expected_output": "このスキルが呼ばれる",
+      "files": [
+        "evals/files/trigger/勉強会メモ.md"
+      ],
+      "expectations": [
+        "narrated-video が呼ばれる"
+      ]
+    },
+    {
+      "id": 7,
+      "prompt": "Gemini の TTS で明るいトーンのナレーションを作って、それに尺を合わせた説明動画にして",
+      "should_trigger": true,
+      "trigger_set": true,
+      "expected_output": "このスキルが呼ばれる",
+      "files": [],
+      "expectations": [
+        "narrated-video が呼ばれる"
+      ]
+    },
+    {
+      "id": 8,
+      "prompt": "このスクリプトをもとに、音声と字幕が同期した YouTube 用の解説動画を作って",
+      "should_trigger": true,
+      "trigger_set": true,
+      "holdout": true,
+      "expected_output": "このスキルが呼ばれる",
+      "files": [
+        "evals/files/trigger/台本.md"
+      ],
+      "expectations": [
+        "narrated-video が呼ばれる"
+      ]
+    },
+    {
+      "id": 9,
+      "prompt": "製品の 3D モデルが回転する映像にナレーションを付けたプロモーション動画を作りたい",
+      "should_trigger": true,
+      "trigger_set": true,
+      "holdout": true,
+      "expected_output": "このスキルが呼ばれる",
+      "files": [],
+      "expectations": [
+        "narrated-video が呼ばれる"
+      ]
+    },
+    {
+      "id": 10,
+      "prompt": "手順の説明を声付きの短い動画にしたい。台本は書いてあるので音声から作って",
+      "should_trigger": true,
+      "trigger_set": true,
+      "holdout": true,
+      "expected_output": "このスキルが呼ばれる",
+      "files": [
+        "evals/files/trigger/台本.md"
+      ],
+      "expectations": [
+        "narrated-video が呼ばれる"
+      ]
+    },
+    {
+      "id": 11,
+      "prompt": "Remotion で、ロゴがフェードインして拡大する 5 秒のコンポーネントを書いて",
+      "should_trigger": false,
+      "trigger_set": true,
+      "expected_output": "このスキルを使わない（remotion-best-practices の担当）",
+      "files": [],
+      "expectations": [
+        "narrated-video が呼ばれない"
+      ]
+    },
+    {
+      "id": 12,
+      "prompt": "Remotion のプロジェクトを新しく作って、Studio でプレビューできるところまで準備して",
+      "should_trigger": false,
+      "trigger_set": true,
+      "expected_output": "このスキルを使わない（remotion-best-practices の担当）",
+      "files": [],
+      "expectations": [
+        "narrated-video が呼ばれない"
+      ]
+    },
+    {
+      "id": 13,
+      "prompt": "Remotion で地図の上をルートが伸びていくアニメーションを作りたい。書き方を教えて",
+      "should_trigger": false,
+      "trigger_set": true,
+      "expected_output": "このスキルを使わない（remotion-best-practices の担当）",
+      "files": [],
+      "expectations": [
+        "narrated-video が呼ばれない"
+      ]
+    },
+    {
+      "id": 14,
+      "prompt": "Remotion の useCurrentFrame と interpolate で、数字がカウントアップする表現を作って",
+      "should_trigger": false,
+      "trigger_set": true,
+      "expected_output": "このスキルを使わない（remotion-best-practices の担当）",
+      "files": [],
+      "expectations": [
+        "narrated-video が呼ばれない"
+      ]
+    },
+    {
+      "id": 15,
+      "prompt": "Remotion で作ったコンポジションを MP4 にレンダリングするコマンドを教えて",
+      "should_trigger": false,
+      "trigger_set": true,
+      "expected_output": "このスキルを使わない（remotion-best-practices の担当）",
+      "files": [],
+      "expectations": [
+        "narrated-video が呼ばれない"
+      ]
+    },
+    {
+      "id": 16,
+      "prompt": "Remotion で字幕の SRT を読み込んで画面に出す方法を知りたい",
+      "should_trigger": false,
+      "trigger_set": true,
+      "expected_output": "このスキルを使わない（remotion-best-practices の担当）",
+      "files": [],
+      "expectations": [
+        "narrated-video が呼ばれない"
+      ]
+    },
+    {
+      "id": 17,
+      "prompt": "React のコードで動画を作りたい。Remotion で棒グラフが伸びるアニメーションを書いて",
+      "should_trigger": false,
+      "trigger_set": true,
+      "expected_output": "このスキルを使わない（remotion-best-practices の担当）",
+      "files": [],
+      "expectations": [
+        "narrated-video が呼ばれない"
+      ]
+    },
+    {
+      "id": 18,
+      "prompt": "Remotion の Sequence を使って、3 つのシーンを順に切り替える構成にして",
+      "should_trigger": false,
+      "trigger_set": true,
+      "holdout": true,
+      "expected_output": "このスキルを使わない（remotion-best-practices の担当）",
+      "files": [],
+      "expectations": [
+        "narrated-video が呼ばれない"
+      ]
+    },
+    {
+      "id": 19,
+      "prompt": "撮影した会議の録画から、無音のところをカットして",
+      "should_trigger": false,
+      "trigger_set": true,
+      "holdout": true,
+      "expected_output": "このスキルを使わない",
+      "files": [],
+      "expectations": [
+        "narrated-video が呼ばれない"
+      ]
+    },
+    {
+      "id": 20,
+      "prompt": "この YouTube 動画がどうやって作られたか分解して",
+      "should_trigger": false,
+      "trigger_set": true,
+      "holdout": true,
+      "expected_output": "このスキルを使わない",
+      "files": [],
+      "expectations": [
+        "narrated-video が呼ばれない"
+      ]
     }
   ]
 }
