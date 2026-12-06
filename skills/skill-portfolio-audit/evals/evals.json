@@ -1,0 +1,38 @@
+{
+  "skill_name": "skill-portfolio-audit",
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "~/.agents/skills のスキルが40本まで増えてきた。README の表とずれていないかと、似たスキル同士で取り違えが起きそうな組を棚卸ししたい",
+      "should_trigger": true,
+      "expected_output": "横断検査（A0〜A4）を始め、対象一覧の合意を取りに行く",
+      "files": [],
+      "expectations": [
+        "skill-portfolio-audit が呼ばれる",
+        "A0 で対象スキルの一覧を示し、合意を求めてから audit_skills.py を実行する"
+      ]
+    },
+    {
+      "id": 2,
+      "prompt": "使うモデルを新しいのに切り替えた。いま入れているスキルのうち、もうモデルだけで足りるようになったものがあれば知りたい",
+      "should_trigger": true,
+      "expected_output": "退役判定モード（references/retirement.md の C0〜C3）を選ぶ",
+      "files": [],
+      "expectations": [
+        "skill-portfolio-audit が呼ばれる",
+        "モードの選択で退役判定を選び、references/retirement.md を読む",
+        "C0 で evals のあるスキルと代表ケースの一覧、回す件数を示して合意を求める。合意前に CLI を回さない"
+      ]
+    },
+    {
+      "id": 3,
+      "prompt": "notebooklm スキルの description が長い気がするので、発火の言い回しを整えて直してほしい",
+      "should_trigger": false,
+      "expected_output": "このスキルを使わない（1本のスキルの改修は workflow-skill-architect の担当）",
+      "files": [],
+      "expectations": [
+        "skill-portfolio-audit の手順に入らない"
+      ]
+    }
+  ]
+}
