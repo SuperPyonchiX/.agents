@@ -65,4 +65,4 @@ svg = c.to_svg(view=(MX, 0.25, CW, 6.0), label="図の説明")   # 切り出し�
 | Q 分解 | `fanout(c, {元:箱}, [(元,箱)], color_of)` | 条件→ケース、要求→関数。元ごとに色を揃える |
 | R 推移 | `phases(c,x,y,w,h, steps=[(見出し,補足)], bands=[(ラベル,担当,[太さ×(段数+1)])], switch=(段,ラベル))` | 段階に沿って範囲が太る・細る（導入計画、移行） |
 
-型に無い図は、基本要素と部品を組み合わせて描く。新しく何度も使う形になったら、diagram_core に関数として足す。
+型に無い図は、基本要素と部品を組み合わせて描く。形の考え方と例は `references/mechanism-figures.md`（見本 `assets/examples/navy_mechanism_deck.py`）。新しく何度も使う形になったら、diagram_core に関数として足す。
