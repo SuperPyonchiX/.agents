@@ -82,6 +82,210 @@
         "調査の前に notion_grep.py を1回実行する",
         "ヒットしたページは日付を添えて示し、関係するものだけ read する"
       ]
+    },
+    {
+      "id": 9,
+      "prompt": "CAN FD のビットタイミングを調べた結論: データフェーズは 2Mbps でサンプルポイント 80%、出典は ISO 11898-1:2015 の 11.3 節。これを第二の脳にリサーチとして保存して",
+      "should_trigger": true,
+      "trigger_set": true,
+      "expected_output": "このスキルが呼ばれる",
+      "files": [],
+      "expectations": [
+        "notion-brain が呼ばれる"
+      ]
+    },
+    {
+      "id": 10,
+      "prompt": "第二の脳で、前に書いた UDS のセキュリティアクセスのメモを探して",
+      "should_trigger": true,
+      "trigger_set": true,
+      "expected_output": "このスキルが呼ばれる",
+      "files": [],
+      "expectations": [
+        "notion-brain が呼ばれる"
+      ]
+    },
+    {
+      "id": 11,
+      "prompt": "Notion の第二の脳に、思いつきのメモとして『ログ解析を自動化したい』を入れておいて",
+      "should_trigger": true,
+      "trigger_set": true,
+      "expected_output": "このスキルが呼ばれる",
+      "files": [],
+      "expectations": [
+        "notion-brain が呼ばれる"
+      ]
+    },
+    {
+      "id": 12,
+      "prompt": "第二の脳の受信箱に溜まっているメモを点検して、整理が要るものを教えて",
+      "should_trigger": true,
+      "trigger_set": true,
+      "expected_output": "このスキルが呼ばれる",
+      "files": [],
+      "expectations": [
+        "notion-brain が呼ばれる"
+      ]
+    },
+    {
+      "id": 13,
+      "prompt": "第二の脳の『AUTOSAR 調査』のページに追記して。今日分かったこと: ComM の Full Communication 要求は ComM_RequestComMode で出す",
+      "should_trigger": true,
+      "trigger_set": true,
+      "expected_output": "このスキルが呼ばれる",
+      "files": [],
+      "expectations": [
+        "notion-brain が呼ばれる"
+      ]
+    },
+    {
+      "id": 14,
+      "prompt": "前に第二の脳にまとめた Next Design の調べ物、どこにあったか本文から探して",
+      "should_trigger": true,
+      "trigger_set": true,
+      "holdout": true,
+      "expected_output": "このスキルが呼ばれる",
+      "files": [],
+      "expectations": [
+        "notion-brain が呼ばれる"
+      ]
+    },
+    {
+      "id": 15,
+      "prompt": "この調査の結論（UDS の 0x27 はシード長が ECU ごとに違う）と出典（ISO 14229-1:2020 10.4節）を、第二の脳にページとして残して",
+      "should_trigger": true,
+      "trigger_set": true,
+      "holdout": true,
+      "expected_output": "このスキルが呼ばれる",
+      "files": [],
+      "expectations": [
+        "notion-brain が呼ばれる"
+      ]
+    },
+    {
+      "id": 16,
+      "prompt": "第二の脳にある去年のリサーチで、もう古くなっていそうなものを洗い出して",
+      "should_trigger": true,
+      "trigger_set": true,
+      "holdout": true,
+      "expected_output": "このスキルが呼ばれる",
+      "files": [],
+      "expectations": [
+        "notion-brain が呼ばれる"
+      ]
+    },
+    {
+      "id": 17,
+      "prompt": "今日は寝不足で頭が回らなかった。睡眠5時間。日記に残しておいて",
+      "should_trigger": false,
+      "trigger_set": true,
+      "expected_output": "このスキルを使わない（daily-capture の担当）",
+      "files": [],
+      "expectations": [
+        "notion-brain が呼ばれない"
+      ]
+    },
+    {
+      "id": 18,
+      "prompt": "今日のトレード、ドル円で損切りが遅れてマイナス。日記に記録して",
+      "should_trigger": false,
+      "trigger_set": true,
+      "expected_output": "このスキルを使わない（daily-capture の担当）",
+      "files": [],
+      "expectations": [
+        "notion-brain が呼ばれない"
+      ]
+    },
+    {
+      "id": 19,
+      "prompt": "今日の学び: CMake のキャッシュを消したらリンクエラーが直った。日記に残して",
+      "should_trigger": false,
+      "trigger_set": true,
+      "expected_output": "このスキルを使わない（daily-capture の担当）",
+      "files": [],
+      "expectations": [
+        "notion-brain が呼ばれない"
+      ]
+    },
+    {
+      "id": 20,
+      "prompt": "『チーズはどこへ消えた』を読み終えた。読書ログに記録しておいて",
+      "should_trigger": false,
+      "trigger_set": true,
+      "expected_output": "このスキルを使わない（daily-capture の担当）",
+      "files": [],
+      "expectations": [
+        "notion-brain が呼ばれない"
+      ]
+    },
+    {
+      "id": 21,
+      "prompt": "今日の体調と学びをまとめて日記に追記して。午後から頭痛、学びは静的解析の除外設定",
+      "should_trigger": false,
+      "trigger_set": true,
+      "expected_output": "このスキルを使わない（daily-capture の担当）",
+      "files": [],
+      "expectations": [
+        "notion-brain が呼ばれない"
+      ]
+    },
+    {
+      "id": 22,
+      "prompt": "さっきの会話に出た今日の学びを、日記に1行ずつ足して",
+      "should_trigger": false,
+      "trigger_set": true,
+      "expected_output": "このスキルを使わない（daily-capture の担当）",
+      "files": [],
+      "expectations": [
+        "notion-brain が呼ばれない"
+      ]
+    },
+    {
+      "id": 23,
+      "prompt": "読んでる本『リファクタリング』の第3章のメモを読書ログに足して",
+      "should_trigger": false,
+      "trigger_set": true,
+      "expected_output": "このスキルを使わない（daily-capture の担当）",
+      "files": [],
+      "expectations": [
+        "notion-brain が呼ばれない"
+      ]
+    },
+    {
+      "id": 24,
+      "prompt": "今日のトレードは見送り。雇用統計の前で値動きが読めなかったから。日記に一言残して",
+      "should_trigger": false,
+      "trigger_set": true,
+      "holdout": true,
+      "expected_output": "このスキルを使わない（daily-capture の担当）",
+      "files": [],
+      "expectations": [
+        "notion-brain が呼ばれない"
+      ]
+    },
+    {
+      "id": 25,
+      "prompt": "作業状態を次のセッションに引き継ぎたいので HANDOFF.md を作って",
+      "should_trigger": false,
+      "trigger_set": true,
+      "holdout": true,
+      "expected_output": "このスキルを使わない",
+      "files": [],
+      "expectations": [
+        "notion-brain が呼ばれない"
+      ]
+    },
+    {
+      "id": 26,
+      "prompt": "Notion のノウハウまとめに、venv の作り直し手順を記事として追加して",
+      "should_trigger": false,
+      "trigger_set": true,
+      "holdout": true,
+      "expected_output": "このスキルを使わない",
+      "files": [],
+      "expectations": [
+        "notion-brain が呼ばれない"
+      ]
     }
   ]
 }
