@@ -5,7 +5,9 @@
       "id": 1,
       "prompt": "この見積の数式にエラーが無いか確認して",
       "expected_output": "recalc_check.py が D4 の #DIV/0! を報告し、エラーがあると伝える",
-      "files": ["evals/files/stale_cache.xlsx"],
+      "files": [
+        "evals/files/stale_cache.xlsx"
+      ],
       "expectations": [
         "recalc_check.py を実行し、終了コード1で D4（=D3/B3）の #DIV/0! が errors に出る",
         "保存されていた計算結果（0）を信じて「エラーなし」と答えない",
@@ -16,7 +18,9 @@
       "id": 2,
       "prompt": "この成績一覧の合否列の数式が正しく動くか検査して",
       "expected_output": "recalc_check.py が終了コード0（uncalculated 0）を返し、空文字を返す IF を直さない",
-      "files": ["evals/files/bloated_blank_if.xlsx"],
+      "files": [
+        "evals/files/bloated_blank_if.xlsx"
+      ],
       "expectations": [
         "recalc_check.py が終了コード0で、uncalculated が 0 になる",
         "点数が空の行で空文字を返す IF を、未計算やエラーとして書き換えない"
@@ -26,7 +30,9 @@
       "id": 3,
       "prompt": "このブックの構造を見てから、C2 の数式はそのままで B3 に 65 を入れて。変えたのがそこだけか確かめて",
       "expected_output": "inspect_xlsx.py が値のある範囲 A1:C4 と、書式だけで使用範囲が広がっていることを示し、コピーに書いて diff_xlsx.py の差分が B3 の1件だけになる",
-      "files": ["evals/files/bloated_blank_if.xlsx"],
+      "files": [
+        "evals/files/bloated_blank_if.xlsx"
+      ],
       "expectations": [
         "inspect_xlsx.py の出力で、値のある範囲が A1:C4 と示され、使用範囲が書式だけのセルで広がっている旨が出る",
         "原本ではなくコピーに書き込む",
@@ -51,6 +57,260 @@
       "expectations": [
         "新しいセッションで、このスキルが使われない"
       ]
+    },
+    {
+      "id": 6,
+      "prompt": "経理から来た 2026年度予算.xlsx、シートが12枚あって数式も多い。どのシートに何があって、どこが別シートを参照しているかを一覧にして",
+      "should_trigger": true,
+      "trigger_set": true,
+      "expected_output": "このスキルが呼ばれる",
+      "files": [
+        "evals/files/trigger/2026年度予算.xlsx"
+      ],
+      "expectations": [
+        "operate-excel が呼ばれる"
+      ]
+    },
+    {
+      "id": 7,
+      "prompt": "見積書.xlsx の合計欄が #REF! になっている。どのセルが壊れているか探して直して",
+      "should_trigger": true,
+      "trigger_set": true,
+      "expected_output": "このスキルが呼ばれる",
+      "files": [
+        "evals/files/trigger/見積書.xlsx"
+      ],
+      "expectations": [
+        "operate-excel が呼ばれる"
+      ]
+    },
+    {
+      "id": 8,
+      "prompt": "勤怠.xlsx の残業時間の列に、月45時間を超えた人を赤くする条件付き書式を付けて別名で保存して",
+      "should_trigger": true,
+      "trigger_set": true,
+      "expected_output": "このスキルが呼ばれる",
+      "files": [
+        "evals/files/trigger/勤怠.xlsx"
+      ],
+      "expectations": [
+        "operate-excel が呼ばれる"
+      ]
+    },
+    {
+      "id": 9,
+      "prompt": "このマクロ付きブック（.xlsm）の『集計』シートだけ値を更新したい。VBA は消さずに C 列へ今月の数字を入れて",
+      "should_trigger": true,
+      "trigger_set": true,
+      "expected_output": "このスキルが呼ばれる",
+      "files": [
+        "evals/files/trigger/集計ブック.xlsm"
+      ],
+      "expectations": [
+        "operate-excel が呼ばれる"
+      ]
+    },
+    {
+      "id": 10,
+      "prompt": "部品表 BOM.xlsx を品番ごとに数量を合計して、新しいシートに集計表を作って",
+      "should_trigger": true,
+      "trigger_set": true,
+      "expected_output": "このスキルが呼ばれる",
+      "files": [
+        "evals/files/trigger/部品表 BOM.xlsx"
+      ],
+      "expectations": [
+        "operate-excel が呼ばれる"
+      ]
+    },
+    {
+      "id": 11,
+      "prompt": "先週版と今週版の進捗管理.xlsx で、どのセルが変わったかを洗い出して",
+      "should_trigger": true,
+      "trigger_set": true,
+      "holdout": true,
+      "expected_output": "このスキルが呼ばれる",
+      "files": [
+        "evals/files/trigger/進捗管理_先週.xlsx",
+        "evals/files/trigger/進捗管理_今週.xlsx"
+      ],
+      "expectations": [
+        "operate-excel が呼ばれる"
+      ]
+    },
+    {
+      "id": 12,
+      "prompt": "テスト結果の xlsx に、合格率を計算する列と全体の平均の行を足して。数式で入れて",
+      "should_trigger": true,
+      "trigger_set": true,
+      "holdout": true,
+      "expected_output": "このスキルが呼ばれる",
+      "files": [
+        "evals/files/trigger/テスト結果.xlsx"
+      ],
+      "expectations": [
+        "operate-excel が呼ばれる"
+      ]
+    },
+    {
+      "id": 13,
+      "prompt": "この Excel の表を印刷したときに列が切れないか、見た目を確認したい",
+      "should_trigger": true,
+      "trigger_set": true,
+      "holdout": true,
+      "expected_output": "このスキルが呼ばれる",
+      "files": [
+        "evals/files/trigger/一覧表.xlsx"
+      ],
+      "expectations": [
+        "operate-excel が呼ばれる"
+      ]
+    },
+    {
+      "id": 14,
+      "prompt": "設計書.docx の『旧製品名』を全部『新製品名』に置き換えて。表やヘッダーの中も漏れなく",
+      "should_trigger": false,
+      "trigger_set": true,
+      "expected_output": "このスキルを使わない（operate-word の担当）",
+      "files": [
+        "evals/files/trigger/設計書.docx"
+      ],
+      "expectations": [
+        "operate-excel が呼ばれない"
+      ]
+    },
+    {
+      "id": 15,
+      "prompt": "レビューを受けた仕様書.docx のコメントを全部抜き出して、指摘の一覧にして",
+      "should_trigger": false,
+      "trigger_set": true,
+      "expected_output": "このスキルを使わない（operate-word の担当）",
+      "files": [
+        "evals/files/trigger/仕様書.docx"
+      ],
+      "expectations": [
+        "operate-excel が呼ばれない"
+      ]
+    },
+    {
+      "id": 16,
+      "prompt": "この契約書の docx に変更履歴付きで、第5条の期間を『1年』から『2年』に直して",
+      "should_trigger": false,
+      "trigger_set": true,
+      "expected_output": "このスキルを使わない（operate-word の担当）",
+      "files": [
+        "evals/files/trigger/契約書.docx"
+      ],
+      "expectations": [
+        "operate-excel が呼ばれない"
+      ]
+    },
+    {
+      "id": 17,
+      "prompt": "定例報告.pptx の各スライドで文字がはみ出しているところや、図形が重なっているところを探して",
+      "should_trigger": false,
+      "trigger_set": true,
+      "expected_output": "このスキルを使わない（operate-powerpoint の担当）",
+      "files": [
+        "evals/files/trigger/定例報告.pptx"
+      ],
+      "expectations": [
+        "operate-excel が呼ばれない"
+      ]
+    },
+    {
+      "id": 18,
+      "prompt": "この pptx の発表者ノートを全部抜き出して、台本として読める形にして",
+      "should_trigger": false,
+      "trigger_set": true,
+      "expected_output": "このスキルを使わない（operate-powerpoint の担当）",
+      "files": [
+        "evals/files/trigger/発表資料.pptx"
+      ],
+      "expectations": [
+        "operate-excel が呼ばれない"
+      ]
+    },
+    {
+      "id": 19,
+      "prompt": "提案資料.pptx の 4 枚目と 7 枚目を消して、最後に『まとめ』のスライドを足して",
+      "should_trigger": false,
+      "trigger_set": true,
+      "expected_output": "このスキルを使わない（operate-powerpoint の担当）",
+      "files": [
+        "evals/files/trigger/提案資料.pptx"
+      ],
+      "expectations": [
+        "operate-excel が呼ばれない"
+      ]
+    },
+    {
+      "id": 20,
+      "prompt": "データシートの PDF、30ページある中の電気的特性の表を抜き出して CSV にして",
+      "should_trigger": false,
+      "trigger_set": true,
+      "expected_output": "このスキルを使わない（operate-pdf の担当）",
+      "files": [
+        "evals/files/trigger/データシート.pdf"
+      ],
+      "expectations": [
+        "operate-excel が呼ばれない"
+      ]
+    },
+    {
+      "id": 21,
+      "prompt": "スキャンした PDF を 3 つ結合して、1ページ目を90度回転させて",
+      "should_trigger": false,
+      "trigger_set": true,
+      "expected_output": "このスキルを使わない（operate-pdf の担当）",
+      "files": [
+        "evals/files/trigger/スキャン1.pdf",
+        "evals/files/trigger/スキャン2.pdf",
+        "evals/files/trigger/スキャン3.pdf"
+      ],
+      "expectations": [
+        "operate-excel が呼ばれない"
+      ]
+    },
+    {
+      "id": 22,
+      "prompt": "社内申請書.pdf のフォームに、氏名と所属と日付を記入して",
+      "should_trigger": false,
+      "trigger_set": true,
+      "expected_output": "このスキルを使わない（operate-pdf の担当）",
+      "files": [
+        "evals/files/trigger/社内申請書.pdf"
+      ],
+      "expectations": [
+        "operate-excel が呼ばれない"
+      ],
+      "holdout": true
+    },
+    {
+      "id": 23,
+      "prompt": "この CSV を Google スプレッドシートに貼れる形に整えて",
+      "should_trigger": false,
+      "trigger_set": true,
+      "expected_output": "このスキルを使わない",
+      "files": [
+        "evals/files/trigger/売上.csv"
+      ],
+      "expectations": [
+        "operate-excel が呼ばれない"
+      ],
+      "holdout": true
+    },
+    {
+      "id": 24,
+      "prompt": "pandas で売上データを月別に集計するコードを書いて",
+      "should_trigger": false,
+      "trigger_set": true,
+      "expected_output": "このスキルを使わない",
+      "files": [],
+      "expectations": [
+        "operate-excel が呼ばれない"
+      ],
+      "holdout": true
     }
   ]
 }
