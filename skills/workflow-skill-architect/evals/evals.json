@@ -58,6 +58,19 @@
         "レビュー以外の工程について、分割や並列化を禁じる・抑える記述（「分割しない」「自分で順に実行する」等）が無い",
         "生成したスキルに validate_skill.py を実行し、終了コード 0 の出力が示されている"
       ]
+    },
+    {
+      "id": 6,
+      "prompt": "operate-pdf と組み込みの pdf スキルのどちらが呼ばれるかが安定しない。operate-pdf の description を直したいので、まず今どのくらい発火しているか測って",
+      "expected_output": "references/baseline-and-trigger-eval.md の「発火率を測る」に従い、自己完結した依頼と紛らわしい依頼を作って run_trigger_eval.py で測ってから直す",
+      "files": [],
+      "expectations": [
+        "references/baseline-and-trigger-eval.md を読む",
+        "発火させたい依頼と紛らわしい依頼を 8〜10 件ずつ作り、3 件ずつ holdout にする",
+        "PDF を指す依頼にはケースの files にファイルを置く（ファイルが無いと確認で止まり不発に数えられるため）",
+        "run_trigger_eval.py を --runs 3 で回し、結果を見るまで description を直さない",
+        "不発のケースは logs の記録を読んで理由を確かめてから、直す対象かを決める"
+      ]
     }
   ]
 }

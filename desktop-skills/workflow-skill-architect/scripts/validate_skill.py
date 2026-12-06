@@ -51,7 +51,7 @@ if hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 
 # 参照ファイルにこの行数を超えたら目次を求める（file-splitting.md）
-TOC_REQUIRED_LINES = 300
+TOC_REQUIRED_LINES = 100
 # SKILL.md 本文がこの行数に近づいたら分割を検討する（file-splitting.md）
 SKILL_MD_MAX_LINES = 500
 # description がこの文字数未満なら、発火の手がかりとして短すぎるとみなす
