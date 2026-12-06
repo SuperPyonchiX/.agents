@@ -298,6 +298,21 @@ def check_chatgpt(files):
 FIXED_TIME = (2026, 1, 1, 0, 0, 0)
 
 
+# 改行を LF にそろえて入れるテキスト。Windows の core.autocrlf=true で CRLF になった作業コピーから
+# 作っても、LF の PC から作っても、同じ zip になるようにする
+TEXT_SUFFIXES = {
+    ".md", ".txt", ".py", ".json", ".js", ".mjs", ".cjs", ".ts", ".sh", ".bash", ".html", ".htm",
+    ".css", ".csv", ".tsv", ".xml", ".yaml", ".yml", ".ini", ".config", ".svg", ".drawio", "",
+}
+
+
+def _normalize(rel, data):
+    """テキストなら CRLF を LF にする。バイナリ（画像・フォントなど）はそのまま返す。"""
+    if rel.suffix.lower() in TEXT_SUFFIXES and b"\0" not in data:
+        return data.replace(b"\r\n", b"\n")
+    return data
+
+
 def _write(zf, arcname, data):
     info = zipfile.ZipInfo(arcname, date_time=FIXED_TIME)
     info.compress_type = zipfile.ZIP_DEFLATED
@@ -335,7 +350,7 @@ def pack(skill_dir, out_dir, target="claude-ai"):
         for path, rel in files:
             # 拡張子の無い LICENSE は M365 も Gemini も弾きうるので .txt を付ける
             arc = m365_arcname(rel) if target in ROOT_SKILL_MD_TARGETS else rel.as_posix()
-            _write(zf, f"{prefix}{arc}", path.read_bytes())
+            _write(zf, f"{prefix}{arc}", _normalize(rel, path.read_bytes()))
     if target == "chatgpt" and out_path.stat().st_size > CHATGPT_MAX_ZIP_BYTES:
         out_path.unlink()
         raise SkillError("zip が 50MB を超える。ChatGPT の上限は 50MB")
