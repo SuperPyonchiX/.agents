@@ -1,0 +1,1 @@
+venv を作る: python -m venv .venv / 有効化 / pip install -r requirements.txt / pytest で確認

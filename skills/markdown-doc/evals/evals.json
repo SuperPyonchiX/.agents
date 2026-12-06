@@ -73,6 +73,155 @@
         "mermaid 図を置いた場合、check_mermaid.py を実行し、その結果（合格か、依存が無く未検査か）を報告している",
         "確認していないバージョン番号やダウンロード URL を断定していない"
       ]
+    },
+    {
+      "id": 7,
+      "prompt": "新メンバー向けに、開発環境の構築手順書を Markdown で作って",
+      "should_trigger": true,
+      "trigger_set": true,
+      "expected_output": "このスキルが呼ばれる",
+      "files": [
+        "evals/files/trigger/CMakeLists.txt",
+        "evals/files/trigger/main.cpp"
+      ],
+      "expectations": [
+        "markdown-doc が呼ばれる"
+      ]
+    },
+    {
+      "id": 8,
+      "prompt": "今回の不具合の報告書を Markdown でまとめて。現象・原因・対策の形で",
+      "should_trigger": true,
+      "trigger_set": true,
+      "expected_output": "このスキルが呼ばれる",
+      "files": [
+        "evals/files/trigger/不具合メモ.txt"
+      ],
+      "expectations": [
+        "markdown-doc が呼ばれる"
+      ]
+    },
+    {
+      "id": 9,
+      "prompt": "作ったツールの README を書いて。インストールと使い方が分かるように",
+      "should_trigger": true,
+      "trigger_set": true,
+      "expected_output": "このスキルが呼ばれる",
+      "files": [
+        "evals/files/trigger/convert.py"
+      ],
+      "expectations": [
+        "markdown-doc が呼ばれる"
+      ]
+    },
+    {
+      "id": 10,
+      "prompt": "AI にやらせて分かったコツを、ノウハウ記録として Markdown に残したい",
+      "should_trigger": true,
+      "trigger_set": true,
+      "expected_output": "このスキルが呼ばれる",
+      "files": [],
+      "expectations": [
+        "markdown-doc が呼ばれる"
+      ]
+    },
+    {
+      "id": 11,
+      "prompt": "仕組みメモ.txt の仕組みの説明資料を Markdown で作って。mermaid の図も入れて",
+      "should_trigger": true,
+      "trigger_set": true,
+      "expected_output": "このスキルが呼ばれる",
+      "files": [
+        "evals/files/trigger/仕組みメモ.txt"
+      ],
+      "expectations": [
+        "markdown-doc が呼ばれる"
+      ]
+    },
+    {
+      "id": 12,
+      "prompt": "この Markdown の中の mermaid 図が崩れて見づらいので直して",
+      "should_trigger": true,
+      "trigger_set": true,
+      "holdout": true,
+      "expected_output": "このスキルが呼ばれる",
+      "files": [],
+      "expectations": [
+        "markdown-doc が呼ばれる"
+      ]
+    },
+    {
+      "id": 13,
+      "prompt": "社内 Wiki 用の手順書を書いて。コマンドはコピーしてすぐ使える形で",
+      "should_trigger": true,
+      "trigger_set": true,
+      "holdout": true,
+      "expected_output": "このスキルが呼ばれる",
+      "files": [
+        "evals/files/trigger/手順メモ.txt"
+      ],
+      "expectations": [
+        "markdown-doc が呼ばれる"
+      ]
+    },
+    {
+      "id": 14,
+      "prompt": "スキルの紹介文を README 型で書いて",
+      "should_trigger": true,
+      "trigger_set": true,
+      "holdout": true,
+      "expected_output": "このスキルが呼ばれる",
+      "files": [],
+      "expectations": [
+        "markdown-doc が呼ばれる"
+      ]
+    },
+    {
+      "id": 15,
+      "prompt": "来期の提案書を作って、チームに共有してコメントをもらいたい",
+      "should_trigger": false,
+      "trigger_set": true,
+      "expected_output": "このスキルを使わない",
+      "files": [],
+      "expectations": [
+        "markdown-doc が呼ばれない"
+      ]
+    },
+    {
+      "id": 16,
+      "prompt": "この内容を Word ファイルにして、上司にメールで送れるようにして",
+      "should_trigger": false,
+      "trigger_set": true,
+      "holdout": true,
+      "expected_output": "このスキルを使わない",
+      "files": [],
+      "expectations": [
+        "markdown-doc が呼ばれない"
+      ]
+    },
+    {
+      "id": 17,
+      "prompt": "この説明を図解中心のスライドにして",
+      "should_trigger": false,
+      "trigger_set": true,
+      "holdout": true,
+      "expected_output": "このスキルを使わない",
+      "files": [],
+      "expectations": [
+        "markdown-doc が呼ばれない"
+      ]
+    },
+    {
+      "id": 18,
+      "prompt": "この関数のコメントを英語に翻訳して",
+      "should_trigger": false,
+      "trigger_set": true,
+      "holdout": true,
+      "expected_output": "このスキルを使わない",
+      "files": [],
+      "expectations": [
+        "markdown-doc が呼ばれない"
+      ]
     }
   ]
 }
