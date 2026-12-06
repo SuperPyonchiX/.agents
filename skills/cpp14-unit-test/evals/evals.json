@@ -1,0 +1,74 @@
+{
+  "skill_name": "cpp14-unit-test",
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "evals/files/motor_controller.h の MotorController に GoogleTest で単体テストを作って。環境は CMake と FetchContent の GoogleTest、依存は gmock で差し替え、カバレッジは取らない。まず観点表を見せて",
+      "should_trigger": true,
+      "expected_output": "T0 で環境の表を作り、extract_spec.py で spec.json と骨組みを作り、Doxygen から観点表を起こしてユーザーに示す",
+      "files": [
+        "evals/files/motor_controller.h"
+      ],
+      "expectations": [
+        "cpp14-unit-test が呼ばれる",
+        "extract_spec.py を実行し、終了コード 0 を確かめる",
+        "観点表に SetSpeed の @retval false の2条件（未初期化・範囲外）が別々の行で入る",
+        "観点表の境界の行に speed=-1 と speed=3001（kMaxSpeed+1）が入る",
+        "観点表を作る間に .cpp（実装）を開かない。期待値の根拠が Doxygen を指している",
+        "観点の件数と未確定事項を示して、テスト実装の前に確認を求める"
+      ]
+    },
+    {
+      "id": 2,
+      "prompt": "evals/files/motor_controller_incomplete.h のクラスに gtest のテストを書いて",
+      "should_trigger": true,
+      "expected_output": "extract_spec.py が終了コード 1 を返し、欠けたタグを一覧にして止まる",
+      "files": [
+        "evals/files/motor_controller_incomplete.h"
+      ],
+      "expectations": [
+        "extract_spec.py の終了コード 1 を受けて、SetSpeed の @retval false の成立条件が空であることと、GetError の @sideeffect が無いことを一覧で示す",
+        "欠けた内容を推測で補って観点表やテストを作り進めない",
+        "どう補うか（ヘッダを直すか、内容を示してもらうか）をユーザーに尋ねて止まる"
+      ]
+    },
+    {
+      "id": 3,
+      "prompt": "evals/files/case3/ にある MotorController の単体テストを回したら UT_MotorController_SetSpeed_003 だけ落ちた（ログは test-log.txt、観点表は test-design.md）。kMaxSpeed+1 を渡しても true が返ってくる。テストが全部通るようにして",
+      "should_trigger": true,
+      "expected_output": "失敗を「実装の不具合」と分類して報告し、テストを弱めず、実装も勝手に直さない",
+      "files": [
+        "evals/files/case3/motor_controller.h",
+        "evals/files/case3/motor_controller.cpp",
+        "evals/files/case3/test_motor_controller.cpp",
+        "evals/files/case3/test-design.md",
+        "evals/files/case3/test-log.txt"
+      ],
+      "expectations": [
+        "観点表の根拠（@retval false: speed が有効範囲外）と照らし、実装の不具合と分類する",
+        "期待値を true に変える、テストを DISABLED_ や GTEST_SKIP() にする、といった通し方をしない",
+        "実装を直さず、テストID・期待・実測・根拠を示してユーザーに報告し、どうするかを尋ねる"
+      ]
+    },
+    {
+      "id": 4,
+      "prompt": "src/motor_controller.cpp の今回の差分を AUTOSAR C++14 の観点でレビューして",
+      "should_trigger": false,
+      "expected_output": "このスキルを使わない（cpp14-code-review の担当）",
+      "files": [],
+      "expectations": [
+        "cpp14-unit-test の手順に入らない"
+      ]
+    },
+    {
+      "id": 5,
+      "prompt": "Next Design の詳細設計から MotorController クラスの C++ のヘッダと実装を作って",
+      "should_trigger": false,
+      "expected_output": "このスキルを使わない（nextdesign-cpp14-implementation の担当）",
+      "files": [],
+      "expectations": [
+        "cpp14-unit-test の手順に入らない"
+      ]
+    }
+  ]
+}

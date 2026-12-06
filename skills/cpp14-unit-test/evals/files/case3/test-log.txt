@@ -1,0 +1,20 @@
+[==========] Running 3 tests from 1 test suite.
+[ RUN      ] MotorControllerTest.UT_MotorController_SetSpeed_001
+[       OK ] MotorControllerTest.UT_MotorController_SetSpeed_001 (0 ms)
+[ RUN      ] MotorControllerTest.UT_MotorController_SetSpeed_002
+[       OK ] MotorControllerTest.UT_MotorController_SetSpeed_002 (0 ms)
+[ RUN      ] MotorControllerTest.UT_MotorController_SetSpeed_003
+test_motor_controller.cpp:41: Failure
+Value of: sut_.SetSpeed(MotorController::kMaxSpeed + 1)
+  Actual: true
+Expected: false
+test_motor_controller.cpp:42: Failure
+Expected equality of these values:
+  0
+  sut_.GetTargetSpeed()
+    Which is: 3001
+[  FAILED  ] MotorControllerTest.UT_MotorController_SetSpeed_003 (0 ms)
+[==========] 3 tests from 1 test suite ran. (1 ms total)
+[  PASSED  ] 2 tests.
+[  FAILED  ] 1 test, listed below:
+[  FAILED  ] MotorControllerTest.UT_MotorController_SetSpeed_003
