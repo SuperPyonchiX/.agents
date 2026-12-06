@@ -1,5 +1,14 @@
 # spec.json の書き方
 
+## 目次
+
+- [全体の形](#全体の形)
+- [枠（groups）と箱（nodes）](#枠（groups）と箱（nodes）)
+- [線（edges）](#線（edges）)
+- [並び順（order）](#並び順（order）)
+- [例](#例)
+
+
 D0 で spec.json を書くときに読む。`layout_from_spec.py` はこの形を読んで `.drawio` を作り、`check_drawio.py --spec` は同じ spec.json を要件として図と突き合わせる。
 
 役割分担は次のとおり。
