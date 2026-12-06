@@ -21,6 +21,9 @@
     "notion-brain"
   ],
   "gemini": [
+    "visual-pptx-slides",
+    "drawio-diagram",
+    "markdown-doc",
     "workflow-skill-architect",
     "japanese-prose-polish",
     "implementation-plan-grill",

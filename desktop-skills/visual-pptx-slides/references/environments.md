@@ -1,6 +1,6 @@
 # 実行環境ごとの違い（デスクトップ版）
 
-SKILL.md の手順はどの環境でも同じ。ここには claude.ai・ChatGPT・Microsoft 365 Copilot で変わる点だけを書く。自分が動いている環境の節だけ読む。
+SKILL.md の手順はどの環境でも同じ。ここには claude.ai・ChatGPT・Gemini・Microsoft 365 Copilot で変わる点だけを書く。自分が動いている環境の節だけ読む。
 
 ## 共通の前提
 
@@ -24,6 +24,12 @@ SKILL.md の手順はどの環境でも同じ。ここには claude.ai・ChatGPT
 - アップロードしたスキルは Work モードでだけ読まれる（Chat モードでは読まれない。2026-12-06 実機）。
 - 実行時の通信は無い。python-pptx・Pillow・PyMuPDF・LibreOffice（`soffice`）は最初から入っていて、和文フォントもある（同日の実機）。無ければ止まり、ユーザーに伝える。
 - `/mnt/user-data/outputs/` は無い。作業フォルダ（カレントディレクトリ）に `outputs/` を作って成果物を置き、パスを伝える。
+
+## Gemini アプリ（Task モード）
+
+- スクリプト入りのスキルは Task モードでだけ動く（Chat モードではブロックされる。2026-12-06 実機）。
+- 実行時の通信は無い。python-pptx・Pillow・LibreOffice は入っていて、和文フォントもある。PyMuPDF は無いので、画像化には pdftoppm が要る。無ければ render.py が終了コード 2 で止まるので、画像での確認はできないと伝え、check_deck.py の結果だけで報告する。
+- 同梱フォントは入れていない（字の一覧がアップロードの検査で弾かれるため）。`/mnt/user-data/outputs/` は無いので、作業フォルダに `outputs/` を作って置き、パスを伝える。
 
 ## Microsoft 365 Copilot
 
