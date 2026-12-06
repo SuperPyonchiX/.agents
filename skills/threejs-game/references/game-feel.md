@@ -1,5 +1,21 @@
 # Game Feel
 
+## 目次
+
+- [Tween / Easing Helper](#tween--easing-helper)
+- [Trauma-Based Screenshake](#trauma-based-screenshake)
+- [Hitstop](#hitstop)
+- [Squash-and-Stretch](#squash-and-stretch)
+- [Camera Kick / FOV Punch](#camera-kick--fov-punch)
+- [Impact Flash](#impact-flash)
+- [Pickup Pop](#pickup-pop)
+- [Gamepad Rumble](#gamepad-rumble)
+- [Audio Feel Coupling](#audio-feel-coupling)
+- [Tuning Table](#tuning-table)
+- [Anti-Patterns](#anti-patterns)
+- [Determinism](#determinism)
+
+
 Use this reference when a game "works" but does not feel good: the primary verb lands without weight, hits read as bookkeeping, pickups vanish silently. Game feel (juice) is the layer of response, contact feedback, and audio-visual sync that turns correct mechanics into satisfying ones.
 
 Game feel is state communication, not decoration. Apply effects in this order of operations; each layer depends on the one before it:
