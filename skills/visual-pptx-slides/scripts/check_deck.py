@@ -16,7 +16,6 @@
     WARN   ACCENT_MANY  図中（タイトル以外）の朱が 3 箇所を超える（塗りと文字を数える。表は朱の列ごとに1。線は数えない）
     WARN   DENSE        1 スライドの文字数が 260 字を超える（表のセルを含む）
     WARN   OFF_PALETTE  theme に無い色が使われている
-    WARN   NO_BAND      表紙以外のスライドに結論帯（下部の薄緑の帯、名前 T:band）が無い
     WARN   UNCHECKED    検査できない図形（グループ・グラフ・埋め込みなど）がある。目視で確かめる
 
 推定の前提: 全角 1.0em・半角 0.55em・行送り 1.2em×行間倍率。実際の描画とはずれる（ずれ幅はフォントの
@@ -328,8 +327,6 @@ def check(path, theme):
                     add("WARN", "OVERLAP", idx, f"{a[0]} と {b[0]} が重なっている")
         if accent_n > 3:
             add("WARN", "ACCENT_MANY", idx, f"図中の朱が {accent_n} 箇所（タイトル以外は変化点1つに絞る）")
-        if idx > 1 and "T:band" not in names:
-            add("WARN", "NO_BAND", idx, "結論帯が無い。frame(band=\"そのスライドのポイント1文\") を書く")
         if chars > 260:
             add("WARN", "DENSE", idx, f"文字数 {chars}（図を主役にし、文は短いラベルにする）")
         if off:

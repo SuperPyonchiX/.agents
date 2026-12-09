@@ -13,7 +13,7 @@ SKILL.md の手順はどの環境でも同じ。ここには環境ごとに変�
 - スキルはリポジトリの `.agents/skills/visual-pptx-slides/` などに置く（Claude はシンボリックリンクで読ませてよい）。
 - 手順どおり build_deck.py を書いて実行し、check_deck.py と render.py で確かめる。
 - PowerPoint ではなくスライド作成ツールや HTML に図を載せたいときは、同じ図を `c.to_svg(view=…)` で SVG にして貼る。
-  - Claude のスライド（Slides）に貼るとき：SVG をスライドの `<section>` の中に `<svg aria-label="…">` として入れる。1つの SVG は 52KB 以内。枠（タイトル・現在地・結論帯）はスライド側の HTML で書き、SVG は本文の図だけにする。結論帯は下端に固定した薄緑（背景 #E2EAEA・文字 #2C5F75・太字）の1行にする。
+  - Claude のスライド（Slides）に貼るとき：SVG をスライドの `<section>` の中に `<svg aria-label="…">` として入れる。1つの SVG は 52KB 以内。枠（タイトル・現在地・要点帯）はスライド側の HTML で書き、SVG は本文の図だけにする。要点帯を置くスライドは、下端に固定した薄緑（背景 #E2EAEA・文字 #2C5F75・太字）の1行にする。
   - SVG の文字は閲覧側のフォントで描かれるので、ブラウザで開いて折り返しを確かめる。
 
 ## コードを実行できない環境（チャットだけの Copilot など）

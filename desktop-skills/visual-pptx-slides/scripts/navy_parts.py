@@ -23,7 +23,7 @@ SW, MX = 13.333, 0.6
 CW = SW - 2 * MX
 BY, BB = 2.15, 6.18          # 本文の上端・下端
 BH = BB - BY
-# グラフ部品（bar_ranking など）で area を省いたときの範囲。結論帯（y=6.32〜）と重ならないよう本文領域に揃える
+# グラフ部品（bar_ranking など）で area を省いたときの範囲。要点帯（y=6.32〜）と重ならないよう本文領域に揃える
 slidekit.BODY = (MX, BY, CW, BH)
 SERIES = ""
 TABS = []
@@ -117,7 +117,8 @@ def lead_links(s, parts):
 
 
 def frame(crumb, title, lead=None, band=None, tab=None, source=None, notes=None, title_size=30):
-    """1枚の枠。band（下部の薄緑の結論帯＝そのスライドのポイント1文）は表紙以外で必ず書く。
+    """1枚の枠。band（下部の薄緑の要点帯＝そのスライドのポイント1文）は任意。図とタイトルだけでは
+    要点が伝わりにくいスライドにだけ書く。省いたスライドは本文を y≈6.9 まで使ってよい。
     lead（タイトル下の1行）は省ける。省くと本文を y=1.6 から使え、図を大きく描ける。
     title_size を下げると長めの主張タイトルも1行に収まる（24pt で全角約36字）。"""
     s = deck.blank(page=False)

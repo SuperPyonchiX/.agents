@@ -15,7 +15,7 @@ SKILL.md の手順はどの環境でも同じ。ここには claude.ai・ChatGPT
 - 通信は既定でパッケージ取得だけ許されている（Team は既定、Enterprise は既定で無効）。python-pptx が無ければ `pip install python-pptx` を1回だけ試してよい。失敗したら止まる。
 - 成果物は `/mnt/user-data/outputs/` に置くとダウンロードできる形で渡しやすい。
 - Claude のスライドや HTML に図を載せたいときは、同じ Canvas から `c.to_svg(view=…)` で SVG にして貼る。
-  - SVG をスライドの `<section>` の中に `<svg aria-label="…">` として入れる。1つの SVG は 52KB 以内。枠（タイトル・現在地・結論帯）はスライド側の HTML で書き、SVG は本文の図だけにする。結論帯は下端に固定した薄緑（背景 #E2EAEA・文字 #2C5F75・太字）の1行にする。
+  - SVG をスライドの `<section>` の中に `<svg aria-label="…">` として入れる。1つの SVG は 52KB 以内。枠（タイトル・現在地・要点帯）はスライド側の HTML で書き、SVG は本文の図だけにする。要点帯を置くスライドは、下端に固定した薄緑（背景 #E2EAEA・文字 #2C5F75・太字）の1行にする。
   - SVG の文字は閲覧側のフォントで描かれるので、ブラウザで開いて折り返しを確かめる。
 - 既存の pptx を直す依頼は、組み込みの pptx スキルに任せる。
 

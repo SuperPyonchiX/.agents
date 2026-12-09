@@ -5,7 +5,7 @@
     python <SKILL_DIR>/scripts/check_deck.py out/diagram_deck.pptx
 生成物はカレントディレクトリに出る。リポジトリの外（一時フォルダなど）で実行する。
 
-書き方: frame() で枠（タイトル・リード・結論帯）を作り、図は Canvas に描いて c.to_pptx(s) で載せる。
+書き方: frame() で枠（タイトル・リード・要点帯（任意））を作り、図は Canvas に描いて c.to_pptx(s) で載せる。
 同じ Canvas から c.to_svg(view=BODY) で本文領域の SVG が取れる（Claude のスライドや HTML に貼る用）。
 """
 import os
