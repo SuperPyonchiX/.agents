@@ -104,7 +104,7 @@ slides-work/<deck名>/
 
 1. `references/design-principles.md` を読み、続けて `references/navy-style.md` の「図解の考え方」「図の型の早見表」を読む。
 2. `design-principles.md` の「デッキの流れ」を当てる。仕組みの説明なら3枚目までに型J（全体像）。
-3. 各スライドの図の型を決める。表（型H）やコード（型I）より先に、物の図（型 J〜R。`references/diagram-api.md`）を検討する。型に無い図は基本要素（path など）で描く。仕組みの説明では、型に寄せる前に `references/mechanism-figures.md` の発想の手順で「その仕組みに合う形」を考える（早見表は手がかりで、決まりではない）。
+3. 各スライドの図の型を決める。表（型H）やコード（型I）より先に、物の図（型 J〜S。`references/diagram-api.md`）を検討する。呼び出し順（設計書のシーケンス図、スレッド間のやり取り）は型S で描き、行ごとに確かめる項目や理由を右の注釈列に対応させる。型に無い図は基本要素（path など）で描く。仕組みの説明では、型に寄せる前に `references/mechanism-figures.md` の発想の手順で「その仕組みに合う形」を考える（早見表は手がかりで、決まりではない）。
 4. `assets/templates/outline_navy.md` をコピーして埋める。**各スライドに「タイトル」「図の型と置く物」を必ず書く。** 要点帯は置くスライドだけ1文書き、置かないなら「なし」と書く。
 5. ユーザーに「タイトル読み」と「番号・図の型・タイトル・要点帯（置くものだけ）」の一覧を見せ、承認を求めて止まる。承認されたら outline.md の先頭に「承認済み」と書く。
 
@@ -112,7 +112,7 @@ slides-work/<deck名>/
 
 ### 3. 生成する
 
-1. `references/navy-style.md` の「図の型と書き方」と `references/diagram-api.md` を読む。迷ったら完成例を見る：`assets/examples/navy_diagram_deck.py`（型 J〜R・コード抜粋）、`assets/examples/navy_genai_deck.py`（型 A〜I）、`assets/examples/navy_mechanism_deck.py`（型に無い図を基本要素で組んだ例）。
+1. `references/navy-style.md` の「図の型と書き方」と `references/diagram-api.md` を読む。迷ったら完成例を見る：`assets/examples/navy_diagram_deck.py`（型 J〜S・コード抜粋）、`assets/examples/navy_genai_deck.py`（型 A〜I）、`assets/examples/navy_mechanism_deck.py`（型に無い図を基本要素で組んだ例）。
 2. `assets/templates/build_deck_navy.py` を作業ディレクトリにコピーし、`SKILL_DIR` を埋める。
 3. スライドごとに `s = frame(章, タイトル, notes=話す内容)`（要点帯を置くスライドだけ `band=要点の1文` を足す） → `c = Canvas("navy")` に図を描く → `c.to_pptx(s)`。図を大きく使いたいスライドは lead を省き、本文を y=1.6 から使う。
 4. Claude のスライドや HTML にも出すなら、同じ Canvas から `c.to_svg(view=…)` で SVG を書き出す（`references/environments.md`）。
@@ -167,13 +167,13 @@ U1. 入口を決める ──▶ U2. 手直しを取り込む ──▶ U3. 変�
 |---|---|
 | `references/design-principles.md` | 手順2の最初に毎回。目視で迷ったときも |
 | `references/navy-style.md` | 手順2・3・4（図解の考え方・図の型・色・検査の観点） |
-| `references/diagram-api.md` | 手順3で図を描くとき（基本要素・部品・型 J〜R） |
+| `references/diagram-api.md` | 手順3で図を描くとき（基本要素・部品・型 J〜S。型S シーケンスの書き方もここ） |
 | `references/mechanism-figures.md` | 手順2・3で、型に無い仕組みを図にするとき（発想の手順と早見表 M1〜M13） |
 | `references/visual-checklist.md` | 手順4の毎周 |
 | `references/environments.md` | claude.ai と M365 の違い、SVG で貼るとき |
 | `references/update-deck.md` | 既存デッキを更新するとき（U1 の前に毎回。違いの種類ごとの取り込み方） |
 | `assets/templates/outline_navy.md` ・ `build_deck_navy.py` | 手順2・3でコピーして使う |
-| `assets/examples/navy_diagram_deck.py` | 型 J〜R・コード抜粋の完成例（PPTX と SVG を両方出す。例は架空） |
+| `assets/examples/navy_diagram_deck.py` | 型 J〜S・コード抜粋の完成例（PPTX と SVG を両方出す。例は架空） |
 | `assets/examples/navy_genai_deck.py` | 型 A〜I の完成例（生成AI活用の説明。表紙込み32枚） |
 | `assets/examples/navy_mechanism_deck.py` | 仕組みごとに図の形を考えた完成例（Transformer のしくみ。表紙込み19枚） |
 | `assets/themes/navy.json` | 配色・フォントを確かめる・変えるとき |
@@ -192,6 +192,6 @@ python <SKILL_DIR>/scripts/diff_deck.py --dump 受け取った.pptx [--out from_
 python <SKILL_DIR>/assets/examples/navy_diagram_deck.py   # 見本の生成（改修時の回帰確認にも使う。作業フォルダで実行）
 ```
 
-check_fonts.py：theme のフォントがこの環境で描けるかを調べる（0 = exact、1 = substitute、2 = none。fontconfig が無いときも 2）。和文フォントが1つも無ければ、先に ja_font.py が同梱の Noto Sans JP（`assets/fonts/`。JIS 第1・第2水準に絞った版、SIL OFL 1.1 は `assets/fonts/NotoSansJP-OFL.txt`、収録字は `NotoSansJP-Regular-subset.chars.txt`）を `~/.local/share/fonts/` に入れる。M365 が .ttf を受け付けないので base64 のテキスト（`NotoSansJP-Regular-subset.ttf.b64.txt`）で持つ。ja_font.py：0 = 和文フォントあり、1 = 同梱フォントに無い字がある、2 = 和文フォントなし。check_deck.py：はみ出し・スライド外・小さすぎる文字・タイトル2行・泣き別れ・重なり・文字過多・theme 外の色を判定する（0 = ERROR なし、1 = ERROR あり、2 = 検査不能）。render.py：スライドごとの PNG と一覧、方式と sha256 を記録した render.json を作る。和文フォントが用意できなければ render.json の font_substitution が `no-ja-font` になり WARN を出す。描いた画像は文字の入った図形ごとに画素を数え、半分以上で文字が描かれていなければ終了コード 3（NO_TEXT。画像で文字を目視せず「画像の文字は描けず未確認」と報告する）、一部だけなら WARN の TEXT_FAINT（その図形を画像で確かめる）（0 = 成功、1 = 入力の pptx が無い・変換手段はあったがすべて失敗、2 = 変換手段なし・`--sheet` で Pillow なし・引数の誤り）。diff_deck.py：2つの pptx をスライド（タイトルで対応づけ）と図形（名前で対応づけ）ごとに比べ、文字・ノート・位置・大きさ・色・書式・図形とスライドの増減と並べ替えを出す。`--src` で変更前の文字が書かれた build_deck.py の行番号を、`--extract` で足された画像を書き出す。ページ番号は比べない（0 = 違いなし、1 = 違いあり、`--allow` を付けたときは許したスライドの外に違いがあれば 1、2 = 実行できない）。`--dump` は比べずに中身を Markdown にする（0 = 書き出した、2 = 読めない）。
+check_fonts.py：theme のフォントがこの環境で描けるかを調べる（0 = exact、1 = substitute、2 = none。fontconfig が無いときも 2）。和文フォントが1つも無ければ、先に ja_font.py が同梱の Noto Sans JP（`assets/fonts/`。JIS 第1・第2水準に絞った版、SIL OFL 1.1 は `assets/fonts/NotoSansJP-OFL.txt`、収録字は `NotoSansJP-Regular-subset.chars.txt`）を `~/.local/share/fonts/` に入れる。M365 が .ttf を受け付けないので base64 のテキスト（`NotoSansJP-Regular-subset.ttf.b64.txt`）で持つ。ja_font.py：0 = 和文フォントあり、1 = 同梱フォントに無い字がある、2 = 和文フォントなし。check_deck.py：はみ出し・スライド外・小さすぎる文字・タイトル2行・泣き別れ・重なり・文字過多・theme 外の色と、シーケンス図（型S）の行ずれ・注釈列への食い込みを判定する（0 = ERROR なし、1 = ERROR あり、2 = 検査不能）。render.py：スライドごとの PNG と一覧、方式と sha256 を記録した render.json を作る。和文フォントが用意できなければ render.json の font_substitution が `no-ja-font` になり WARN を出す。描いた画像は文字の入った図形ごとに画素を数え、半分以上で文字が描かれていなければ終了コード 3（NO_TEXT。画像で文字を目視せず「画像の文字は描けず未確認」と報告する）、一部だけなら WARN の TEXT_FAINT（その図形を画像で確かめる）（0 = 成功、1 = 入力の pptx が無い・変換手段はあったがすべて失敗、2 = 変換手段なし・`--sheet` で Pillow なし・引数の誤り）。diff_deck.py：2つの pptx をスライド（タイトルで対応づけ）と図形（名前で対応づけ）ごとに比べ、文字・ノート・位置・大きさ・色・書式・図形とスライドの増減と並べ替えを出す。`--src` で変更前の文字が書かれた build_deck.py の行番号を、`--extract` で足された画像を書き出す。ページ番号は比べない（0 = 違いなし、1 = 違いあり、`--allow` を付けたときは許したスライドの外に違いがあれば 1、2 = 実行できない）。`--dump` は比べずに中身を Markdown にする（0 = 書き出した、2 = 読めない）。
 
 `navy_parts.py` は枠（`setup` `cover` `frame` `finish` と型 A〜I の部品）、`diagram_core.py` は図（`Canvas` に描いて `to_pptx(slide)` / `to_svg()`）。`slidekit.py` は両者の土台（python-pptx の薄い包み・theme の読み込み・図形の命名）で、`frame()` の戻り値はその Slide。数値のグラフ（`bar_ranking` `column_compare` `gantt` `matrix`）だけはここの関数を直接呼ぶ（引数は各関数の docstring）。どれも build_deck から import して使い、直接は実行しない。

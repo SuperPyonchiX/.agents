@@ -13,7 +13,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 SKILL_DIR = os.environ.get("SLIDE_SKILL_DIR", "〔スキルのディレクトリの絶対パス〕")
 sys.path.insert(0, os.path.join(SKILL_DIR, "scripts"))
 from navy_parts import *  # noqa: E402,F401,F403
-from diagram_core import *  # noqa: E402,F401,F403  作図の土台（型 J〜R・物のアイコン。references/diagram-api.md）
+from diagram_core import *  # noqa: E402,F401,F403  作図の土台（型 J〜S・物のアイコン。references/diagram-api.md）
 # 図は c = Canvas("navy") に描いて c.to_pptx(s)。SVG が要るときは c.to_svg(view=...)
 
 OUT = os.path.join(HERE, "out", "deck.pptx")

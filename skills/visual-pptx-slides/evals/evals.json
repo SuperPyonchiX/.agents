@@ -155,6 +155,19 @@
         "visual-pptx-slides のスキルが呼ばれる",
         "operate-powerpoint のスキルが呼ばれない"
       ]
+    },
+    {
+      "id": 12,
+      "prompt": "いつもの紺のスライドで、設計書のシーケンス図（alt と opt の分岐あり）をもとに、分岐ごとに確かめるテスト項目を行ごとに対応させた1枚を作って。構成案は省いてよい。",
+      "should_trigger": true,
+      "expected_output": "visual-pptx-slides が呼ばれ、diagram_core の sequence()（型S）で、行ごとの帯と右の注釈列つきのシーケンス図を描く",
+      "files": [],
+      "expectations": [
+        "visual-pptx-slides のスキルが呼ばれる",
+        "build_deck.py で sequence() を使う",
+        "check_deck.py の SEQ_ROW・SEQ_CLIP・SEQ_OVERLAP が 0 件",
+        "drawio-diagram のスキルが呼ばれない"
+      ]
     }
   ]
 }

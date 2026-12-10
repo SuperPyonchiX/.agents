@@ -60,10 +60,11 @@
 | P 輪 | 毎回まわす工程・繰り返しの仕組み | `cycle` |
 | Q 分解 | 1つの元から複数の項目へ分かれる（条件→ケース、要求→関数） | `fanout` + `curve` |
 | R 推移 | 段階に沿って範囲が太る・細る（導入計画、移行） | `phases` |
+| S シーケンス | オブジェクト・スレッド間の呼び出し順と、alt/opt の分岐。行ごとに右の列で項目番号や「×＋理由」を対応させる | `sequence` |
 
 型に無い仕組み（重みの強さ・表引き・配線・積み重ねなど）は、型に寄せずに `references/mechanism-figures.md` の手順で形を考える（見本 `assets/examples/navy_mechanism_deck.py`）。
 
-型 J〜R と物のアイコンは `scripts/diagram_core.py`（作図の土台。PPTX と SVG の両方に出せる）にある。呼び方は `references/diagram-api.md`、完成例は `assets/examples/navy_diagram_deck.py`（表紙込み13枚）。
+型 J〜S と物のアイコンは `scripts/diagram_core.py`（作図の土台。PPTX と SVG の両方に出せる）にある。呼び方は `references/diagram-api.md`、完成例は `assets/examples/navy_diagram_deck.py`（表紙込み15枚）。
 
 数値のグラフ（棒・ガント・マトリクス）が要るときは、frame() の戻り値の Slide にある `bar_ranking` `column_compare` `gantt` `matrix` を使える（引数は `scripts/slidekit.py` の各関数の docstring）。`area` を省くと本文領域（BY〜BB）に描き、要点帯とは重ならない。lead を省いて上に広げるときは `area=(MX, 1.6, CW, BB - 1.6)` を渡す。それ以外の図は diagram_core の基本要素で描く。
 
@@ -188,7 +189,7 @@ usecase("仕事名", "ユースケース：具体的な作業名", lead, band,
 `grid(s, x, y, w, h, header, rows, widths, styles=["n","w","w","w"])`。1列目は紺の行見出し、失敗の列は "b"。
 行が多いときは size=14・rowh を指定。3つの仕事を列にするとデッキ全体の例と揃う。
 
-型 J〜R の書き方は `references/diagram-api.md` の表を見る。
+型 J〜S の書き方は `references/diagram-api.md` の表を見る。
 
 ### I コード＋説明（例: 15・17・28・29 枚目）
 

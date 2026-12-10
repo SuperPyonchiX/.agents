@@ -1,7 +1,7 @@
-"""図の型 J〜R とコード抜粋の見本デッキ（紺の説明資料 + diagram_core）。同じ図を PPTX と SVG の両方に出す。
+"""図の型 J〜S とコード抜粋の見本デッキ（紺の説明資料 + diagram_core）。同じ図を PPTX と SVG の両方に出す。
 
 例は「生成AIで単体テストを作り、機械とAIで確かめる」仕組みの説明（クラス SpeedCtrl は架空）。
-    python <SKILL_DIR>/assets/examples/navy_diagram_deck.py   # → ./out/diagram_deck.pptx（表紙込み13枚）、./out/svg/*.svg、./out/svg/index.html
+    python <SKILL_DIR>/assets/examples/navy_diagram_deck.py   # → ./out/diagram_deck.pptx（表紙込み15枚）、./out/svg/*.svg、./out/svg/index.html
     python <SKILL_DIR>/scripts/check_deck.py out/diagram_deck.pptx
 生成物はカレントディレクトリに出る。リポジトリの外（一時フォルダなど）で実行する。
 
@@ -17,7 +17,7 @@ from navy_parts import setup, cover, frame, finish, MX, CW, BY, BH, SW  # noqa: 
 from diagram_core import *  # noqa: E402,F401,F403
 
 STEPS = [("AI", "設計表"), ("人", "承認"), ("AI", "生成"), ("機械", "検査"), ("AI", "レビュー"), ("人", "確認")]
-SRC = [("図の型 J〜R の見本（例は架空）", None)]
+SRC = [("図の型 J〜S の見本（例は架空）", None)]
 BODY = (MX, 0.25, CW, 6.0)   # SVG に切り出す範囲（現在地マップ〜本文）
 FIGS = []
 
@@ -200,6 +200,44 @@ for i, (t, st) in enumerate([("設計書", "w"), ("ビルド環境", "m"), ("AGE
                              ("check_config", "m"), ("合格条件", "h")]):
     doc_icon(c, MX + 0.9 + (i % 4) * 1.5, BY + 1.05 + (i // 4) * 1.45, st=st, label=t)
 cycle(c, MX + 9.4, BY + BH / 2, 1.45, [(o, f"{i + 1}\n{n}") for i, (o, n) in enumerate(STEPS)], center="毎回まわす")
+
+# --- S シーケンス（行ごとの帯＋右の注釈列）
+c = slide("① 設計表を作る", "シーケンス：alt・opt の分岐ごとに確かめる項目を作る", None, None,
+          "型S。1行=1メッセージ。右の列で、行ごとに項目番号か『×＋理由』を対応させる。"
+          "alt の else は破線で区切る。× の行は帯が淡い赤茶になる。", "S_sequence")
+sequence(c, MX, 1.6, CW, 5.3,
+         lifelines=["VehicleApp", "SpeedCtrl", "SpeedSensor", "CanIf", "DiagLogger"],
+         rows=[("call", 0, 1, "SetSpeed(kmh)"),
+               ("self", 1, "ret = kOk"),
+               ("call", 1, 2, "Read()"),
+               ("ret", 2, 1, "raw"),
+               ("call", 1, 3, "Send(frame)"),
+               ("ret", 3, 1, "result"),
+               ("self", 1, "ret = kNotInitialized"),
+               ("async", 1, 4, "Log(kNotInit)"),
+               ("self", 1, "ret = kSendError"),
+               ("ref", 1, 3, "送信リトライ（図 3-4）"),
+               ("ret", 1, 0, "ret")],
+         frags=[("alt", "初期化済み", 4, 8, [(6, "")]), ("opt", "result≠kOk", 8, 8)],
+         notes=[("1", "UT-01 入口"), ("x", "初期化（使う分岐の項目で確認）"), ("1", "UT-02"), ("1", "UT-02 戻り値"),
+                ("2", "UT-03 送信"), ("2", "UT-04"), ("3", "分岐：UT-05"), ("3", "UT-06"),
+                ("4", "分岐：UT-07"), ("ref", "UT-08〜10"), ("x", "戻り値（呼び出し元の図で扱う）")],
+         notes_w=3.5, notes_title="①〜④・ref＝項目にする行：項目番号\n×＝項目にしない行：理由")
+
+c = slide("② 設計表を承認", "シーケンス：スレッド間は非同期で渡し、loop で待つ", None,
+          "受信スレッドは待つだけにし、処理は制御スレッドに渡す",
+          "型S（注釈列なし）。notes=None で図を横幅いっぱいに描く。async は開いた矢じり、ret は破線。", "S_threads")
+sequence(c, MX, 1.6, CW, 4.55,
+         lifelines=["RxThread", "MsgQueue", "CtrlThread", "SpeedCtrl"],
+         rows=[("async", 0, 1, "Push(SpeedReq)"),
+               ("call", 2, 1, "Pop(timeout=50ms)"),
+               ("ret", 1, 2, "SpeedReq"),
+               ("call", 2, 3, "SetSpeed(kmh)"),
+               ("ret", 3, 2, "ret"),
+               ("ret", 1, 2, "kTimeout"),
+               ("self", 2, "周期の見張りに生存を通知")],
+         frags=[("loop", "停止要求まで", 1, 6), ("alt", "要求あり", 2, 5, [(5, "タイムアウト")], (1, 3))],
+         notes=None)
 
 # --- 出力: PPTX と SVG
 for name, title, s, c in FIGS:

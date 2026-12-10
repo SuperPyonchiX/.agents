@@ -1,7 +1,7 @@
 # diagram_core の使い方（作図の土台）
 
 同じ図を PowerPoint（図形）と SVG の両方に出す。スクリプトの中身は読まなくてよい。この表だけで書ける。
-完成例は `assets/examples/navy_diagram_deck.py`（表紙込み13枚。型 J〜R をすべて使い、PPTX と SVG を両方出す）。
+完成例は `assets/examples/navy_diagram_deck.py`（表紙込み15枚。型 J〜S をすべて使い、PPTX と SVG を両方出す）。
 
 ## 基本の流れ
 
@@ -33,7 +33,7 @@ svg = c.to_svg(view=(MX, 0.25, CW, 6.0), label="図の説明")   # 切り出し�
 | `c.ellipse(cx,cy,w,h=None, fill, line, text, …)` | 丸・楕円 |
 | `c.path([("M",x,y),("L",x,y),("C",x1,y1,x2,y2,x,y),("Z",)], fill, line, lw, dash, head, text)` | 自由な線・面。PowerPoint では自由図形になるので、図形の種類に縛られない |
 | `c.poly(pts, fill, line, text)` | 閉じた多角形（path の省略形） |
-| `c.line(x1,y1,x2,y2, color, lw, dash, head)` | 直線。head=True で矢じり |
+| `c.line(x1,y1,x2,y2, color, lw, dash, head)` | 直線。head=True で塗りの矢じり、head="open" で開いた矢じり |
 | `c.text(x,y,w,h, text, size, color, bold, align, valign, mono)` | 枠なしの文字。mono=True で等幅（theme の mono_font） |
 
 ## 部品
@@ -51,7 +51,7 @@ svg = c.to_svg(view=(MX, 0.25, CW, 6.0), label="図の説明")   # 切り出し�
 | `lanes(c,x,y,w,h, names)` | 担当の帯。{表示名: 中心 y} を返す |
 | `stepmap(c, steps, cur)` | 右上の現在地マップ。steps=[(担当, 名前)]、cur は1始まり。`frame(tab=None)` と組む |
 
-## 図の型 J〜R
+## 図の型 J〜S
 
 | 型 | 呼び方 | 使う場面・書き方のこつ |
 |---|---|---|
@@ -64,5 +64,34 @@ svg = c.to_svg(view=(MX, 0.25, CW, 6.0), label="図の説明")   # 切り出し�
 | P 輪 | `cycle(c,cx,cy,r, [(担当,"1\n名前")], center)` | 毎回まわす工程。名前は4字以内 |
 | Q 分解 | `fanout(c, {元:箱}, [(元,箱)], color_of)` | 条件→ケース、要求→関数。元ごとに色を揃える |
 | R 推移 | `phases(c,x,y,w,h, steps=[(見出し,補足)], bands=[(ラベル,担当,[太さ×(段数+1)])], switch=(段,ラベル))` | 段階に沿って範囲が太る・細る（導入計画、移行） |
+| S シーケンス | `sequence(c,x,y,w,h, lifelines=[名前], rows=[行], frags=[(種類,条件,最初の行,最後の行,elses,span)], notes=[(印,文字)], notes_w, notes_title)` | オブジェクト・スレッド間の呼び出し順。設計書のシーケンス図の説明、行ごとに確かめる項目を対応させる。下の節を参照 |
 
 型に無い図は、基本要素と部品を組み合わせて描く。形の考え方と例は `references/mechanism-figures.md`（見本 `assets/examples/navy_mechanism_deck.py`）。新しく何度も使う形になったら、diagram_core に関数として足す。
+
+## 型S シーケンスの書き方
+
+1行が1メッセージで、上から時間が進む。行の高さは揃い、行ごとの帯（1行おきの薄い色）が左の図から右の注釈列まで通るので、「この行のメッセージ ↔ この行の注釈」がずれずに読める。
+
+```python
+sequence(c, MX, 1.6, CW, 5.3,
+         lifelines=["VehicleApp", "SpeedCtrl", "SpeedSensor", "CanIf"],
+         rows=[("call", 0, 1, "SetSpeed(kmh)"),      # 同期呼び出し：実線・塗りの矢じり
+               ("self", 1, "ret = kOk"),             # 自己呼び出し・内部処理：自分に戻る折れ矢印
+               ("async", 1, 3, "Send(frame)"),       # 非同期：実線・開いた矢じり
+               ("ret", 3, 1, "result"),              # 戻り：破線・開いた矢じり
+               ("ref", 1, 3, "送信リトライ（図 3-4）"), # 別の図の参照：ref の札つきの枠
+               ("gap", "（中略）")],                  # メッセージの無い行
+         frags=[("alt", "初期化済み", 2, 4, [(4, "")]),  # 2〜4行目を alt で囲み、4行目の上に破線（else）
+                ("opt", "result≠kOk", 3, 3)],
+         notes=[("1", "UT-01"), ("x", "初期化（分岐の項目で確認）"), ("2", "UT-03"),
+                ("2", "UT-04"), ("ref", "UT-08〜10"), None],
+         notes_title="①〜・ref＝項目にする行\n×＝項目にしない行：理由")
+```
+
+- 行は `rows` の順。送り元・宛先はライフラインの番号（0 始まり）。
+- `frags` の種類は alt / opt / loop / par / break。入れ子は行の範囲から自動で決まり、内側ほど少し内に寄る。`span=(左,右)` で枠をライフラインの範囲に絞れる。条件ラベルはその行のメッセージのラベルより左に置かれ、ぶつかるときはメッセージのラベルが右へずれる。
+- `notes` の印：数字は番号の丸、`"x"` は × の丸（その行の帯が淡い赤茶になる）、`"ref"` などの短い語は札、None は印なし。注釈が要らなければ `notes=None` で図を横幅いっぱいに描く。
+- ライフラインの名前は改行が無く幅に入らなければ camelCase の切れ目で2行にし、それでも入らなければ 11pt まで下げる。`"OnBoardClie / nt"` のような割れを防ぐため、長い名前は自分で `"\n"` を入れてもよい。
+- 1枚に入る行数の目安は、lead なしで本文を y=1.6〜6.9 に取ったとき 12pt で14行前後（行の高さ 0.33in 以上）。足りなければ ValueError になるので、`ref` で別の図にまとめるか2枚に分ける。
+- 検査：check_deck.py が SEQ_ROW（行の文字が帯からずれた）・SEQ_CLIP（ラベルが注釈列に食い込む）・SEQ_OVERLAP（文字同士の重なり）を ERROR で出す。画像では visual-checklist.md の V11〜V13 を当てる。
+

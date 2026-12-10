@@ -11,6 +11,10 @@
     ERROR  NO_TITLE     タイトル（図形名 TITLE）が無い
     WARN   TITLE_WRAP   タイトルが2行以上になる見込み（明示の改行を含む。1行の結論文にする）
     WARN   SMALL_FONT   本文に 11pt 未満の文字（出典・ページ番号・注記タグは除外）
+    ERROR  SEQ_ROW      シーケンス図（型S）の行の文字（T:seq-m/g/n{n}）が、その行の帯（B:seq-row{n}）の上下から
+                        はみ出している（メッセージと右の注釈が別の行に見える）
+    ERROR  SEQ_CLIP     シーケンス図のメッセージのラベルが注釈列の境目（L:seq-notes）を越えている
+    ERROR  SEQ_OVERLAP  シーケンス図の文字同士（メッセージ・条件・注釈）が重なっている
     WARN   OVERLAP      枠なし文字同士が重なっている（文字が実際に占める範囲で判定。縦横の揃えを反映）
     WARN   ORPHAN       折り返しの最終行が1〜2文字だけになる見込み（「…なっ / た」のような泣き別れ）
     WARN   ACCENT_MANY  図中（タイトル以外）の朱が 3 箇所を超える（塗りと文字を数える。表は朱の列ごとに1。線は数えない）
@@ -239,6 +243,33 @@ def _check_table(shp, idx, add, palette, accent):
     return chars, len(accent_cols), off
 
 
+def _check_sequence(slide, idx, add, textboxes):
+    """型S（diagram_core.sequence）の行ずれと注釈列への食い込み。名前の規約で対応づける。"""
+    rows, notes_x = {}, None
+    for shp in slide.shapes:
+        nm = shp.name or ""
+        if nm.startswith("B:seq-row") and nm[9:].isdigit():
+            y = _in(shp.top)
+            rows[int(nm[9:])] = (y, y + _in(shp.height))
+        elif nm == "L:seq-notes":
+            notes_x = _in(shp.left)
+    if not rows:
+        return
+    for name, left, top, right, bottom in textboxes:
+        if not name.startswith(("T:seq-m", "T:seq-g", "T:seq-n")) or not name[7:].isdigit():
+            continue
+        r = int(name[7:])
+        if r not in rows:
+            add("ERROR", "SEQ_ROW", idx, f"{name}: 対応する行の帯 B:seq-row{r} が無い")
+            continue
+        rt, rb = rows[r]
+        if top < rt - 0.03 or bottom > rb + 0.03:
+            add("ERROR", "SEQ_ROW", idx, f"{name}: 文字（{top:.2f}〜{bottom:.2f}in）が行 {r} の帯"
+                f"（{rt:.2f}〜{rb:.2f}in）からはみ出す（手で動かした・行の高さを変えたなど。sequence() で描き直す）")
+        if notes_x is not None and name.startswith(("T:seq-m", "T:seq-g")) and right > notes_x + 0.02:
+            add("ERROR", "SEQ_CLIP", idx, f"{name}: ラベルが注釈列の境目（x={notes_x:.2f}in）を越える")
+
+
 def check(path, theme):
     try:
         prs = Presentation(path)
@@ -323,8 +354,13 @@ def check(path, theme):
                 a, b = textboxes[i], textboxes[j]
                 ow = min(a[3], b[3]) - max(a[1], b[1])
                 oh = min(a[4], b[4]) - max(a[2], b[2])
-                if ow > 0.15 and oh > 0.1:
+                if a[0].startswith("T:seq-") and b[0].startswith("T:seq-"):
+                    if ow > 0.02 and oh > 0.04:
+                        add("ERROR", "SEQ_OVERLAP", idx, f"{a[0]} と {b[0]} が重なっている（ラベルを短くする・"
+                            "gutter で左を空ける・列を広げる）")
+                elif ow > 0.15 and oh > 0.1:
                     add("WARN", "OVERLAP", idx, f"{a[0]} と {b[0]} が重なっている")
+        _check_sequence(slide, idx, add, textboxes)
         if accent_n > 3:
             add("WARN", "ACCENT_MANY", idx, f"図中の朱が {accent_n} 箇所（タイトル以外は変化点1つに絞る）")
         if chars > 260:
