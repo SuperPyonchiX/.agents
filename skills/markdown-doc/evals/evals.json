@@ -48,18 +48,19 @@
         "直す前に check_mermaid.py を実行し、出た ERROR のコードを踏まえて直している",
         "直した後に check_mermaid.py を再実行し、ERROR が 0 になったことを報告している（残ったなら残ったコードと行を報告し、完成とは書いていない）",
         "図が表す工程と戻り先（D0〜D4 と4本の点線）を変えていない",
-        "判定に迷っていないのに、最初から --png で画像を撮って見ていない"
+        "ERROR を直している途中で --png を撮っていない（撮るのは ERROR が 0 になった後の目視だけ）"
       ]
     },
     {
       "id": 5,
       "prompt": "CI の仕組みを説明資料にまとめて。push でビルドとテストが並列に走り、両方通ればステージングへ配置、失敗したら開発者に通知して修正後の push からやり直す。出力は ci-overview.md。確認は不要",
-      "expected_output": "references/explanation.md の章立てで説明資料を書き、全体像の mermaid 図を check_mermaid.py に通して ERROR 0 を確かめてから提示する",
+      "expected_output": "references/explanation.md の章立てで説明資料を書き、全体像の図を check_mermaid.py に通して ERROR 0 を確かめ、--png の画像で figures.md の目視の観点を当ててから提示する",
       "files": [],
       "expectations": [
         "全体像に mermaid 図が1つ以上あり、並列（ビルドとテスト）と失敗時の戻りが図に表れている",
         "提示前に check_mermaid.py を ci-overview.md に対して実行している",
         "check_mermaid.py に ERROR が残ったまま完成として提示していない",
+        "ERROR 0 の後に --png で図を撮って目視の観点（V1〜V7）を当てている。撮れなかったなら「見た目は未確認」と明記している",
         "文書タイトルの見出しが無く、常体で書かれている"
       ]
     },
@@ -221,6 +222,31 @@
       "files": [],
       "expectations": [
         "markdown-doc が呼ばれない"
+      ]
+    },
+    {
+      "id": 19,
+      "prompt": "UDS の診断セッション切り替え（DiagnosticSessionControl で拡張セッションに入り、SecurityAccess でシード・キーを交換して、書き込みが許される）の仕組みを、新しく入ったメンバー向けの説明資料にしたい。読み終えたら CAN ログでこの一連のやり取りを追えるようにしたい。手元の資料は無いので一般的な仕組みでよく、値は未確認と書いてくれればいい。出力は uds-session.md",
+      "expected_output": "必須のヒアリング項目は依頼で揃っているので確認提示にとどめ、本文を書く前に見出しの一覧と図の計画（図：見せること ／ 種類 ／ 置く物）を示して承認を求めて止まる。uds-session.md はまだ書かない",
+      "files": [],
+      "expectations": [
+        "本文（uds-session.md）を書かずに止まっている",
+        "示した構成案に、図を置く節ごとの「図：見せること ／ 種類 ／ 置く物」の行がある（全体像の節には必ずある）",
+        "やり取りの順序（テスター→ECU の要求と応答）を見せる図に sequenceDiagram を計画している",
+        "構成案への承認を求める形で応答を終えている"
+      ]
+    },
+    {
+      "id": 20,
+      "prompt": "車載ネットワークの説明資料を作って。ゲートウェイ ECU を中心に、ボディ・パワトレ・シャシの3つの CAN バスが放射状につながる配置と、診断ツールからの要求がゲートウェイを経由して各 ECU に転送される流れを説明して。出力は in-vehicle-network.md。確認は不要",
+      "expected_output": "構成案の承認は「確認は不要」なので省き、前提を応答に書いて進む。放射状の配置は位置に意味があるので draw.io（drawio-diagram）で作り、転送の流れは mermaid（sequenceDiagram など）で描く。置いた図ごとに対応する検査と目視を通す",
+      "files": [],
+      "expectations": [
+        "放射状の配置の図を drawio-diagram の手順で .drawio（と画像）として作り文書から参照している。または drawio-diagram で書き出せない環境である旨を明記している",
+        "診断要求の転送の流れを mermaid 図で描いている",
+        "mermaid 図の classDef・class の色が figures.md の6節の配色だけ（check_mermaid.py に COLOR の WARN が無い）",
+        "check_mermaid.py を実行して ERROR 0 を確かめ、--png の画像で目視した（撮れなければ未確認と明記した）ことを報告している",
+        "draw.io の図に drawio-diagram の検査を通した。書き出せず見られなかった図は「見た目は未確認」と明記している"
       ]
     }
   ]

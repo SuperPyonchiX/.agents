@@ -19,6 +19,8 @@ render_mermaid.cjs がヘッドレス Chromium で描いて箱・線・ラベル
   WARN  CLIPFONT --font で渡したフォントに差し替えると、ラベルの文字が枠からはみ出す（--font を付けたときだけ）
   WARN  CROSS    始点も終点も異なる線同士が交差している（図ごとに件数と例を1行）
   WARN  DETOUR   線が、始点と終点の直線距離の2倍を超えて遠回りしている
+  WARN  LONGLABEL 箱のラベルが全角 30 字、線のラベルが全角 14 字ぶんを超えている（半角は 0.5 字。説明文は図の外へ）
+  WARN  COLOR    決めた配色（references/figures.md の6節）以外の色を classDef・style・linkStyle で使っている
 
 線と箱を取り出せるのは、mermaid が箱を g.node、線を data-edge の path で描く図
 （flowchart・stateDiagram・classDiagram など）。sequenceDiagram などは PARSE と CLIP だけを見る。
@@ -54,6 +56,7 @@ import re
 import shutil
 import subprocess
 import sys
+import unicodedata
 
 for _stream in (sys.stdout, sys.stderr):
     if hasattr(_stream, "reconfigure"):
@@ -78,6 +81,14 @@ PARALLEL_RUN = 40.0
 NEAR_END = 25.0     # 共通の箱からこの距離以内は、線が集まって当然なので PARALLEL を問わない
 DETOUR_RATIO = 2.0
 DETOUR_MIN = 120.0  # 直線距離との差がこれ未満の遠回りは問わない
+LONG_NODE = 30      # 箱のラベルの長さの上限（全角換算。半角は 0.5 字。12字×2行に余裕を見た値）
+LONG_EDGE = 14      # 線のラベルの長さの上限（全角換算）
+# references/figures.md の6節の classDef で使う色（visual-pptx-slides の navy と同じ値）。ここを直したら figures.md もそろえる
+PALETTE = {"E8EEF5", "3A6A9E", "262626", "F6EDE4", "9C5F33", "E7F0EA", "4A7A64", "F8E5DA", "A9442C",
+           "1F5A8C", "174A75", "FFFFFF", "F3F6FA", "C5D0DC", "9AA3AE", "E4EDF7", "E1F0EF", "2B7A78",
+           "ECE8F5", "6A5A9A"}
+COLOR_PROP = re.compile(r"\b(?:fill|stroke|color)\s*:\s*([^,;\s]+)", re.I)
+STYLE_LINE = re.compile(r"^\s*(classDef|style|linkStyle)\b(.*)$")
 FENCE = re.compile(r"^(\s*)(`{3,}|~{3,})\s*mermaid\b")
 
 
@@ -317,6 +328,40 @@ def check(r):
     return found
 
 
+def zen_len(text):
+    """全角を1、半角を0.5として数えた長さ"""
+    return sum(1.0 if unicodedata.east_asian_width(c) in "WFA" else 0.5 for c in text)
+
+
+def check_style(src, r):
+    """ソースの色指定と、描いたラベルの長さを見る。(重大度, コード, 説明) の一覧"""
+    found, bad = [], []
+    for line in src.splitlines():
+        m = STYLE_LINE.match(line)
+        if not m:
+            continue
+        for v in COLOR_PROP.findall(m.group(2)):
+            v = v.strip().strip("'\"")
+            h = v.lstrip("#").upper()
+            if v.startswith("#") and len(h) == 3:
+                h = "".join(c * 2 for c in h)
+            if v.lower() in ("none", "transparent") or (v.startswith("#") and h in PALETTE):
+                continue
+            if v not in bad:
+                bad.append(v)
+    if bad:
+        found.append(("WARN", "COLOR", "決めた配色以外の色: " + "、".join(bad[:5]) + (" ほか" if len(bad) > 5 else "")))
+    for n in r.get("nodes", []):
+        t = re.sub(r"\s+", "", n.get("label") or "")
+        if zen_len(t) > LONG_NODE:
+            found.append(("WARN", "LONGLABEL", f"箱のラベル「{short(t)}」が全角 {zen_len(t):.0f} 字ぶんある（{LONG_NODE} 字まで）"))
+    for lab in r.get("labels", []):
+        t = re.sub(r"\s+", "", lab.get("label") or "")
+        if zen_len(t) > LONG_EDGE:
+            found.append(("WARN", "LONGLABEL", f"線のラベル「{short(t)}」が全角 {zen_len(t):.0f} 字ぶんある（{LONG_EDGE} 字まで）"))
+    return found
+
+
 # ---- 実行 ----
 
 def default_deps():
@@ -412,7 +457,7 @@ def main():
         print("ERROR: Node.js が見つからない。https://nodejs.org/ から LTS 版を入れるか、--node で場所を渡す。Node.js と npm は自動では入れない")
         return 2
 
-    diagrams, where = [], {}
+    diagrams, where, sources = [], {}, {}
     for path in a.files:
         try:
             blocks = extract(path)
@@ -423,6 +468,7 @@ def main():
         for line, src in blocks:
             did = f"{len(diagrams) + 1:02d}-{stem}-{line}"
             diagrams.append({"id": did, "src": src})
+            sources[did] = src
             where[did] = (path, line)
     if not diagrams:
         print("mermaid: 図なし")
@@ -461,6 +507,8 @@ def main():
     for r in data["results"]:
         path, line = where[r["id"]]
         found = check(r)
+        if not r.get("parseError"):
+            found += check_style(sources[r["id"]], r)
         if not found:
             continue
         bad += 1

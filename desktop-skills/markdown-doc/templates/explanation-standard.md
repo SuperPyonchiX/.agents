@@ -9,9 +9,11 @@
 # 全体像
 
 ```mermaid
-flowchart TD
-    A["[要素A]"] --> B["[要素B]"]
-    B --> C["[要素C]"]
+flowchart LR
+    classDef default fill:#FFFFFF,stroke:#1F5A8C,color:#262626
+    %% 図の形・色・番号は references/figures.md。①②③ は後の章の図・見出しと揃える
+    A["① [要素A]"] --> B["② [要素B]"]
+    B --> C[("③ [記録・DB なら円柱]")]
 ```
 
 上図は [何を示しているか]。[図の読み方や要点を補足する]

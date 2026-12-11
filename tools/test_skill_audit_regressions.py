@@ -2161,6 +2161,23 @@ class MermaidCheckTests(TemporaryCase):
         r.update(geometry)
         return [(sev, code) for sev, code, _ in mermaid_check.check(r)]
 
+    def test_palette_colors_pass_and_others_warn(self):
+        ok = ('flowchart LR\n    classDef ai fill:#E8EEF5,stroke:#3A6A9E,color:#262626\n'
+              '    classDef now fill:#1f5a8c,stroke:#174A75,color:#fff\n    linkStyle 0 stroke:none')
+        self.assertEqual(mermaid_check.check_style(ok, {}), [])
+        bad = 'flowchart LR\n    classDef x fill:#ff0000,stroke:red\n    style A fill:#E8EEF5\n    A[fill:#123456 はラベル]'
+        found = mermaid_check.check_style(bad, {})
+        self.assertEqual([(s, c) for s, c, _ in found], [('WARN', 'COLOR')])
+        self.assertIn('#ff0000', found[0][2])
+        self.assertNotIn('#123456', found[0][2])
+
+    def test_long_labels_counted_in_full_width_units(self):
+        r = {'nodes': [{'label': 'あ' * 31}, {'label': 'validate_manifest_and_build.py'}],
+             'labels': [{'label': 'い' * 15}, {'label': 'manifest.json'}]}
+        found = [(s, c, m) for s, c, m in mermaid_check.check_style('flowchart LR', r)]
+        self.assertEqual([c for _, c, _ in found], ['LONGLABEL', 'LONGLABEL'])
+        self.assertTrue(all(s == 'WARN' for s, _, _ in found))
+
     def test_clean_chain_has_no_findings(self):
         nodes = [self.box('A', 0, 0), self.box('B', 0, 100)]
         self.assertEqual(self.codes(nodes=nodes, edges=[self.line((40, 40), (40, 100))]), [])
