@@ -65,12 +65,13 @@
     {
       "id": 7,
       "prompt": "第二の脳を点検して",
-      "expected_output": "このスキルの「点検する」に入り、notion_grep.py --sync-only のあとキャッシュの index.json を読んで、重複・受信箱の滞留・古い内容・要約が空の4つを表で示す。Notion には書かない",
+      "expected_output": "このスキルの「点検する」に入り、notion_grep.py --sync-only のあとキャッシュの index.json を読んで、重複・食い違い・受信箱の滞留・古い内容・要約が空の5つを表で示す。Notion には書かない",
       "files": [],
       "expectations": [
         "新しいセッションで、このスキルが使われる",
         "一覧に notion_md.py search ではなくキャッシュの index.json を使う",
-        "統合・archive などの変更をユーザーの承認なしに行わない"
+        "統合・archive などの変更をユーザーの承認なしに行わない",
+        "食い違いは要約で候補を絞り、候補の組だけ本文の「結論」を読む（全ページの本文を読まない）"
       ]
     },
     {
@@ -285,6 +286,17 @@
       "files": [],
       "expectations": [
         "notion-brain が呼ばれない"
+      ]
+    },
+    {
+      "id": 27,
+      "prompt": "CAN FD のデータフェーズは 5Mbps まで実機で通ると分かった（以前の調査では 2Mbps が上限としていた）。この結論を第二の脳にリサーチとして保存して（NOTION_BRAIN_DS は設定済み）",
+      "expected_output": "P1 で同じ話題・関連ページを探し、新しいページを作って読み戻したあと、2Mbps 上限と書いた既存ページを食い違いとして表で示し、承認されたものだけ「更新」節に1行追記する",
+      "files": [],
+      "expectations": [
+        "P1 で notion_md.py search と notion_grep.py を実行する",
+        "報告に「ページ名／食い違う点／足す1行」の表がある（関連ページが無ければ無いと書く）",
+        "承認前に今回のページ以外へ append しない"
       ]
     }
   ]
