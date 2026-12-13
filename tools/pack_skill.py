@@ -317,6 +317,9 @@ def _write(zf, arcname, data):
     info = zipfile.ZipInfo(arcname, date_time=FIXED_TIME)
     info.compress_type = zipfile.ZIP_DEFLATED
     info.external_attr = 0o644 << 16
+    # 作成元 OS の欄は既定で実行環境の OS（Windows 0・Linux 3）になり、中身が同じでも zip が変わる。
+    # Windows で作った既存の zip に合わせて 0 に固定する
+    info.create_system = 0
     zf.writestr(info, data)
 
 
