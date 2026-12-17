@@ -34,6 +34,8 @@ const measureJs = path.join(__dirname, "mermaid_measure.js");
 
 const args = process.argv.slice(2);
 const pngDir = args[0] === "--png" ? args[1] : null;
+// --sheet: 撮った図を contact_sheet.js で並べた一覧画像 <dir>/sheet-<n>.png も作り、パスを sheets で返す
+const wantSheet = pngDir && args.includes("--sheet");
 const input = JSON.parse(fs.readFileSync(0, "utf8"));
 
 // Playwright 同梱の Chromium が無い環境では、入っている Chromium / Chrome を探して使う
@@ -60,6 +62,26 @@ async function launch() {
   }
 }
 
+// 撮った PNG を並べた一覧画像を作る。並べ方は contact_sheet.js（render_mermaid_py.py と共用）
+async function drawSheets(page, results) {
+  const items = results.filter((r) => !r.parseError).map((r) => {
+    const file = path.join(pngDir, r.id + ".png");
+    return { id: r.id, w: Math.ceil(r.size[0]), h: Math.ceil(r.size[1]), data: "data:image/png;base64," + fs.readFileSync(file).toString("base64") };
+  });
+  if (!items.length) return [];
+  await page.addScriptTag({ path: path.join(__dirname, "contact_sheet.js") });
+  const sheets = await page.evaluate((it) => window.__sheets(it), items);
+  const out = [];
+  for (const [k, sh] of sheets.entries()) {
+    await page.setViewportSize({ width: sh.width, height: sh.height });
+    await page.setContent(sh.html);
+    const file = path.join(pngDir, `sheet-${k + 1}.png`);
+    await page.screenshot({ path: file, fullPage: true });
+    out.push({ path: file, ids: sh.ids });
+  }
+  return out;
+}
+
 (async () => {
   const browser = await launch();
   try {
@@ -81,7 +103,8 @@ async function launch() {
       results.push(r);
     }
     const glyphs = await page.evaluate((c) => window.__glyphs(c), input.glyphs || []);
-    process.stdout.write(JSON.stringify({ results, blocked, glyphs }));
+    const sheets = wantSheet ? await drawSheets(page, results) : [];
+    process.stdout.write(JSON.stringify({ results, blocked, glyphs, sheets }));
   } finally {
     await browser.close();
   }

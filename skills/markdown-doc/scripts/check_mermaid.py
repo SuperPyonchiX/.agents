@@ -26,13 +26,16 @@ render_mermaid.cjs がヘッドレス Chromium で描いて箱・線・ラベル
 （flowchart・stateDiagram・classDiagram など）。sequenceDiagram などは PARSE と CLIP だけを見る。
 
 使い方:
-  python check_mermaid.py <file.md|file.mmd> [...] [--font "<CSS font-family>"] [--png <dir>]
+  python check_mermaid.py <file.md|file.mmd> [...] [--font "<CSS font-family>"] [--png <dir>] [--sheet <dir>]
                           [--deps <dir>] [--node <node の実行ファイル>]
 
   --font  読者の環境のフォント（例 "Meiryo"）。描いた後にこのフォントへ差し替えて、文字が枠に収まるかを測り直す。
           mermaid は描いた環境のフォントで枠の大きさを決めるので、閲覧先のフォントが違うと見切れる。
           差し替えの効果は検査する PC にそのフォントが入っているときだけ出る。--png の画像も差し替え後になる
   --png   各図を <dir>/<通し番号>-<ファイル名>-<行番号>.png に撮る。機械検査で判断がつかないときだけ使う
+  --sheet --png と同じく各図を撮り、さらに全図を図の名前つきで並べた一覧画像（コンタクトシート）
+          <dir>/sheet-<n>.png を作って最後にパスを出す（並べ方は contact_sheet.js）。目視はシートを開き、
+          見出しに「n% に縮小」とある図で細部が読めないときだけ個別の PNG を開く
   --deps  playwright と mermaid を入れる・入れた場所（その下の node_modules を探す）。省略時は環境変数
           MERMAID_CHECK_DEPS、無ければ利用者のキャッシュフォルダの mermaid-check（Windows は
           %LOCALAPPDATA%\\mermaid-check、Linux は ~/.cache/mermaid-check）。npm のグローバルも探す
@@ -426,9 +429,9 @@ def node_path(deps):
     return os.pathsep.join(paths)
 
 
-def render(diagrams, font, png, deps, node):
+def render(diagrams, font, png, deps, node, sheet=False):
     env = dict(os.environ, NODE_PATH=node_path(deps))
-    cmd = [node, RENDERER] + (["--png", os.path.abspath(png)] if png else [])
+    cmd = [node, RENDERER] + (["--png", os.path.abspath(png)] if png else []) + (["--sheet"] if png and sheet else [])
     payload = json.dumps({"diagrams": diagrams, "font": font}, ensure_ascii=False)
     try:
         proc = subprocess.run(cmd, input=payload.encode("utf-8"), capture_output=True, env=env, timeout=600)
@@ -447,10 +450,13 @@ def main():
     ap.add_argument("files", nargs="+")
     ap.add_argument("--font", default="")
     ap.add_argument("--png")
+    ap.add_argument("--sheet", metavar="DIR")
     ap.add_argument("--deps")
     ap.add_argument("--node")
     ap.add_argument("--no-install", action="store_true")
     a = ap.parse_args()
+    if a.sheet:
+        a.png = a.sheet
 
     node = a.node or shutil.which("node")
     if not node:
@@ -474,7 +480,7 @@ def main():
         print("mermaid: 図なし")
         return 0
 
-    data = render(diagrams, a.font, a.png, a.deps, node)
+    data = render(diagrams, a.font, a.png, a.deps, node, bool(a.sheet))
     # 依存が無ければ入れて描き直す。npm パッケージ → Chromium の順に、それぞれ1回まで
     for _ in range(2):
         if data.get("error") not in ("deps", "browser"):
@@ -493,7 +499,7 @@ def main():
         if failed:
             print(f"ERROR: {what} の自動導入に失敗した:\n{failed}\n" + INSTALL_HINT)
             return 2
-        data = render(diagrams, a.font, a.png, a.deps, node)
+        data = render(diagrams, a.font, a.png, a.deps, node, bool(a.sheet))
     if data.get("error") in ("deps", "browser"):
         print("ERROR: 導入したが読み込めない\n" + INSTALL_HINT)
         return 2
@@ -521,6 +527,10 @@ def main():
             print(f"{path}:{line} {kind} {sev} {code} {msg}")
             errors += sev == "ERROR"
             warns += sev == "WARN"
+    for sh in data.get("sheets") or []:
+        print(f"一覧画像: {sh['path']}（{len(sh['ids'])} 枚: {sh['ids'][0]} 〜 {sh['ids'][-1]}）")
+    if a.sheet and not data.get("sheets"):
+        print("WARN: 一覧画像を作れなかった（描けた図が無い）")
     if not bad:
         print(f"mermaid: {len(diagrams)} 枚を検査、問題なし")
         return 0

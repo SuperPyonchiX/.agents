@@ -2,6 +2,7 @@
 // 標準入力で {"diagrams":[{"id","src"}], "font": "..."} を受け取り、ヘッドレス Chromium で mermaid を描いて
 // 箱・線・ラベル・文字のはみ出しの座標を JSON で標準出力に返す。判定はしない（判定は check_mermaid.py）。
 // --png <dir> を付けると、各図を <dir>/<id>.png にも撮る（人が目で確かめるとき用）。
+// さらに --sheet を付けると、撮った図を contact_sheet.js で並べた一覧画像 <dir>/sheet-<n>.png も作り、パスを sheets で返す。
 // ページからのネットワーク通信はすべて遮断する。図の内容を外部へ送らない。
 // 終了コード: 0 = 返せた / 2 = playwright か mermaid が見つからない（{"error":"deps","missing":[...]} を出す）、
 //           または Chromium が入っていない（{"error":"browser","cli":"<その playwright の cli.js>"} を出す）
@@ -20,6 +21,7 @@ if (missing.length) {
 
 const args = process.argv.slice(2);
 const pngDir = args[0] === "--png" ? args[1] : null;
+const wantSheet = pngDir && args.includes("--sheet");
 const input = JSON.parse(fs.readFileSync(0, "utf8"));
 
 // ブラウザの中で動く。1枚描いて座標を集める
@@ -110,6 +112,26 @@ async function measure({ item, font }) {
   };
 }
 
+// 撮った PNG を並べた一覧画像を作る。並べ方は contact_sheet.js（Python 版の描画と共用）
+async function drawSheets(page, results) {
+  const items = results.filter((r) => !r.parseError).map((r) => {
+    const file = path.join(pngDir, r.id + ".png");
+    return { id: r.id, w: Math.ceil(r.size[0]), h: Math.ceil(r.size[1]), data: "data:image/png;base64," + fs.readFileSync(file).toString("base64") };
+  });
+  if (!items.length) return [];
+  await page.addScriptTag({ path: path.join(__dirname, "contact_sheet.js") });
+  const sheets = await page.evaluate((it) => window.__sheets(it), items);
+  const out = [];
+  for (const [k, sh] of sheets.entries()) {
+    await page.setViewportSize({ width: sh.width, height: sh.height });
+    await page.setContent(sh.html);
+    const file = path.join(pngDir, `sheet-${k + 1}.png`);
+    await page.screenshot({ path: file, fullPage: true });
+    out.push({ path: file, ids: sh.ids });
+  }
+  return out;
+}
+
 (async () => {
   let browser;
   try {
@@ -140,7 +162,8 @@ async function measure({ item, font }) {
       }
       results.push(r);
     }
-    process.stdout.write(JSON.stringify({ results, blocked }));
+    const sheets = wantSheet ? await drawSheets(page, results) : [];
+    process.stdout.write(JSON.stringify({ results, blocked, sheets }));
   } finally {
     await browser.close();
   }

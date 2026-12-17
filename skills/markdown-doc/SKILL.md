@@ -42,7 +42,7 @@ description: 業務用 Markdown 文書を種別ごとの定型で作る。説明
 - **提示前に `japanese-prose-polish` を当てる。** 説明資料・手順書・README 型・不具合報告書は業務文書モード、AIノウハウ記録は個人発信モード。見出し体系・コードブロック・mermaid のラベル・引用したやり取りは書き換え対象外として渡す
 - **図は本文より先に決める。** 説明資料・README 型・手順書では、ヒアリングの後に構成案（見出しの一覧と、図を置く節ごとの「図：見せること ／ 種類 ／ 置く物」）を示して承認を取り、承認前に本文を書かない。AIノウハウ記録と不具合報告書は構成案を挟まず、図を置くかの判断（`references/figures.md` の1節）だけを当てる。ユーザーがその場にいない（定期実行など）ときは、構成案に置いた前提を提示のときに書いて進む
 - **図は `references/figures.md` に沿って描く。** 構成案を作る前と図を描く前に読む。位置に意味がある図・自由配置の図は mermaid でなく draw.io（`drawio-diagram` スキル）で作る。どちらにするか、物の形、色の意味、ラベルの長さ、全体図と現在地の描き方はそこにある
-- **mermaid 図を置いたら、提示前に `scripts/check_mermaid.py` を通し、続けて画像で見る。** 線が箱を突き抜ける・ラベルに線が乗る・無関係のサブグラフを横切る、といった崩れはソースを読んでも分からない。ERROR が 0 になるまで直し、WARN（交差・遠回り・かすめ・長いラベル・決めていない色）は直せるものだけ直す。その後 `--png` で全図を撮り、`references/figures.md` の9節の観点（図だけで要点が読めるか、など）を当てる。周回は図ごとに3周まで（「スクリプト」節）
+- **mermaid 図を置いたら、提示前に `scripts/check_mermaid.py` を通し、続けて画像で見る。** 線が箱を突き抜ける・ラベルに線が乗る・無関係のサブグラフを横切る、といった崩れはソースを読んでも分からない。ERROR が 0 になるまで直し、WARN（交差・遠回り・かすめ・長いラベル・決めていない色）は直せるものだけ直す。その後 `--sheet` で全図を一覧画像（コンタクトシート）にまとめて撮り、`references/figures.md` の9節の観点（図だけで要点が読めるか、など）を当てる。周回は図ごとに3周まで（「スクリプト」節）
 - **完成品ではなくドラフトとして提示する。** 修正依頼への対応は上限3周。収束しなければ食い違いを整理して方針を確認する
 
 ## ユーザーから指摘を受けたとき
@@ -101,7 +101,7 @@ description: 業務用 Markdown 文書を種別ごとの定型で作る。説明
 ### check_mermaid.py（全種別。mermaid 図を置いたとき）
 
 ```
-python scripts/check_mermaid.py <文書.md> [...] [--font "<読者のフォント>"] [--png <dir>] [--deps <dir>]
+python scripts/check_mermaid.py <文書.md> [...] [--font "<読者のフォント>"] [--png <dir>] [--sheet <dir>] [--deps <dir>]
 ```
 
 文書中の mermaid 図をヘッドレスの Chromium で描き（`render_mermaid.cjs` を呼ぶ）、描かれた箱・線・ラベルの座標から崩れを判定する。問題のある図だけを `<ファイル>:<行> <図の種類> <ERROR|WARN> <コード> <内容>` の1行で出し、最後に件数を1行出す。終了コード: 0=ERROR なし（WARN のみも 0）/ 1=ERROR あり / 2=引数の誤り・読めない・Node.js が無い・依存の自動導入に失敗した。
@@ -117,11 +117,12 @@ python scripts/check_mermaid.py <文書.md> [...] [--font "<読者のフォン�
 | COLOR | WARN | `references/figures.md` の6節の classDef 以外の色（`style` の個別指定を含む）を使っている。決めた classDef に置き換える |
 
 - 直しては再実行する周回は図ごとに3周まで。ERROR が残ったら、残ったコードと行を添えてユーザーに渡し、完成と報告しない
-- `--png` は ERROR が 0 になってから撮る（`references/figures.md` の9節の目視）。ERROR を直している途中は撮らない。目視は線の突き抜けを見落とすので、配置の崩れは機械の判定を正とする
+- `--sheet <dir>` は `--png <dir>` と同じく各図を撮ったうえで、全図を図の名前つきで並べた一覧画像 `<dir>/sheet-<n>.png`（幅 1600px、高さ 2400px ごとに次の1枚）を作り、最後に `一覧画像: <パス>（n 枚: 最初の図 〜 最後の図）` を出す。目視は一覧画像で行い、図の数だけ画像を開かない
+- `--png`・`--sheet` は ERROR が 0 になってから撮る（`references/figures.md` の9節の目視）。ERROR を直している途中は撮らない。目視は線の突き抜けを見落とすので、配置の崩れは機械の判定を正とする
 - `--font` は閲覧先のフォント（例 `Meiryo`）が分かっていて、文字の見切れを疑うときだけ付ける。mermaid は描いた環境のフォントで枠を決めるので、閲覧先のフォントが違うと見切れる
 - 線と箱を測れるのは flowchart・stateDiagram・classDiagram など。sequenceDiagram などは PARSE と CLIP だけを見る
 - 依存: Node.js と npm の `playwright`・`mermaid`（v11）、Playwright の Chromium。npm パッケージと Chromium は、無ければスクリプトが利用者のキャッシュフォルダ（`--deps` で変更可）へ自動で入れてそのまま検査を続けるので、事前に入れたり確認を取ったりしない。Node.js と npm は入れない。終了コード 2（Node.js が無い、ダウンロードが遮断されたなど）なら出力をユーザーに伝え、図は「未検査」と明記して提示し、検査済みと書かない。自動導入を止めたいときは `--no-install`
-- `render_mermaid.cjs` は check_mermaid.py の部品で、単独では呼ばない
+- `render_mermaid.cjs`・`contact_sheet.js`（一覧画像の並べ方。ページの中で動く）は check_mermaid.py の部品で、単独では呼ばない
 
 ### check_knowhow.py（AIノウハウ記録だけ）
 

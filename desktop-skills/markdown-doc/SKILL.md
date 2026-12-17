@@ -55,7 +55,7 @@ draw.io の図（`references/figures.md` の2節）は、`drawio-diagram` スキ
 - **提示前に `japanese-prose-polish` を当てる。** 説明資料・手順書・README 型・不具合報告書は業務文書モード、AIノウハウ記録は個人発信モード。見出し体系・コードブロック・mermaid のラベル・引用したやり取りは書き換え対象外として渡す
 - **図は本文より先に決める。** 説明資料・README 型・手順書では、ヒアリングの後に構成案（見出しの一覧と、図を置く節ごとの「図：見せること ／ 種類 ／ 置く物」）を示して承認を取り、承認前に本文を書かない。AIノウハウ記録と不具合報告書は構成案を挟まず、図を置くかの判断（`references/figures.md` の1節）だけを当てる。ユーザーがその場にいない（定期実行など）ときは、構成案に置いた前提を提示のときに書いて進む
 - **図は `references/figures.md` に沿って描く。** 構成案を作る前と図を描く前に読む。位置に意味がある図・自由配置の図は mermaid でなく draw.io（`drawio-diagram` スキル）で作る。どちらにするか、物の形、色の意味、ラベルの長さ、全体図と現在地の描き方はそこにある
-- **mermaid 図を置いたら、提示前に `scripts/check_mermaid.py` を通し、続けて画像で見る。** 線が箱を突き抜ける・ラベルに線が乗る・無関係のサブグラフを横切る、といった崩れはソースを読んでも分からない。ERROR が 0 になるまで直し、WARN（交差・遠回り・かすめ・長いラベル・決めていない色）は直せるものだけ直す。その後 `--png` で全図を撮り、`references/figures.md` の9節の観点（図だけで要点が読めるか、など）を当てる。周回は図ごとに3周まで（「スクリプト」節）
+- **mermaid 図を置いたら、提示前に `scripts/check_mermaid.py` を通し、続けて画像で見る。** 線が箱を突き抜ける・ラベルに線が乗る・無関係のサブグラフを横切る、といった崩れはソースを読んでも分からない。ERROR が 0 になるまで直し、WARN（交差・遠回り・かすめ・長いラベル・決めていない色）は直せるものだけ直す。その後 `--sheet` で全図を一覧画像（コンタクトシート）にまとめて撮り、`references/figures.md` の9節の観点（図だけで要点が読めるか、など）を当てる。周回は図ごとに3周まで（「スクリプト」節）
 - **完成品ではなくドラフトとして提示する。** 修正依頼への対応は上限3周。収束しなければ食い違いを整理して方針を確認する
 
 ## ユーザーから指摘を受けたとき
@@ -114,7 +114,7 @@ draw.io の図（`references/figures.md` の2節）は、`drawio-diagram` スキ
 ### check_mermaid.py（全種別。mermaid 図を置いたとき）
 
 ```
-python scripts/check_mermaid.py <文書.md> [...] [--font "<読者のフォント>"] [--png <dir>] [--install]
+python scripts/check_mermaid.py <文書.md> [...] [--font "<読者のフォント>"] [--png <dir>] [--sheet <dir>] [--install]
 ```
 
 文書中の mermaid 図をヘッドレスの Chromium で描き（Node.js の playwright があれば `render_mermaid.cjs`、無ければ Python の playwright で `render_mermaid_py.py`）、描かれた箱・線・ラベルの座標から崩れを判定する。問題のある図だけを `<ファイル>:<行> <図の種類> <ERROR|WARN> <コード> <内容>` の1行で出し、最後に件数を1行出す。終了コード: 0=ERROR なし（WARN のみも 0）/ 1=ERROR あり / 2=引数の誤り・読めない・Playwright か Chromium が無い・導入に失敗した / 3=ERROR なしだが図の日本語の半分以上がブラウザで空白か豆腐になった（NO_TEXT。字ごとに描いた画素で判定）。
@@ -130,12 +130,13 @@ python scripts/check_mermaid.py <文書.md> [...] [--font "<読者のフォン�
 | COLOR | WARN | `references/figures.md` の6節の classDef 以外の色（`style` の個別指定を含む）を使っている。決めた classDef に置き換える |
 
 - 直しては再実行する周回は図ごとに3周まで。ERROR が残ったら、残ったコードと行を添えてユーザーに渡し、完成と報告しない
-- `--png` は ERROR が 0 になってから撮る（`references/figures.md` の9節の目視）。ERROR を直している途中は撮らない。目視は線の突き抜けを見落とすので、配置の崩れは機械の判定を正とする
+- `--sheet <dir>` は `--png <dir>` と同じく各図を撮ったうえで、全図を図の名前つきで並べた一覧画像 `<dir>/sheet-<n>.png`（幅 1600px、高さ 2400px ごとに次の1枚）を作り、最後に `一覧画像: <パス>（n 枚: 最初の図 〜 最後の図）` を出す。目視は一覧画像で行い、図の数だけ画像を開かない
+- `--png`・`--sheet` は ERROR が 0 になってから撮る（`references/figures.md` の9節の目視）。ERROR を直している途中は撮らない。目視は線の突き抜けを見落とすので、配置の崩れは機械の判定を正とする
 - `--font` は閲覧先のフォント（例 `Meiryo`）が分かっていて、文字の見切れを疑うときだけ付ける。mermaid は描いた環境のフォントで枠を決めるので、閲覧先のフォントが違うと見切れる
 - 線と箱を測れるのは flowchart・stateDiagram・classDiagram など。sequenceDiagram などは PARSE と CLIP だけを見る
 - 依存: Playwright（Node.js 版か Python 版）と Chromium。mermaid は同梱の `assets/mermaid.min.js`（v11、MIT。ライセンスは `assets/mermaid-LICENSE.txt`）を使う。Playwright 同梱の Chromium が無ければ、入っている chromium・google-chrome を探して使う。**依存は既定では入れない。** 終了コード 2 なら出力をユーザーに伝え、図は「未検査」と明記して提示し、検査済みと書かない。M365 では入れられない（通信できない）。claude.ai でパッケージ取得が許されているときだけ、`--install` を付けて1回だけ再実行してよい
 - 図に日本語があれば、描く前に `ja_font.py` が和文フォントを探し、無ければ同梱の Noto Sans JP（`assets/fonts/`。JIS 第1・第2水準に絞った版、SIL OFL 1.1 は `assets/fonts/NotoSansJP-OFL.txt`、収録字は `NotoSansJP-Regular-subset.chars.txt`）を `~/.local/share/fonts/` か一時フォルダに入れる（M365 は .ttf を受け付けないので base64 のテキスト `NotoSansJP-Regular-subset.ttf.b64.txt` で持つ）。終了コード 3（NO_TEXT）のときは、配置の検査は有効だが文字の収まりと `--png` の画像の文字は見ていない。図は「文字の収まりは未確認」と明記して提示し、「検査OK」と書かない。`ja_font.py` は単体でも `python scripts/ja_font.py [--text 文字列] [--json out.json]` で動く（0 = 和文フォントあり、1 = 同梱フォントに無い字がある、2 = 和文フォントなし）
-- `render_mermaid.cjs`・`render_mermaid_py.py`・`mermaid_measure.js`（ブラウザの中で座標を測る処理。両方から読む）は check_mermaid.py の部品で、単独では呼ばない
+- `render_mermaid.cjs`・`render_mermaid_py.py`・`mermaid_measure.js`（ブラウザの中で座標を測る処理。両方から読む）・`contact_sheet.js`（一覧画像の並べ方。同じく両方から読む）は check_mermaid.py の部品で、単独では呼ばない
 
 ### check_knowhow.py（AIノウハウ記録だけ）
 

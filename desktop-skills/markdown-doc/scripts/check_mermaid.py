@@ -26,13 +26,16 @@ render_mermaid.cjs がヘッドレス Chromium で描いて箱・線・ラベル
 （flowchart・stateDiagram・classDiagram など）。sequenceDiagram などは PARSE と CLIP だけを見る。
 
 使い方:
-  python check_mermaid.py <file.md|file.mmd> [...] [--font "<CSS font-family>"] [--png <dir>]
+  python check_mermaid.py <file.md|file.mmd> [...] [--font "<CSS font-family>"] [--png <dir>] [--sheet <dir>]
                           [--deps <dir>] [--node <node の実行ファイル>]
 
   --font  読者の環境のフォント（例 "Meiryo"）。描いた後にこのフォントへ差し替えて、文字が枠に収まるかを測り直す。
           mermaid は描いた環境のフォントで枠の大きさを決めるので、閲覧先のフォントが違うと見切れる。
           差し替えの効果は検査する PC にそのフォントが入っているときだけ出る。--png の画像も差し替え後になる
   --png   各図を <dir>/<通し番号>-<ファイル名>-<行番号>.png に撮る。機械検査で判断がつかないときだけ使う
+  --sheet --png と同じく各図を撮り、さらに全図を図の名前つきで並べた一覧画像（コンタクトシート）
+          <dir>/sheet-<n>.png を作って最後にパスを出す（並べ方は contact_sheet.js）。目視はシートを開き、
+          見出しに「n% に縮小」とある図で細部が読めないときだけ個別の PNG を開く
   --deps  --install で playwright を入れる・入れた場所（その下の node_modules を探す）。省略時は環境変数
           MERMAID_CHECK_DEPS、無ければ利用者のキャッシュフォルダの mermaid-check。npm のグローバルも探す
   --install  playwright（npm）と Playwright の Chromium が無ければ入れる。通信できる環境（claude.ai で
@@ -438,20 +441,20 @@ def node_path(deps):
     return os.pathsep.join(paths)
 
 
-def render(diagrams, font, png, deps, node):
+def render(diagrams, font, png, deps, node, sheet=False):
     """Node.js の playwright で描く。node が無いか playwright が無ければ Python の playwright で描く。"""
     if node:
-        data = _render(diagrams, font, png, [node, RENDERER], dict(os.environ, NODE_PATH=node_path(deps)))
+        data = _render(diagrams, font, png, [node, RENDERER], dict(os.environ, NODE_PATH=node_path(deps)), sheet)
         if data.get("error") != "deps":
             return data
-    data_py = _render(diagrams, font, png, [sys.executable, RENDERER_PY], dict(os.environ))
+    data_py = _render(diagrams, font, png, [sys.executable, RENDERER_PY], dict(os.environ), sheet)
     if data_py.get("error") == "deps" and node:
         return data  # どちらも無い。Node.js 側の不足（自動導入の対象）を返す
     return data_py
 
 
-def _render(diagrams, font, png, base, env):
-    cmd = base + (["--png", os.path.abspath(png)] if png else [])
+def _render(diagrams, font, png, base, env, sheet=False):
+    cmd = base + (["--png", os.path.abspath(png)] if png else []) + (["--sheet"] if png and sheet else [])
     text = "".join(d["src"] for d in diagrams)
     glyphs = sorted({c for c in text if ord(c) > 0x7E and not c.isspace()})[:60]
     payload = json.dumps({"diagrams": diagrams, "font": font, "glyphs": glyphs}, ensure_ascii=False)
@@ -472,12 +475,15 @@ def main():
     ap.add_argument("files", nargs="+")
     ap.add_argument("--font", default="")
     ap.add_argument("--png")
+    ap.add_argument("--sheet", metavar="DIR")
     ap.add_argument("--deps")
     ap.add_argument("--node")
     ap.add_argument("--no-install", action="store_true", help="（互換のため残す。既定で導入しない）")
     ap.add_argument("--install", action="store_true",
                     help="Playwright・Chromium が無ければ npm で入れる（通信できる環境だけ）")
     a = ap.parse_args()
+    if a.sheet:
+        a.png = a.sheet
 
     # Node.js が無くても、Python の playwright があればそちらで描く（render() が切り替える）
     node = a.node or shutil.which("node")
@@ -506,7 +512,7 @@ def main():
     font = ja_font.ensure(text) if any(ord(c) > 0x7E for c in text) else None
     if font and font["status"] == "bundled":
         print("INFO: " + font["detail"])
-    data = render(diagrams, a.font, a.png, a.deps, node)
+    data = render(diagrams, a.font, a.png, a.deps, node, bool(a.sheet))
     # 依存が無ければ入れて描き直す。npm パッケージ → Chromium の順に、それぞれ1回まで
     for _ in range(2):
         if data.get("error") not in ("deps", "browser"):
@@ -526,7 +532,7 @@ def main():
         if failed:
             print(f"ERROR: {what} の自動導入に失敗した:\n{failed}\n" + INSTALL_HINT)
             return 2
-        data = render(diagrams, a.font, a.png, a.deps, node)
+        data = render(diagrams, a.font, a.png, a.deps, node, bool(a.sheet))
     if data.get("error") in ("deps", "browser"):
         print("ERROR: 導入したが読み込めない\n" + INSTALL_HINT)
         return 2
@@ -567,6 +573,10 @@ def main():
             print(f"{path}:{line} {kind} {sev} {code} {msg}")
             errors += sev == "ERROR"
             warns += sev == "WARN"
+    for sh in data.get("sheets") or []:
+        print(f"一覧画像: {sh['path']}（{len(sh['ids'])} 枚: {sh['ids'][0]} 〜 {sh['ids'][-1]}）")
+    if a.sheet and not data.get("sheets"):
+        print("WARN: 一覧画像を作れなかった（描けた図が無い）")
     if not bad:
         if no_font:
             print(f"mermaid: {len(diagrams)} 枚を検査、配置の問題なし（和文フォントが無く、文字の収まりは未確認）")
