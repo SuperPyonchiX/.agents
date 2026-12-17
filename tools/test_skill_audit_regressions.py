@@ -1397,6 +1397,46 @@ class DrawioTests(TemporaryCase):
         self.assertEqual(r.returncode, 1, r.stdout)
         self.assertIn('HEADER   線「e」', r.stdout)
 
+    def _layout(self, cells_xml, svg_body):
+        doc = self.file('m.drawio', '<mxfile><diagram id="p" name="p"><mxGraphModel><root>'
+                        '<mxCell id="0"/><mxCell id="1" parent="0"/>' + cells_xml + '</root></mxGraphModel></diagram></mxfile>')
+        svg = self.file('m.svg', '<svg xmlns="http://www.w3.org/2000/svg">' + svg_body + '</svg>')
+        return subprocess.run([sys.executable, str(DRAWIO/'scripts/check_layout.py'), str(doc), str(svg)],
+                              capture_output=True, text=True, encoding='utf-8', env=dict(os.environ, PYTHONIOENCODING='utf-8'))
+
+    @staticmethod
+    def _box(cid, x, y, w, h):
+        return (f'<mxCell id="{cid}" value="{cid.upper()}" style="rounded=0;html=1;" vertex="1" parent="1">'
+                f'<mxGeometry x="{x}" y="{y}" width="{w}" height="{h}" as="geometry"/></mxCell>',
+                f'<g data-cell-id="{cid}"><rect x="{x}" y="{y}" width="{w}" height="{h}"/></g>')
+
+    def test_through_reports_how_far_to_move_the_box(self):
+        # diagram-design に倣い、突き抜けの指摘に「箱をどちらへ何 px 動かせば外れるか」を付ける（2026-12-17）
+        parts = [self._box('a', 0, 0, 80, 40), self._box('c', 300, 0, 80, 40), self._box('x', 140, 0, 60, 40)]
+        cells = ''.join(c for c, _ in parts) + '<mxCell id="e" style="html=1;" edge="1" parent="1" source="a" target="c"><mxGeometry relative="1" as="geometry"/></mxCell>'
+        svg = ''.join(g for _, g in parts) + '<g data-cell-id="e"><path d="M 80 20 L 300 20" fill="none"/></g>'
+        r = self._layout(cells, svg)
+        self.assertEqual(r.returncode, 1, r.stdout)
+        self.assertIn('THROUGH  線「e」が箱「x」', r.stdout)
+        self.assertIn('上へ 25px か下へ 25px', r.stdout)
+
+    def test_port_and_corner_are_warnings_and_shared_point_is_not(self):
+        # 同じ辺に寄った2本の端と角に付いた端は WARN（終了コード 0）。1点から分かれる線は対象外
+        parts = [self._box('a', 0, 0, 80, 40), self._box('b', 120, 0, 80, 40), self._box('t', 60, 200, 80, 40)]
+        cells = ''.join(c for c, _ in parts) + ''.join(
+            f'<mxCell id="{e}" style="html=1;" edge="1" parent="1" source="{s}" target="t"><mxGeometry relative="1" as="geometry"/></mxCell>'
+            for e, s in (('e1', 'a'), ('e2', 'b')))
+        svg = ''.join(g for _, g in parts) + (
+            '<g data-cell-id="e1"><path d="M 40 40 L 40 180 L 65 180 L 65 194" fill="none"/></g>'
+            '<g data-cell-id="e2"><path d="M 160 40 L 160 170 L 72 170 L 72 194" fill="none"/></g>')
+        r = self._layout(cells, svg)
+        self.assertEqual(r.returncode, 0, r.stdout)
+        self.assertIn('WARN   [p] PORT     線「e1」と「e2」が箱「t」の上の辺で 7px', r.stdout)
+        self.assertIn('CORNER   線「e1」の端が箱「t」の角から 5px', r.stdout)
+        svg2 = svg.replace('L 72 194', 'L 65 194').replace('L 72 170', 'L 65 170')
+        r2 = self._layout(cells, svg2)
+        self.assertNotIn('PORT', r2.stdout)
+
     def test_export_rejects_page_beyond_page_count(self):
         # draw.io はページ数を超える番号でも黙って1ページ目を書き出す
         out, _ = self.generate({'nodes': [{'id': 'a', 'label': 'A'}]})

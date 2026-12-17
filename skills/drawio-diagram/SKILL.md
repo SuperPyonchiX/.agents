@@ -82,6 +82,8 @@ for 周回 in 1..3:
     （ERROR が残っている間は、3周に達するまで止まらない。1〜2周で打ち切らない）
     直す: spec.json の位置（at・near・pos）・間隔（near.gap・gap）・出入口（from_side・to_side）を変えて D1 からやり直す
           - THROUGH / TOUCH / INSIDE: 線の両端の箱を隣に寄せるか、間にある箱を線の通り道からどける
+          - THROUGH と箱に重なる LABEL には「箱を上へ 18px か下へ 42px」のような動かす量が付く。spec.json の at にその量を足し引きする（目分量で動かさない）
+          - WARN CORNER / PORT（線の端が箱の角に付いている、同じ辺の2本の端が近すぎる）は直せるものだけ直す。終了コードには数えない
           - LABEL: 線の両端の箱の間を広げる（ラベル幅 + 50 以上。全角1字 13px・半角1字 7px で数える）か、ラベルを短くする
           - HEADER: その線の相手の箱を、枠の見出しの文字（スイムレーンなら左端の帯）の前を通らない位置へ動かす
           - BORDER: その線の相手の箱を、枠の辺と反対側へ動かす
@@ -120,12 +122,12 @@ else:
 | `layout_from_spec.py` | D1 | `python scripts/layout_from_spec.py <file.spec.json> -o <file.drawio>` | 0 生成した / 1 経路の見つからない線がある（生成はする）/ 2 spec.json の誤り |
 | `check_drawio.py` | D2 | `python scripts/check_drawio.py <file.drawio> [--spec <file.spec.json>]` | 0 ERROR なし / 1 ERROR あり / 2 読めない |
 | `export_drawio.py` | D3・D5 | `python scripts/export_drawio.py <file.drawio> [-f png\|svg\|pdf] [-o 出力] [--page N] [--all-pages] [--scale 2] [--exe <draw.io>]` | 0 書き出した / 1 失敗 / 2 引数の誤り（ページ数を超える `--page` を含む）/ 3 draw.io が無い / 4 起動直後に異常終了（再試行しない） |
-| `check_layout.py` | D4 | `python scripts/check_layout.py <file.drawio> <file-N.svg> [--page N]` | 0 問題なし / 1 崩れあり / 2 読めない・座標を対応づけられない |
+| `check_layout.py` | D4 | `python scripts/check_layout.py <file.drawio> <file-N.svg> [--page N]` | 0 問題なし（WARN のみも 0）/ 1 崩れあり / 2 読めない・座標を対応づけられない |
 
 - `layout_from_spec.py` は箱を spec.json の `at`・`near` か grid で置き、箱と枠の見出しの文字を避ける直交経路を探して経由点まで固定する。`layout: "sequence"` のページは同じディレクトリの `layout_sequence.py`（単体では実行しない）が変換し、応答の対応が取れないときは WARN を出す（終了コードは変えない）
 - `check_drawio.py` は id・参照・重なり・見出し帯へのかぶり・ラベルの背景色・文字化けと、`--spec` の要件（箱・置き場所・ラベル・線・並び順）を照合する。空ラベルは WARN
 - `export_drawio.py` は draw.io を `--exe` → `DRAWIO_EXE` → PATH → OS ごとの既定のインストール先の順で探す。`--all-pages` は png/svg ならページごとに `<名前>-<番号>`、pdf なら1ファイル。Windows では異常終了時のエラーダイアログを抑止し、Linux では root なら `--no-sandbox` を付け、画面が無ければ `xvfb-run` で起動する
-- `check_layout.py` は書き出した SVG から描画後の線とラベルの位置を取り出し、THROUGH・INSIDE・TOUCH・OVERLAP・PARALLEL・HEADER・BORDER・JOG・LABEL を ERROR にする（直し方は D2〜D5 の「直す」）。`check_drawio.py` を import するので同じディレクトリに置く
+- `check_layout.py` は書き出した SVG から描画後の線とラベルの位置を取り出し、THROUGH・INSIDE・TOUCH・OVERLAP・PARALLEL・HEADER・BORDER・JOG・LABEL を ERROR、CORNER・PORT を WARN にする。指摘には測った量と、箱を動かす向きと量が付く（直し方は D2〜D5 の「直す」）。`check_drawio.py` を import するので同じディレクトリに置く
 
 ## 参照ファイル
 

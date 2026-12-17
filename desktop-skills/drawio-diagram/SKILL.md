@@ -99,6 +99,8 @@ for 周回 in 1..3:
     （ERROR が残っている間は、3周に達するまで止まらない。1〜2周で打ち切らない）
     直す: spec.json の位置（at・near・pos）・間隔（near.gap・gap）・出入口（from_side・to_side）を変えて D1 からやり直す
           - THROUGH / TOUCH / INSIDE: 線の両端の箱を隣に寄せるか、間にある箱を線の通り道からどける
+          - THROUGH と箱に重なる LABEL には「箱を上へ 18px か下へ 42px」のような動かす量が付く。spec.json の at にその量を足し引きする（目分量で動かさない）
+          - WARN CORNER / PORT（線の端が箱の角に付いている、同じ辺の2本の端が近すぎる）は直せるものだけ直す。終了コードには数えない
           - LABEL: 線の両端の箱の間を広げる（ラベル幅 + 50 以上。全角1字 13px・半角1字 7px で数える）か、ラベルを短くする
           - HEADER: その線の相手の箱を、枠の見出しの文字（スイムレーンなら左端の帯）の前を通らない位置へ動かす
           - BORDER: その線の相手の箱を、枠の辺と反対側へ動かす
@@ -141,14 +143,14 @@ else:
 | `render_preview.py` | D3・D5 | `python scripts/render_preview.py <file.drawio> [-o 接頭辞] [--page N \| --all-pages] [--png] [--scale 2]` | 0 描いた（PNG にできなかったときも SVG は描いて 0、標準エラーに WARN）/ 1 描けない線がある・同梱フォントに無い字がある（SVG は描く）/ 2 読めない・ページ番号が範囲外 / 3 NO_TEXT: PNG に描かれていない文字がある（画素で判定）|
 | `diagnose_render.py` | NO_TEXT のとき | `python scripts/diagnose_render.py [--keep <dir>]` | 0 どれかの描画手段で日本語が描けた / 1 どの手段でも描けなかった。出力（手段ごとのインクの割合、フォントの状況）をそのままユーザーに見せる |
 | `ja_font.py` | D5（render_preview.py が呼ぶ） | `python scripts/ja_font.py [--text 文字列] [--text-file F] [--json out.json]` | 0 和文フォントあり（system・bundled）/ 1 同梱フォントに無い字がある / 2 和文フォントが無い |
-| `check_layout.py` | D4 | `python scripts/check_layout.py <file.drawio> <file-N.svg> [--page N]` | 0 問題なし / 1 崩れあり / 2 読めない・座標を対応づけられない |
+| `check_layout.py` | D4 | `python scripts/check_layout.py <file.drawio> <file-N.svg> [--page N]` | 0 問題なし（WARN のみも 0）/ 1 崩れあり / 2 読めない・座標を対応づけられない |
 
 - `layout_from_spec.py` は箱を spec.json の `at`・`near` か grid で置き、箱と枠の見出しの文字を避ける直交経路を探して経由点まで固定する。`layout: "sequence"` のページは同じディレクトリの `layout_sequence.py`（単体では実行しない）が変換し、応答の対応が取れないときは WARN を出す（終了コードは変えない）
 - `check_drawio.py` は id・参照・重なり・見出し帯へのかぶり・ラベルの背景色・文字化けと、`--spec` の要件（箱・置き場所・ラベル・線・並び順）を照合する。空ラベルは WARN
 - `render_preview.py` は .drawio から check_layout.py が読める SVG（要素ごとの `data-cell-id` の g、箱の rect、線の path、ラベルの外接矩形）を描く。線は出入口と経由点を結ぶ折れ線で、draw.io と同じ座標になる。文字・角丸・図形の細部は近似。`check_drawio.py` と `check_layout.py` を import するので同じディレクトリに置く
 - `raster.py` は render_preview.py の部品（単独では実行しない）。SVG を Pillow で PNG に描く処理と、PNG の文字の部分の画素を数える検査（Pillow が無くても標準ライブラリで PNG を読む）
 - `ja_font.py` は fc-list で和文フォントを探し、無ければ同梱の Noto Sans JP（`assets/fonts/`。JIS 第1・第2水準に絞った版、SIL OFL 1.1 は `assets/fonts/NotoSansJP-OFL.txt`）を `~/.local/share/fonts/` か一時フォルダに書き出して使う。M365 は .ttf を受け付けないので base64 のテキストで持つ（`NotoSansJP-Regular-subset.ttf.b64.txt`。収録字は `NotoSansJP-Regular-subset.chars.txt`）
-- `check_layout.py` は描いた SVG から描画後の線とラベルの位置を取り出し、THROUGH・INSIDE・TOUCH・OVERLAP・PARALLEL・HEADER・BORDER・JOG・LABEL を ERROR にする（直し方は D2〜D5 の「直す」）。`check_drawio.py` を import するので同じディレクトリに置く
+- `check_layout.py` は描いた SVG から描画後の線とラベルの位置を取り出し、THROUGH・INSIDE・TOUCH・OVERLAP・PARALLEL・HEADER・BORDER・JOG・LABEL を ERROR、CORNER・PORT を WARN にする。指摘には測った量と、箱を動かす向きと量が付く（直し方は D2〜D5 の「直す」）。`check_drawio.py` を import するので同じディレクトリに置く
 
 ## 参照ファイル
 
