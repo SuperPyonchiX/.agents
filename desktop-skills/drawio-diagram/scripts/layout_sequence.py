@@ -5,7 +5,7 @@
 複合フラグメント（alt / loop / opt など）は umlFrame で出す。人が draw.io でライフラインを
 横に動かしても、メッセージは接続先に追従する。
 
-spec の形は ../references/spec-format.md の「シーケンス図」にある。単体では実行しない。
+spec の形は ../references/spec-sequence.md にある。単体では実行しない。
 依存: 標準ライブラリのみ
 """
 from xml.sax.saxutils import quoteattr

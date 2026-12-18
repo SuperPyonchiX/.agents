@@ -6,7 +6,9 @@
   ERROR  mxCell の id 重複、parent・source・target が存在しない id を指す
   ERROR  vertex に mxGeometry が無い、幅・高さが 0 以下
   ERROR  同じ親の中で vertex 同士が重なっている（コンテナと中身の関係は除く）
-  ERROR  スイムレーン・枠の見出し帯に中の箱がかぶっている
+  ERROR  スイムレーン・見出し付きコンテナの見出し帯に中の箱がかぶっている
+         （swimlane は startSize と horizontal で帯を決める。swimlane でない container=1・verticalAlign=top で
+          ラベルのあるコンテナは、上端から TITLE_BAND px を見出しの1行と余白とみなす）
   ERROR  edge のラベルに labelBackgroundColor が無い（線とラベルが重なる）
   ERROR  --spec の要件にある箱・置き場所・線が図に無い
   ERROR  ページ名・ラベルが文字化けしている（「??」の連続や U+FFFD。UTF-8 以外で保存したときに起きる）
@@ -40,6 +42,8 @@ import sys
 import urllib.parse
 import xml.etree.ElementTree as ET
 import zlib
+
+TITLE_BAND = 40  # 見出しを上に置く普通のコンテナ（swimlane でない枠）の、見出しの1行と余白の高さ
 
 
 def load_models(path):
@@ -151,10 +155,13 @@ def check_model(page, model):
         if parent is None or parent.get("vertex") != "1" or r is None:
             continue
         pstyle = style_map(parent.get("style", ""))
-        if "swimlane" not in pstyle:
+        if "swimlane" in pstyle:
+            band = float(pstyle.get("startSize", 23))
+            horizontal = pstyle.get("horizontal", "1") != "0"
+        elif is_titled_container(pstyle, parent):
+            band, horizontal = TITLE_BAND, True
+        else:
             continue
-        band = float(pstyle.get("startSize", 23))
-        horizontal = pstyle.get("horizontal", "1") != "0"
         if (r[1] < band) if horizontal else (r[0] < band):
             errors.append(f"[{page}] vertex「{cid}」が枠「{parent.get('id')}」の見出し帯"
                           f"（{'上端' if horizontal else '左端'}から {band:g}px）にかぶっている")
@@ -169,6 +176,12 @@ def style_map(style):
         k, _, v = part.partition("=")
         out[k] = v if _ else ""
     return out
+
+
+def is_titled_container(pstyle, cell):
+    """見出しを上に置く普通のコンテナ（swimlane でない枠）か。container=1 かつ verticalAlign=top で、ラベルが空でない"""
+    return (pstyle.get("container") == "1" and pstyle.get("verticalAlign") == "top"
+            and bool(norm(cell.get("value"))))
 
 
 def norm(text):

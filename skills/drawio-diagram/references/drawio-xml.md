@@ -11,7 +11,7 @@
 - [日本語](#日本語)
 
 
-D1 で XML を書くときに読む。draw.io は非圧縮の XML をそのまま開けるので、圧縮しない。
+D1 で `.drawio` を直接記述するとき（既定）と、D2〜D5 で `.drawio` を直すときに読む。draw.io は非圧縮の XML をそのまま開けるので、圧縮しない。
 
 ## 骨格
 
@@ -65,18 +65,23 @@ D1 で XML を書くときに読む。draw.io は非圧縮の XML をそのま�
 
 ## まとまり（コンテナ・スイムレーン）
 
-中の図形は `parent` をコンテナの id にし、**座標はコンテナ左上からの相対値**で書く。
+囲み枠（システムの境界・層・まとまり）は、**角丸の四角のコンテナ**を既定にし、見出しは枠の中の上に置く。中の図形は `parent` をコンテナの id にし、**座標はコンテナ左上からの相対値**で書く。
 
 ```xml
-<mxCell id="grp_ecu" value="ECU 内部" style="swimlane;html=1;startSize=26;horizontal=1;" vertex="1" parent="1">
+<mxCell id="grp_ecu" value="ECU 内部" style="rounded=1;arcSize=4;whiteSpace=wrap;html=1;verticalAlign=top;spacingTop=8;fontStyle=1;container=1;collapsible=0;" vertex="1" parent="1">
   <mxGeometry x="200" y="80" width="360" height="220" as="geometry"/>
 </mxCell>
 <mxCell id="app" value="アプリ層" style="rounded=1;whiteSpace=wrap;html=1;" vertex="1" parent="grp_ecu">
-  <mxGeometry x="20" y="46" width="140" height="50" as="geometry"/>
+  <mxGeometry x="20" y="60" width="140" height="50" as="geometry"/>
 </mxCell>
 ```
 
-業務フローのスイムレーンは、レーンごとに `swimlane;horizontal=0;startSize=40;` のコンテナを**縦に積む**（y をずらし、x と幅はそろえる。ラベルが左に縦書きで出る）。「上から A・B・C」と言われたら、この向きにする。レーン間の線は上下に渡し、見出し帯（左端の帯）を横切らせない
+- `container=1` で、中の図形が枠と一緒に動く。`collapsible=0` で、左上の折りたたみボタン（⊟）を消す
+- 中の図形の `y` は 40 以上にする（見出しの1行と余白。`check_drawio.py` が見出しへのかぶりを ERROR にする）
+- 線は枠そのもの（`source` / `target` を枠の id）にもつなげる。枠の外の箱と枠の往復は、出口・入口をずらす（`exitY=0.3` と `exitY=0.7` など）
+- 見出しに帯の区切り線が欲しいときだけ `swimlane;startSize=30;horizontal=1;collapsible=0;` を使い、中の図形の `y` は `startSize + 20` 以上にする
+
+業務フローのスイムレーンは、レーンごとに `swimlane;horizontal=0;startSize=40;collapsible=0;` のコンテナを**縦に積む**（y をずらし、x と幅はそろえる。ラベルが左に縦書きで出る）。「上から A・B・C」と言われたら、この向きにする。レーン間の線は上下に渡し、見出し帯（左端の帯）を横切らせない
 
 - 作業の箱は、**その作業をする人のレーン**の子にする（`parent` をレーンの id に）。レーンをまたぐ箱は作らない
 - レーンの中の座標は、左の見出し帯（`startSize` の幅）より右から始める。`x` は `startSize + 20` 以上（`check_drawio.py` が見出し帯へのかぶりを ERROR にする）
@@ -92,14 +97,16 @@ D1 で XML を書くときに読む。draw.io は非圧縮の XML をそのま�
 </mxCell>
 ```
 
-- **ラベル付きの線には必ず `labelBackgroundColor=#ffffff;` を付ける。** 付けないと線とラベルが重なる（`check_drawio.py` が WARN にする）
+- **ラベル付きの線には必ず `labelBackgroundColor=#ffffff;` を付ける。** 付けないと線とラベルが重なる（`check_drawio.py` が ERROR にする）
 - source / target は必ず指定する。座標だけで線を引くと、人が箱を動かしたときに線が付いてこない
-- **出口と入口を明示する。** 省くと自動の経路が同じ列の箱を縦に突き抜けることがある。1つの箱から右側の複数の箱へ分岐するなら全部に `exitX=1;exitY=0.5;entryX=0;entryY=0.5;` を付ける（左端から出て分岐点でそろい、各箱の左辺に入る）。下へ出すなら `exitX=0.5;exitY=1;`
+- **出口と入口を明示する。** 省くと自動の経路が同じ列の箱を縦に突き抜けることがある。1つの箱から右側の複数の箱へ分岐するなら全部に `exitX=1;exitY=0.5;entryX=0;entryY=0.5;` を付ける（右辺の中央から出て分岐点でそろい、各箱の左辺の中央に入る）。下へ出すなら `exitX=0.5;exitY=1;`
 - 向き: 片方向は既定のまま、双方向は `startArrow=classic;`、矢印なしは `endArrow=none;`
 - 非同期・任意の流れは `dashed=1;`
 - 線が箱を横切るときは、箱の並びを直す。`waypoints` での迂回は最後の手段
 
 ## 突き抜け・重なりの直し方
+
+指摘に「箱を上へ 18px か下へ 42px」のような動かす量が付いていたら、その量を箱の `mxGeometry` の `x`・`y` にそのまま足し引きする（目分量で動かさない）。
 
 `check_layout.py` が THROUGH（線が箱を突き抜ける）や OVERLAP（別々の線が重なる）を出したら、次の順に試す。上ほど効きやすく、壊しにくい。
 
@@ -120,7 +127,7 @@ D1 で XML を書くときに読む。draw.io は非圧縮の XML をそのま�
 
 ## 日本語
 
-- **ファイルは UTF-8 で保存する。** PowerShell の `Set-Content` や `>` は既定で UTF-8 以外になり、日本語が `?` に化ける。ファイル書き込み用のツールがあればそれで書き、シェルで書くなら `Out-File -Encoding utf8` か Python の `open(..., encoding="utf-8")` を使う（`check_drawio.py` が文字化けを ERROR にする）
+- **ファイルは UTF-8 で保存する。** PowerShell の `Set-Content` や `>` は既定で UTF-8 以外になり、日本語が `?` に化ける。ファイル書き込み用のツールがあればそれで書き、シェルで書くなら Python の `open(..., encoding="utf-8")` を使う。PowerShell 5.1 の `-Encoding utf8` は BOM 付きになるので使わない（`check_drawio.py` が文字化けを ERROR にする）
 
 - ラベルに日本語をそのまま書いてよい。XML の特殊文字（`&` `<` `>` `"`）だけ `&amp;` `&lt;` `&gt;` `&quot;` にする
 - 改行は `html=1` のもとで `&lt;br&gt;` と書く

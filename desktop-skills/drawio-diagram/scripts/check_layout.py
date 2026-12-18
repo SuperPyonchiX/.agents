@@ -10,7 +10,8 @@ check_drawio.py は XML の構造しか見ない。線の経路は draw.io が�
   INSIDE   線が、自分の source / target の四角い箱の内側を通っている（矢印が箱の中で止まる、箱の中を横断する）
   TOUCH    線が、そういう箱の縁に沿って走るか、4px 以内まで寄っている（枠線と重なって見分けられない）
   OVERLAP  source も target も異なる2本の線が、同じ直線上で 20px 以上重なっている
-  HEADER   線が、スイムレーンの見出し帯（左端の名前の帯）か、囲み枠の見出しの文字の上を横切っている
+  HEADER   線が、スイムレーンの見出し帯（左端の名前の帯）か、囲み枠の見出しの文字の上を横切っている。
+           囲み枠は swimlane と、見出しを上に置く普通のコンテナ（container=1・verticalAlign=top）の両方
   BORDER   線が、枠の辺に沿って 20px 以上走っている（枠線と見分けられない）
   PARALLEL 2本の線が 12px 未満の間隔で 20px 以上並走している（重なってはいないが二重線に見える。同じ箱に入る線も対象）
   JOG      線の途中に 16px 未満の短い折れ（段差）がある。つながる箱の中心がわずかにずれているときに出る
@@ -44,7 +45,7 @@ import sys
 import xml.etree.ElementTree as ET
 
 sys.path.insert(0, __file__.rsplit("check_layout.py", 1)[0] or ".")
-from check_drawio import load_models  # noqa: E402
+from check_drawio import TITLE_BAND, is_titled_container, load_models, style_map  # noqa: E402
 
 for _stream in (sys.stdout, sys.stderr):
     if hasattr(_stream, "reconfigure"):
@@ -264,6 +265,18 @@ def label_box(group):
     return None
 
 
+def text_width(value, font_size=12.0):
+    """ラベルの文字の幅の見積もり（全角1字 13px・半角1字 7px を 12px の字の大きさとして拡大縮小）。
+    改行（<br>）があれば最も長い行の幅"""
+    lines = re.split(r"<br\s*/?>|\n", value or "", flags=re.I)
+    best = 0.0
+    for line in lines:
+        line = re.sub(r"<[^>]+>", "", line).replace("&nbsp;", " ")
+        line = re.sub(r"&[a-z]+;|&#\d+;", "x", line)
+        best = max(best, sum(13.0 if ord(ch) > 0xFF else 7.0 for ch in line))
+    return best * font_size / 12.0
+
+
 def box_overlap(a, b, shrink=1.0):
     ax, ay, aw, ah = a
     bx, by, bw, bh = b
@@ -400,23 +413,36 @@ def main():
 
     for vid in containers:
         c = cells.get(vid)
-        if c is None or vid not in rects or "swimlane" not in (c.get("style") or ""):
+        if c is None or vid not in rects:
             continue
-        st = dict(kv.partition("=")[::2] for kv in c.get("style", "").split(";") if kv)
-        band = float(st.get("startSize") or 23)
+        st = style_map(c.get("style") or "")
+        if "swimlane" in st:
+            band = float(st.get("startSize") or 23)
+        elif is_titled_container(st, c):
+            band = TITLE_BAND
+        else:
+            continue
         x, y, w, h = rects[vid]
-        if st.get("horizontal") == "0":   # スイムレーンの左の見出し帯は帯全体
+        lane = "swimlane" in st and st.get("horizontal") == "0"
+        if lane:   # スイムレーンの左の見出し帯は帯全体
             hb = (x, y, band, h)
         else:   # 見出しが上の枠は、見出しの文字の上だけ（帯の文字の無い所を線が横切るのは構わない）
             # 中の箱の g は枠の g の内側に入れ子で出るので、見出しが空の枠では中の箱のラベルを拾ってしまう
             if not (c.get("value") or "").strip():
                 continue
             title = label_box(groups[vid]) if vid in groups else None
+            if title and title[2] >= 0.8 * w:
+                # whiteSpace=wrap の枠は、文字の代替画像が枠の幅いっぱいになる。文字の幅を見積もって狭める
+                tw = text_width(c.get("value"), float(st.get("fontSize") or 12))
+                align = st.get("align", "center")
+                left = title[0] if align == "left" else (title[0] + title[2] - tw if align == "right"
+                                                         else title[0] + (title[2] - tw) / 2)
+                title = (left, title[1], tw, title[3])
             # 文字の位置を SVG から取れないときは、帯全体を見る（取れないことを「問題なし」にしない）
             hb = (title[0] - 4, y, title[2] + 8, band) if title else (x, y, w, band)
         for cid, (_, segs) in edges.items():
             if any(clip(s, t, hb, 1.0) for s, t in segs):
-                problems.append(f"HEADER   線「{cid}」が枠「{vid}」の見出し（{'帯' if st.get('horizontal') == '0' else '文字'}）を横切っている")
+                problems.append(f"HEADER   線「{cid}」が枠「{vid}」の見出し（{'帯' if lane else '文字'}）を横切っている")
 
     for vid in containers:
         if vid not in rects:

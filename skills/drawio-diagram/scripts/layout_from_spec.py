@@ -1155,9 +1155,9 @@ def page_xml(page, idx):
         if iid in lay.groups:
             if it.get("kind") == "lane":
                 style = (f"swimlane;horizontal={1 if lay.vlanes else 0};startSize={LANE_HEAD};html=1;"
-                         "fillColor=#f5f5f5;swimlaneFillColor=#ffffff;")
+                         "fillColor=#f5f5f5;swimlaneFillColor=#ffffff;collapsible=0;")
             else:
-                style = f"swimlane;startSize={BOX_HEAD};html=1;rounded=1;horizontal=1;"
+                style = f"swimlane;startSize={BOX_HEAD};html=1;rounded=1;horizontal=1;collapsible=0;"
         else:
             style = STYLES.get(it.get("shape", "process"), STYLES["process"])
             if not it.get("label") and it.get("shape") in FIXED:

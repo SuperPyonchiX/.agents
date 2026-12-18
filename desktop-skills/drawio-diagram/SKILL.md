@@ -146,7 +146,7 @@ else:
 | `check_layout.py` | D4 | `python scripts/check_layout.py <file.drawio> <file-N.svg> [--page N]` | 0 問題なし（WARN のみも 0）/ 1 崩れあり / 2 読めない・座標を対応づけられない |
 
 - `layout_from_spec.py` は箱を spec.json の `at`・`near` か grid で置き、箱と枠の見出しの文字を避ける直交経路を探して経由点まで固定する。`layout: "sequence"` のページは同じディレクトリの `layout_sequence.py`（単体では実行しない）が変換し、応答の対応が取れないときは WARN を出す（終了コードは変えない）
-- `check_drawio.py` は id・参照・重なり・見出し帯へのかぶり・ラベルの背景色・文字化けと、`--spec` の要件（箱・置き場所・ラベル・線・並び順）を照合する。空ラベルは WARN
+- `check_drawio.py` は id・参照・重なり・見出し帯へのかぶり（swimlane と、見出しを上に置く普通のコンテナの両方）・ラベルの背景色・文字化けと、`--spec` の要件（箱・置き場所・ラベル・線・並び順）を照合する。空ラベルは WARN
 - `render_preview.py` は .drawio から check_layout.py が読める SVG（要素ごとの `data-cell-id` の g、箱の rect、線の path、ラベルの外接矩形）を描く。線は出入口と経由点を結ぶ折れ線で、draw.io と同じ座標になる。文字・角丸・図形の細部は近似。`check_drawio.py` と `check_layout.py` を import するので同じディレクトリに置く
 - `raster.py` は render_preview.py の部品（単独では実行しない）。SVG を Pillow で PNG に描く処理と、PNG の文字の部分の画素を数える検査（Pillow が無くても標準ライブラリで PNG を読む）
 - `ja_font.py` は fc-list で和文フォントを探し、無ければ同梱の Noto Sans JP（`assets/fonts/`。JIS 第1・第2水準に絞った版、SIL OFL 1.1 は `assets/fonts/NotoSansJP-OFL.txt`）を `~/.local/share/fonts/` か一時フォルダに書き出して使う。M365 は .ttf を受け付けないので base64 のテキストで持つ（`NotoSansJP-Regular-subset.ttf.b64.txt`。収録字は `NotoSansJP-Regular-subset.chars.txt`）
