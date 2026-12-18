@@ -90,7 +90,7 @@ graph LR
 | `agents-md-advisor` | AGENTS.md を整える（CLAUDE.md は作らず、残っていれば AGENTS.md への統合を提案する）。未整備なら導入診断して AGENTS.md 草案・スキル候補・運用ルールの提案書に、整備済みなら監査して台帳化し1件ずつ判定を得てから適用する | 129行 |
 | `ui-visual-verify` | Web 画面の見た目の指摘を、要素の合意→修正→同条件で再撮影→前後比較→ユーザー確認で1件ずつ閉じる。playwright-cli で撮影・計測し、指摘台帳の未クローズ残ゼロを機械判定する。新しい画面の設計判断は `ui-ux-pro-max`、撮影できない実機での確認は `manual-test-sheet` | 162行 |
 | `daily-capture` | 会話に出た体調・トレード・今日の学び・読んだ本を Notion の第二の脳（DB_第二の脳）の日記と読書ログへ1行ずつ追記する。候補を表で提示し、承認された行だけを notion-api の `notion_md.py` で節の直下に差し込む。`NOTION_BRAIN_DS` が無い PC では書かずに止まる | 94行 |
-| `reveal-file` | 生成した PDF・Excel などの成果物をエクスプローラー（macOS は Finder）で選択状態にして開く。OS ごとの差はスクリプトが吸収する | 65行 |
+| `reveal-file` | 生成した PDF・Excel などの成果物をエクスプローラー（macOS は Finder）で選択状態にして開く。`--editor` で VS Code に開くこともできる。OS ごとの差はスクリプトが吸収する | 66行 |
 | `session-history-mining` | Claude Code / Codex / Antigravity CLI のセッション履歴を集計し、反復する依頼と指摘を拾って、既存スキルへの追記・常時ルール・新スキル候補・見送りに仕分ける。作るかどうかは提案で止める | 136行 |
 | `ui-ux-pro-max` | UI を作る前に、画面の種類に合うスタイル・配色・フォント・UX ガイドライン・22スタック（WPF・WinUI を含む）の実装指針をローカルのデータから検索し、デザインシステムとして返す（外部取り込み・MIT） | 217行 |
 | `manual-test-sheet` | エージェントが実行できない環境（実機・MT5 端末・VPS・テスター）での確認を ID 付きの確認シートでまとめて依頼し、スモーク先行で回して NG だけを直して再確認する | 106行 |

@@ -3,6 +3,10 @@
 """生成したファイルを OS のファイルマネージャーで選択状態にして開く。
 
     python reveal.py <path> [<path> ...] [--dry-run]
+    python reveal.py --editor <path> [<path> ...] [--dry-run]
+
+--editor を付けると、ファイルマネージャーではなく VS Code（PATH の code）で全てのパスを開く。
+画像やテキストを並べて見せ、ユーザーに判断を仰ぐときに使う。
 
 OS ごとの動作:
     Windows      explorer /select,"<path>"
@@ -17,7 +21,7 @@ OS ごとの動作:
     0  開いた（--dry-run では実行予定のコマンドを表示した）
     1  存在しないパスがある。1件も開いていない
     2  引数の指定ミス
-    3  GUI が使えない環境（SSH 越し・ディスプレイなし）か、対応するコマンドが無い
+    3  GUI が使えない環境（SSH 越し・ディスプレイなし）か、対応するコマンドが無い（--editor で code が無いときも 3）
 
 依存は標準ライブラリのみ。
 """
@@ -78,6 +82,15 @@ def build_command(path):
     return None
 
 
+def editor_command():
+    """VS Code の起動コマンド。Windows の code は code.cmd なので which で実体を引く。無ければ None"""
+    for name in ("code", "code.cmd"):
+        exe = shutil.which(name)
+        if exe:
+            return exe
+    return None
+
+
 def pick_targets(paths):
     """フォルダごとに先頭1件へ絞る。"""
     seen, targets, skipped = set(), [], []
@@ -97,6 +110,7 @@ def main(argv):
     ap =argparse.ArgumentParser(description="ファイルをファイルマネージャーで選択表示する")
     ap.add_argument("paths", nargs="+", help="開くファイルまたはディレクトリ")
     ap.add_argument("--dry-run", action="store_true", help="実行せずにコマンドだけ表示する")
+    ap.add_argument("--editor", action="store_true", help="VS Code で開く（全てのパスを1回で開く）")
     try:
         args = ap.parse_args(argv)
     except SystemExit:
@@ -114,6 +128,22 @@ def main(argv):
         for p in paths:
             print("      %s" % p)
         return 3
+
+    if args.editor:
+        exe = editor_command()
+        if exe is None:
+            print("SKIP  VS Code（code コマンド）が PATH に無い。パスだけ示す:")
+            for p in paths:
+                print("      %s" % p)
+            return 3
+        command = [exe, "--reuse-window"] + paths
+        if args.dry_run:
+            print("DRY-RUN  %s" % " ".join(command))
+            return 0
+        subprocess.Popen(command)
+        for p in paths:
+            print("OPENED  %s" % p)
+        return 0
 
     targets, skipped = pick_targets(paths)
     for p in targets:
