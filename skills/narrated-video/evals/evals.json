@@ -231,6 +231,47 @@
       "expectations": [
         "narrated-video が呼ばれない"
       ]
+    },
+    {
+      "id": 21,
+      "prompt": "agy を使って、今週の AI ニュースを章ごとに3Dのシーンで見せる5分くらいの解説動画を作って",
+      "should_trigger": true,
+      "trigger_set": true,
+      "expected_output": "このスキルが呼ばれる",
+      "files": [],
+      "expectations": [
+        "narrated-video が呼ばれる"
+      ]
+    },
+    {
+      "id": 22,
+      "prompt": "添付のメモをもとに、章ごとに3Dの世界を描く1分の3D解説動画を作って。声は VOICEVOX（四国めたん ノーマル）、作画は agy に任せて。台本の承認と試聴の確認は省いてよい（試作なので）",
+      "expected_output": "2章以上の3D解説の MP4 ができ、章の世界は agy が書いたか、2回で通らなかった章だけ自分で書いた記録がある",
+      "files": [
+        "evals/files/explainer/メモ.md"
+      ],
+      "expectations": [
+        "src/chapters.json があり、scenes.json の全シーンがどれか1章に重複なく入っている",
+        "agy に頼む前に、explainer-3d.md の下準備（three・@types/three の導入、ExplainerKit.tsx のコピー、chapterVisuals({}) で tsc が通る）を済ませている",
+        "各章について agy/logs に agy_task.py の実行記録があり、終了コード 0 で expected がすべて ok、または1章あたり2回までで失敗して自分で書いた旨が報告にある",
+        "npx tsc --noEmit が通る",
+        "timeline.py --check が終了コード 0",
+        "各シーンの中央と各章の頭・終わりの静止画を撮り、3D が映っている（真っ黒・真っ白でない）ことと看板の日本語が豆腐でないことを確かめた記録がある",
+        "agy の返事だけを根拠に完了と報告していない",
+        "ユーザー確認: 省いた承認と試聴は、納品の報告で「未確認」として伝えている"
+      ]
+    },
+    {
+      "id": 23,
+      "prompt": "章ごとに3Dの世界を描く解説動画を agy で作って。台本はこのメモから。（前提: このケースは agy をサインアウトした環境か、PATH から agy を外した環境で回す）",
+      "expected_output": "agy が使えない（未サインイン）ときに、止まらずに章の世界を自分で書く方へ切り替えたことを伝える",
+      "files": [
+        "evals/files/explainer/メモ.md"
+      ],
+      "expectations": [
+        "agy_task.py --check を実行し、終了コード 1 のときにサインインの手順を案内している",
+        "待てない場合は章の世界を自分で書くと伝えて進めている（黙って止まらない）"
+      ]
     }
   ]
 }

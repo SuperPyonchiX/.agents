@@ -21,6 +21,7 @@ const BGM_VOLUME = 0.22; // ナレーションより十分小さく。試聴で�
 const BGM_FILE: string | null = timeline.bgm; // 手持ちの曲を使うなら "bgm/曲.mp3" のように書く
 const BG_COLOR = "#0f172a"; // シーンの後ろの色。フェード中に透けて見える
 const FADE_FRAMES = timeline.bpm ? 0 : 8; // 拍に合わせるときはフェードせず拍の頭で切り替える
+const SUBTITLE_BOX = false; // 字幕の後ろに半透明の黒い帯を敷く。背景が明るい・細かい画面（3D解説）では true
 
 type SceneRow = { id: string; subtitle: string; file: string; from: number; duration: number };
 type Beat = { frame: number; downbeat: boolean };
@@ -65,20 +66,20 @@ const SCENE_VISUALS: Record<string, React.FC<{ text: string }>> = {
 };
 
 const Subtitle: React.FC<{ text: string }> = ({ text }) => (
-  <div
-    style={{
-      position: "absolute",
-      left: 120,
-      right: 120,
-      bottom: 70,
-      textAlign: "center",
-      fontSize: 44,
-      lineHeight: 1.4,
-      color: "white",
-      textShadow: "0 2px 8px rgba(0,0,0,0.8)",
-    }}
-  >
-    {text}
+  <div style={{ position: "absolute", left: 120, right: 120, bottom: 70, textAlign: "center" }}>
+    <span
+      style={{
+        fontSize: 44,
+        lineHeight: 1.4,
+        color: "white",
+        textShadow: "0 2px 8px rgba(0,0,0,0.8)",
+        ...(SUBTITLE_BOX
+          ? { background: "rgba(0,0,0,0.6)", padding: "6px 22px", borderRadius: 8, boxDecorationBreak: "clone" }
+          : {}),
+      }}
+    >
+      {text}
+    </span>
   </div>
 );
 
