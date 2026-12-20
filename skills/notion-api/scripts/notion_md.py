@@ -12,6 +12,7 @@
         → 本文を Markdown のまま出す（Notion-flavored Markdown v2）
     python notion_md.py create --data-source-id <ds> --title 題名 --file body.md
                                [--set 列=値]... [--icon 絵文字] [--title-prop 名前]
+                               [--allow-new-option 列名]...
         → ページを作り {"status":"created","id","url"} を出す
     python notion_md.py append (--page-id <id> | --data-source-id <ds> --title 題名 [--where 列=値]...
                                [--template 雛形.md] [--set 列=値]... [--icon 絵文字])
@@ -24,6 +25,8 @@
 --data-source-id は `env:変数名` と書くと環境変数から読む（例 env:NOTION_BRAIN_DS）。未設定なら終了2。
 --set の値は列の型に合わせて変換する（select / multi_select はカンマ区切り / date / rich_text /
 number / checkbox / url）。存在しない列名、存在しない選択肢名は終了2で止める（選択肢を勝手に増やさない）。
+create の --allow-new-option 列名 で名指しした列だけは、無い選択肢をそのまま送り、Notion が選択肢を足す
+（ユーザーが新しい選択肢を了承したときだけ使う）。
 雛形の {{date}} {{title}} は --date（既定は今日）と --title に置き換える。
 
 環境変数: NOTION_TOKEN（必須）、NOTION_MD_VERSION（Notion-Version ヘッダ。既定 2026-03-11）
@@ -77,6 +80,10 @@ def title_prop_name(schema):
     die("データソースに title 列がありません")
 
 
+# create の --allow-new-option で名指しした列だけ、無い選択肢を通す（Notion が選択肢を足す）
+ALLOW_NEW_OPTION = set()
+
+
 def options_of(p):
     return [o["name"] for o in (p.get(p["type"]) or {}).get("options", [])]
 
@@ -91,13 +98,13 @@ def prop_value(schema, name, raw):
     if t == "rich_text":
         return {"rich_text": [{"text": {"content": raw}}]}
     if t == "select":
-        if raw not in options_of(p):
+        if raw not in options_of(p) and name not in ALLOW_NEW_OPTION:
             die("列 '{}' に選択肢 '{}' はありません。ある選択肢: {}".format(name, raw, ", ".join(options_of(p))))
         return {"select": {"name": raw}}
     if t == "multi_select":
         names = [x.strip() for x in raw.split(",") if x.strip()]
         missing = [x for x in names if x not in options_of(p)]
-        if missing:
+        if missing and name not in ALLOW_NEW_OPTION:
             die("列 '{}' に選択肢 {} はありません。ある選択肢: {}".format(name, missing, ", ".join(options_of(p))))
         return {"multi_select": [{"name": x} for x in names]}
     if t == "date":
@@ -381,6 +388,7 @@ def cmd_read(a):
 def cmd_create(a):
     schema = get_schema(a.data_source_id)
     body = read_text_file(a.file)
+    ALLOW_NEW_OPTION.update(a.allow_new_option)
     pid, url = create_page(a.data_source_id, schema, a.title, body, parse_sets(a.set), a.icon, a.title_prop)
     print(json.dumps({"status": "created", "id": pid, "url": url}, ensure_ascii=False))
 
@@ -441,6 +449,7 @@ def main():
     c.add_argument("--set", action="append")
     c.add_argument("--icon")
     c.add_argument("--title-prop")
+    c.add_argument("--allow-new-option", action="append", default=[])
     p = sub.add_parser("append")
     p.add_argument("--page-id")
     p.add_argument("--data-source-id")

@@ -31,7 +31,7 @@ Notion を REST API で操作するための基盤。ワークフローは持た
 | --- | --- |
 | `scripts/md2blocks.py` | Markdown → ブロック JSON 変換。2000字分割を吸収。Markdown の表は table ブロックにする（1表100行まで）。コードフェンスの `csharp` `cpp` などは Notion の言語名（`c#` `c++`）へ直す。`####` 以下の見出しは heading_3 にし、全体が太字の行の内側の `**` は落とす |
 | `scripts/notion_page.py` | `create`（目次付きページ作成と分割追送）/ `append`（読み戻しで照合した不足分の追送）/ `set-icon` / `archive`。create/appendは `--progress <json>` で途中結果を保存する |
-| `scripts/notion_md.py` | Markdown エンドポイント（Notion-Version 2026-03-11、Markdown v2）で読み書きする。`search`（タイトル検索・一覧を1行ずつ）/ `read`（本文を Markdown で）/ `create`（Markdown 本文でページ作成。`--set 列=値` は型に合わせて変換し、無い選択肢は終了2）/ `append`（`## 節` の直下に行を足す。タイトルで探して無ければ雛形から作る形も持つ）。応答の全文は捨て、要点だけ出す |
+| `scripts/notion_md.py` | Markdown エンドポイント（Notion-Version 2026-03-11、Markdown v2）で読み書きする。`search`（タイトル検索・一覧を1行ずつ）/ `read`（本文を Markdown で）/ `create`（Markdown 本文でページ作成。`--set 列=値` は型に合わせて変換し、無い選択肢は終了2。ユーザーが新しい選択肢を了承したときだけ `--allow-new-option 列名` でその列に限って通し、Notion が選択肢を足す）/ `append`（`## 節` の直下に行を足す。タイトルで探して無ければ雛形から作る形も持つ）。応答の全文は捨て、要点だけ出す |
 | `scripts/notion_grep.py` | データソースの本文まで全文検索し、該当箇所の抜粋だけを返す（API に本文検索が無いため）。各ページの Markdown を PC にキャッシュし、検索のたびに `last_edited_time` で差分同期する（変わったページだけ読み直し、消えたページは消す）。使い方とキャッシュの置き場は下の「全文検索」 |
 | `scripts/notion_query.py` | `schema`（プロパティ定義と選択肢一覧）/ `query`（全件クエリ。`--compact` は `icon` も返す）/ `blocks`（本文読み戻し） |
 
