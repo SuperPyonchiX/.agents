@@ -252,6 +252,7 @@ python scripts/agy_task.py --workdir <プロジェクト> --collect-only <会話
 | `assets/templates/NarratedVideo.tsx` | N3 の初回にコピーする。シーンの並べ方・音声・BGM・字幕・クレジット・`useBeat()`・`BlenderClip` が入っている |
 | `assets/templates/ExplainerKit.tsx` | 3D解説の N3 の初回にコピーする。章の位置（`useChapter()`）・画面上の札・`chapterVisuals()`・3D の中の日本語の看板（`TextSign`）が入っている |
 | `assets/templates/ChapterParts.tsx` | 3D解説で章を自分で書くとき、下準備で `src/chapters/common.tsx` にコピーする（カメラ・光・ロボット・出現の動き・挿絵の札） |
+| `assets/templates/ChapterPerson.tsx` | 3D解説で人が出る章を自分で書くとき、下準備で `src/chapters/person.tsx` にコピーする（コードだけで作る人。立つ・歩く・手を振る・指さす） |
 | `assets/templates/stills.mjs` | 3D解説の下準備でプロジェクト直下にコピーし、N2c・N4 で複数フレームの静止画をまとめて撮る（`node stills.mjs <出力フォルダ> <frame> ...`。コンポジション id は `Narrated`） |
 | `assets/agy/chapter-brief.md` | 3D解説の N2c で章の世界を書くとき（自分で書くときは仕様として読む。agy に任せるときはブリーフとして埋める） |
 | `assets/agy/image-brief.md` | 3D解説の N2c で、挿絵をまとめて agy に頼むとき |

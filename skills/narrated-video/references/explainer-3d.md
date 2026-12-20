@@ -68,7 +68,7 @@ N1 の承認の表には、シーンごとの字幕・画面に出すもの・�
 書いた章をその場で型チェックし、静止画で見るための準備。N3 の初回の作業を前倒しする。
 
 1. `npx remotion add @remotion/three` のあと、`npm i three @react-three/fiber` と `npm i -D @types/three` も入れる（`remotion add` は `three` と `@react-three/fiber` を package.json に書かず、型定義も入れない。入れないと `tsc` が `three` の型で落ちる）
-2. `assets/templates/NarratedVideo.tsx` と `assets/templates/ExplainerKit.tsx` を `src/` にコピーし、`Root.tsx` で `<NarratedComposition />` を登録する。章を自分で書くなら `assets/templates/ChapterParts.tsx` を `src/chapters/common.tsx` に、`assets/templates/stills.mjs` をプロジェクト直下にコピーする
+2. `assets/templates/NarratedVideo.tsx` と `assets/templates/ExplainerKit.tsx` を `src/` にコピーし、`Root.tsx` で `<NarratedComposition />` を登録する。章を自分で書くなら `assets/templates/ChapterParts.tsx` を `src/chapters/common.tsx` に、人が出るなら `assets/templates/ChapterPerson.tsx` を `src/chapters/person.tsx` に、`assets/templates/stills.mjs` をプロジェクト直下にコピーする
 3. `NarratedVideo.tsx` の `FADE_FRAMES` を `0` に（章の中でシーンが替わるたびに暗転しないように。章の頭のフェードは ExplainerKit がやる）、`SUBTITLE_BOX` を `true` にする（光るグリッドや看板の上でも字幕が読めるように）
 4. `SCENE_VISUALS` を `{ ...chapterVisuals({}) }` にして `npx tsc --noEmit` が通ることを確かめる（この時点では章の世界が無いので、全シーンが紺の背景と札だけになる）
 
@@ -78,7 +78,7 @@ N2c で章が1つ通るたびに、`import C1 from "./chapters/c1";` を足し�
 
 挿絵を頼むなら、先に agy の呼び出しをバックグラウンドで始めておく（`references/agy.md` の「挿絵を作る」。作業フォルダを分けてあるので、待つあいだに章を書いてよい。バックグラウンドで実行できない環境では、全章を書き終えてから呼ぶ）。
 
-仕様は `assets/agy/chapter-brief.md` の「見た目の方向」「守ること」「手本」をそのまま使う（agy に渡すときと同じ決まりで書くと、検査も同じで済む）。ブリーフのファイルは埋めなくてよい。ただし import は `./common`（`ChapterParts.tsx` を写したもの）も使ってよい。カメラの区切り（`CameraRig` の `ks`）・光（`Lights`）・ロボット・出現の動き（`appear`）・挿絵の札（`Illust`）が入っているので、章には世界の物と動きだけを書く。章ごとに次を回す。
+仕様は `assets/agy/chapter-brief.md` の「見た目の方向」「守ること」「手本」をそのまま使う（agy に渡すときと同じ決まりで書くと、検査も同じで済む）。ブリーフのファイルは埋めなくてよい。ただし import は `./common`（`ChapterParts.tsx` を写したもの）も使ってよい。カメラの区切り（`CameraRig` の `ks`）・光（`Lights`）・ロボット・出現の動き（`appear`）・挿絵の札（`Illust`）が入っているので、章には世界の物と動きだけを書く。`Lights` は既定で影・部屋の映り込み（three の RoomEnvironment。素材のダウンロード不要）・ACES のトーンマッピングを入れ、物が地面から浮いて見えないようにする。光の当たり方を変えたいときは `Lights` の引数を変え、章の中で別に影の設定をしない。人は円柱と球で作らず `Person`（曲線の胴体・関節のある手足・手・髪・服・靴。`pose` は stand / walk / wave / point）を置く。歩かせるときは移動の向きに `rotY` を合わせ、`speed` を移動の速さに合わせる（足が滑って見えないように）。章ごとに次を回す。
 
 ```
 for 章 in 章の一覧:

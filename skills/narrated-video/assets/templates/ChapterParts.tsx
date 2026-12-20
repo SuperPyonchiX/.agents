@@ -1,8 +1,14 @@
 // 章の世界で共通に使う部品（カメラ・光・ロボット・出現の動き・挿絵の札）。
 // 3D解説で章を自分で書くとき、src/chapters/common.tsx にコピーして各章から import する
-import React from "react";
+import React, { useLayoutEffect, useMemo } from "react";
+import * as THREE from "three";
 import { useThree } from "@react-three/fiber";
-import { AbsoluteFill, Easing, Img, interpolate, staticFile } from "remotion";
+import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
+import { AbsoluteFill, Easing, getInputProps, Img, interpolate, staticFile } from "remotion";
+
+// 見た目。既定は影・部屋の映り込み・トーンマッピングを入れた "pbr"。
+// 平らな塗りに戻すときは inputProps に {"look":"flat"} を渡す（重い場面の切り分け用）
+export const LOOK = String((getInputProps() as { look?: string }).look || "pbr");
 
 export const CLAMP = { extrapolateLeft: "clamp" as const, extrapolateRight: "clamp" as const };
 export type V3 = [number, number, number];
@@ -41,13 +47,77 @@ export const Lights: React.FC<{ ambient?: number; key?: string; rim?: string; ke
   key = "#ffffff",
   rim = "#9be7ff",
   keyPos = [5, 8, 6],
-}) => (
-  <>
-    <ambientLight intensity={ambient} />
-    <directionalLight position={keyPos} intensity={1.3} color={key} />
-    <directionalLight position={[-4, 5, -8]} intensity={0.9} color={rim} />
-  </>
-);
+}) =>
+  LOOK === "pbr" ? (
+    <Studio keyColor={key} rim={rim} keyPos={keyPos} />
+  ) : (
+    <>
+      <ambientLight intensity={ambient} />
+      <directionalLight position={keyPos} intensity={1.3} color={key} />
+      <directionalLight position={[-4, 5, -8]} intensity={0.9} color={rim} />
+    </>
+  );
+
+// 影・部屋の映り込み（RoomEnvironment。素材のダウンロード不要）・ACES のトーンマッピング
+const Studio: React.FC<{ keyColor: string; rim: string; keyPos: V3 }> = ({ keyColor, rim, keyPos }) => {
+  const { gl, scene, camera } = useThree();
+  const env = useMemo(() => {
+    const pm = new THREE.PMREMGenerator(gl);
+    return pm.fromScene(new RoomEnvironment(), 0.04).texture;
+  }, [gl]);
+  const sun = useMemo(() => {
+    const l = new THREE.DirectionalLight(keyColor, 2.0);
+    l.castShadow = true;
+    l.shadow.mapSize.set(2048, 2048);
+    l.shadow.bias = -0.0004;
+    l.shadow.normalBias = 0.02;
+    l.shadow.radius = 4;
+    const c = l.shadow.camera as THREE.OrthographicCamera;
+    c.left = -12; c.right = 12; c.top = 12; c.bottom = -12; c.near = 0.5; c.far = 60;
+    return l;
+  }, [keyColor]);
+  if (!gl.shadowMap.enabled) {
+    gl.shadowMap.enabled = true;
+    gl.shadowMap.type = THREE.PCFShadowMap;
+    gl.toneMapping = THREE.ACESFilmicToneMapping;
+    gl.toneMappingExposure = 0.8;
+  }
+  scene.environment = env;
+  scene.environmentIntensity = 0.3;
+  // 影はカメラの注視点の近くに合わせる
+  const look = new THREE.Vector3();
+  camera.getWorldDirection(look);
+  const target = camera.position.clone().add(look.multiplyScalar(6));
+  target.y = 0;
+  sun.target.position.copy(target);
+  sun.position.set(target.x + keyPos[0], keyPos[1] + 4, target.z + keyPos[2]);
+  useLayoutEffect(() => {
+    scene.traverse((o) => {
+      const m = o as THREE.Mesh;
+      if (!m.isMesh) return;
+      const big = m.geometry.type === "PlaneGeometry";
+      m.castShadow = !big;
+      m.receiveShadow = true;
+      const mats = Array.isArray(m.material) ? m.material : [m.material];
+      for (const mat of mats) {
+        const sm = mat as THREE.MeshStandardMaterial;
+        if (sm.isMeshStandardMaterial && !sm.userData.pbr) {
+          sm.userData.pbr = true;
+          sm.envMapIntensity = 1;
+          sm.needsUpdate = true;
+        }
+      }
+    });
+  });
+  return (
+    <>
+      <hemisphereLight args={["#f8fafc", "#475569", 0.15]} />
+      <primitive object={sun} />
+      <primitive object={sun.target} />
+      <directionalLight position={[-4, 5, -8]} intensity={0.8} color={rim} />
+    </>
+  );
+};
 
 // 箱と球で作る青いロボット（どの章でも同じ見た目）
 export const Robot: React.FC<{
@@ -65,7 +135,7 @@ export const Robot: React.FC<{
     <group position={[position[0], position[1] + y, position[2]]} rotation={[0, rotY, 0]} scale={scale}>
       <mesh position={[0, 0.55, 0]}>
         <boxGeometry args={[0.8, 0.8, 0.6]} />
-        <meshStandardMaterial color={color} roughness={0.4} />
+        <meshStandardMaterial color={color} roughness={LOOK === "pbr" ? 0.25 : 0.4} metalness={LOOK === "pbr" ? 0.35 : 0} />
       </mesh>
       <mesh position={[0, 0.6, 0.31]}>
         <boxGeometry args={[0.45, 0.25, 0.02]} />
@@ -73,7 +143,7 @@ export const Robot: React.FC<{
       </mesh>
       <mesh position={[0, 1.3, 0]}>
         <sphereGeometry args={[0.42, 32, 32]} />
-        <meshStandardMaterial color="#dbeafe" roughness={0.3} />
+        <meshStandardMaterial color="#dbeafe" roughness={LOOK === "pbr" ? 0.15 : 0.3} metalness={LOOK === "pbr" ? 0.1 : 0} />
       </mesh>
       {[-0.15, 0.15].map((x) => (
         <mesh key={x} position={[x, 1.35, 0.38]} scale={[1, blink, 1]}>
