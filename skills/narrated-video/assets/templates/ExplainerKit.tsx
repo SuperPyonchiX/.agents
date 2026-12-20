@@ -7,6 +7,8 @@
 import React, { createContext, useContext, useMemo } from "react";
 import { AbsoluteFill, interpolate, useCurrentFrame } from "remotion";
 import * as THREE from "three";
+// fiber の JSX 型（<mesh> など）を読み込ませる。章が1つも無い下準備の時点でも tsc を通すため
+import type {} from "@react-three/fiber";
 import chaptersFile from "./chapters.json";
 import timeline from "./timeline.json";
 

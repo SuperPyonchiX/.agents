@@ -166,6 +166,7 @@ MP4 のパスと全体の秒数を伝える。VOICEVOX ならクレジット表�
 ## ハマりどころ
 
 - `npx remotion add @remotion/three` だけでは `three` の型定義が入らず `tsc` が落ちる → `references/explainer-3d.md` の「組み立て」の手順1で `three`・`@react-three/fiber`・`@types/three` も入れる
+- 下準備で章が1つも無いと、`ExplainerKit.tsx` の `<mesh>` などが JSX の型に無いと言われて tsc が落ちた（fiber の型は fiber を import したときだけ読まれる）→ 雛形の ExplainerKit.tsx は `import type {} from "@react-three/fiber"` で型を読み込んでいる。古い写しを使っていたら1行足す
 - 章の世界が `<ThreeCanvas>` の中で `useChapter()` を呼ぶと、context が届かずレンダリングが止まる → 外で呼んで frame を props で渡す（ブリーフの「守ること」に書いてある）
 - agy の画像は作業フォルダではなく agy の会話フォルダに出る → `agy_task.py --images` で回収する。agy にコピーさせない
 - `agy_task.py --check` はモデルを1回呼ぶので、使うたびに agy の枠が減る → 準備では `--find` だけにし、サインイン切れは本番の呼び出しの終了コード 1 で知る
@@ -185,7 +186,7 @@ MP4 のパスと全体の秒数を伝える。VOICEVOX ならクレジット表�
 
 ## スクリプト
 
-`gemini_tts.py`・`voicevox_tts.py`・`timeline.py`・`blender_render.py`・`agy_task.py` はすべて標準ライブラリのみで動く。外部の前提は、Gemini は API キー、VOICEVOX はエンジンの起動、Blender は本体のインストール、agy は本体と対話モードでのサインイン。
+`gemini_tts.py`・`voicevox_tts.py`・`timeline.py`・`blender_render.py`・`agy_task.py` はすべて標準ライブラリのみで動く。`contact_sheet.py` だけ Pillow が要る。外部の前提は、Gemini は API キー、VOICEVOX はエンジンの起動、Blender は本体のインストール、agy は本体と対話モードでのサインイン。
 
 `scripts/gemini_tts.py` — N2・N5 で使う（Gemini を選んだとき）。
 
@@ -223,6 +224,14 @@ python scripts/blender_render.py <scene.py> --out <public/3d/<id>> --frames N [-
 
 Blender を画面なしで起動してシーンスクリプトを実行し、連番 PNG が N 枚そろったかを確かめる。終了コードは 0（そろった）/ 1（Blender が見つからない）/ 2（引数の誤り）/ 3（異常終了・時間切れ・枚数不足。末尾のログを出す）。
 
+`scripts/contact_sheet.py` — 3D解説の N2c・N4 で、`stills.mjs` で撮った静止画を1枚の一覧画像にする。
+
+```
+python scripts/contact_sheet.py <静止画フォルダ> <出力.png> [--cols 3]
+```
+
+終了コードは 0（作った）/ 1（静止画が無い）/ 2（引数の誤り・Pillow が無い）。
+
 `scripts/agy_task.py` — N0（`--find`）と N2c（3D解説の挿絵、指定があれば章の世界）で使う。
 
 ```
@@ -242,6 +251,8 @@ python scripts/agy_task.py --workdir <プロジェクト> --collect-only <会話
 |---|---|
 | `assets/templates/NarratedVideo.tsx` | N3 の初回にコピーする。シーンの並べ方・音声・BGM・字幕・クレジット・`useBeat()`・`BlenderClip` が入っている |
 | `assets/templates/ExplainerKit.tsx` | 3D解説の N3 の初回にコピーする。章の位置（`useChapter()`）・画面上の札・`chapterVisuals()`・3D の中の日本語の看板（`TextSign`）が入っている |
+| `assets/templates/ChapterParts.tsx` | 3D解説で章を自分で書くとき、下準備で `src/chapters/common.tsx` にコピーする（カメラ・光・ロボット・出現の動き・挿絵の札） |
+| `assets/templates/stills.mjs` | 3D解説の下準備でプロジェクト直下にコピーし、N2c・N4 で複数フレームの静止画をまとめて撮る（`node stills.mjs <出力フォルダ> <frame> ...`。コンポジション id は `Narrated`） |
 | `assets/agy/chapter-brief.md` | 3D解説の N2c で章の世界を書くとき（自分で書くときは仕様として読む。agy に任せるときはブリーフとして埋める） |
 | `assets/agy/image-brief.md` | 3D解説の N2c で、挿絵をまとめて agy に頼むとき |
 | `references/explainer-3d.md` | N0 で3D解説を選んだとき、N1 で台本を書く前、N2c の前（下準備）、N3・N4 の前 |

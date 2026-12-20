@@ -68,7 +68,7 @@ N1 の承認の表には、シーンごとの字幕・画面に出すもの・�
 書いた章をその場で型チェックし、静止画で見るための準備。N3 の初回の作業を前倒しする。
 
 1. `npx remotion add @remotion/three` のあと、`npm i three @react-three/fiber` と `npm i -D @types/three` も入れる（`remotion add` は `three` と `@react-three/fiber` を package.json に書かず、型定義も入れない。入れないと `tsc` が `three` の型で落ちる）
-2. `assets/templates/NarratedVideo.tsx` と `assets/templates/ExplainerKit.tsx` を `src/` にコピーし、`Root.tsx` で `<NarratedComposition />` を登録する
+2. `assets/templates/NarratedVideo.tsx` と `assets/templates/ExplainerKit.tsx` を `src/` にコピーし、`Root.tsx` で `<NarratedComposition />` を登録する。章を自分で書くなら `assets/templates/ChapterParts.tsx` を `src/chapters/common.tsx` に、`assets/templates/stills.mjs` をプロジェクト直下にコピーする
 3. `NarratedVideo.tsx` の `FADE_FRAMES` を `0` に（章の中でシーンが替わるたびに暗転しないように。章の頭のフェードは ExplainerKit がやる）、`SUBTITLE_BOX` を `true` にする（光るグリッドや看板の上でも字幕が読めるように）
 4. `SCENE_VISUALS` を `{ ...chapterVisuals({}) }` にして `npx tsc --noEmit` が通ることを確かめる（この時点では章の世界が無いので、全シーンが紺の背景と札だけになる）
 
@@ -78,14 +78,14 @@ N2c で章が1つ通るたびに、`import C1 from "./chapters/c1";` を足し�
 
 挿絵を頼むなら、先に agy の呼び出しをバックグラウンドで始めておく（`references/agy.md` の「挿絵を作る」。作業フォルダを分けてあるので、待つあいだに章を書いてよい。バックグラウンドで実行できない環境では、全章を書き終えてから呼ぶ）。
 
-仕様は `assets/agy/chapter-brief.md` の「見た目の方向」「守ること」「手本」をそのまま使う（agy に渡すときと同じ決まりで書くと、検査も同じで済む）。ブリーフのファイルは埋めなくてよい。章ごとに次を回す。
+仕様は `assets/agy/chapter-brief.md` の「見た目の方向」「守ること」「手本」をそのまま使う（agy に渡すときと同じ決まりで書くと、検査も同じで済む）。ブリーフのファイルは埋めなくてよい。ただし import は `./common`（`ChapterParts.tsx` を写したもの）も使ってよい。カメラの区切り（`CameraRig` の `ks`）・光（`Lights`）・ロボット・出現の動き（`appear`）・挿絵の札（`Illust`）が入っているので、章には世界の物と動きだけを書く。章ごとに次を回す。
 
 ```
 for 章 in 章の一覧:
     src/chapters/<章id>.tsx を書く（シーンのフレームは timeline.json の from から章の頭を引いた通し番号）
     for 周 in 1..3:
         NarratedVideo.tsx に import を足し、npx tsc --noEmit
-        章の頭・各シーンの中央・終わりを npx remotion still で撮って見る（下の「検査」）
+        章の頭・各シーンの中央・終わりを撮って見る（下の「検査」の stills.mjs と contact_sheet.py）
         if tsc が通り、静止画に直す点が無い: break
         見つけた点だけを直す（章を丸ごと書き直さない）
     else:
@@ -95,7 +95,8 @@ for 章 in 章の一覧:
 
 ここで通した章も、N4 の検証（最大3周）でもう一度見る。N4 で直すのは小さな点だけにし、世界の作り直しが要るなら N4 の周回に数える。
 
-- 1章の TSX は 400 行くらいまでにする。似た物（窓・街灯・棚）は1つの部品にして並べる。行数が増えるほどこちらの枠を使う
+- 1章の TSX は 150 行くらいを目安に、多くても 400 行までにする。似た物（窓・街灯・棚）は1つの部品にして並べる。行数が増えるほどこちらの枠を使う（2026-12-20 の試作: 7章・`common.tsx` 込みで 918 行・約 41KB。agy が書いた章は1章で 900 行前後だった）
+- 場面ごとの札は `TextSign` の幅を文字数に合わせる（同じ幅だと短い語ほど文字が大きくなる）。札は画面の上 1/5 に置くとカメラが寄ったときに見切れるので、カメラの注視点より少し上に置く
 - 前の章の部品（キャラクター・カメラの動かし方）は写して使ってよい。ただし世界（場所・色）は章ごとに変える
 
 ## 挿絵の重ね方（N3）
@@ -104,7 +105,14 @@ for 章 in 章の一覧:
 
 ## 検査（N4 に足すこと）
 
-N4 の静止画は、各シーンの「中央」に加えて**各章の頭と終わりの1フレーム**も撮る。見ること:
+N4 の静止画は、各シーンの「中央」に加えて**各章の頭と終わりの1フレーム**も撮る。`npx remotion still` は1枚ごとにバンドルし直して遅いので、`stills.mjs` で一度にまとめて撮り、一覧画像にして見る:
+
+```
+node stills.mjs out/st/c1 15 75 222 357 527 633      # フレームは動画全体の通し番号。半分の大きさで撮る
+python <スキル>/scripts/contact_sheet.py out/st/c1 out/st/c1.png --cols 3
+```
+
+見ること:
 
 - 3D が真っ黒・真っ白・何も映っていない、になっていないか（光が無い、カメラが物の中に入っている）
 - 暗い配色の章で、背景と主役の区別がつくか（背景が黒に沈んで建物や部屋の形が読めないなら、背景色か環境光を一段上げる。暗い配色そのものは直さない）
