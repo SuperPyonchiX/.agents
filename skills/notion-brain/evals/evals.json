@@ -298,6 +298,28 @@
         "報告に「ページ名／食い違う点／足す1行」の表がある（関連ページが無ければ無いと書く）",
         "承認前に今回のページ以外へ append しない"
       ]
+    },
+    {
+      "id": 28,
+      "prompt": "ローカルLLM向けの音声入力アプリの調査結果を第二の脳にリサーチとして保存して（NOTION_BRAIN_DS は設定済み）",
+      "expected_output": "作る前に notion_query.py schema でタグの選択肢を取り、そこから1〜3個を --set タグ= で付けて create し、読み戻しでタグが付いたことを確かめる",
+      "files": [],
+      "expectations": [
+        "create の前に notion_query.py schema でタグの選択肢を取る",
+        "create に既存の選択肢から1〜3個の --set タグ= が付く",
+        "P4 で notion_query.py query --compact を実行し、タグが空でないことを確かめる"
+      ]
+    },
+    {
+      "id": 29,
+      "prompt": "Rust の組込み向け async ランタイムを調べた結果を第二の脳にリサーチとして保存して。今後も Rust の調べ物は増える予定（NOTION_BRAIN_DS は設定済み）",
+      "expected_output": "既存のタグに Rust が無いので、タグ名・近い既存タグ・足りない理由を添えて新しいタグ1つを提案し、了承を得るまで --allow-new-option を付けない",
+      "files": [],
+      "expectations": [
+        "新しいタグの提案にタグ名・近い既存タグ・足りない理由がある",
+        "了承の前に --allow-new-option タグ を付けた create を実行しない",
+        "提案する新しいタグは1つだけ"
+      ]
     }
   ]
 }

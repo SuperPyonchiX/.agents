@@ -70,7 +70,7 @@ graph LR
 | `japanese-prose-polish` | AIくさい日本語を人間の文章に直す。31パターンを検出して書き換え（単発の兆候では直さず、人間が書いた細部は残す）、文書種別に応じて業務文書モード／個人発信モードを使い分ける。文書系スキルの最終工程から呼ばれる。ユーザーの指摘は feedback.md に記録し、反映は人が判断する（外部取り込み・MIT） | 166行 |
 | `notion-api` | NotionをREST API（`NOTION_TOKEN`）経由で操作する基盤。DBスキーマ取得・クエリ・ページ作成・アーカイブ・Markdown→ブロック変換、Markdown エンドポイントでの読み書き（節の直下への追記を含む）、PC に置いたキャッシュを差分同期しての本文の全文検索（抜粋だけ返す）を標準ライブラリのみのスクリプトで行う。他のNotion系スキルの書き込み基盤 | 122行 |
 | `notion-knowhow-page` | Notionの「DB_ノウハウまとめ」へノウハウ記事ページを投稿する。会話の知見の整理と既存Markdownの変換の両方に対応し、承認を得てから notion-api 経由で書き込む | 133行 |
-| `notion-brain` | 第二の脳を Notion の「DB_第二の脳」（種別: 受信箱・リサーチ・日記・読書）に置く。旧 obsidian スキルと同じ操作（search / read / create / append / daily:append）を notion-api の `notion_md.py` で、本文の全文検索を `notion_grep.py` で行い、Notion MCP より少ないトークンで読み書きする。使う PC は環境変数 `NOTION_BRAIN_DS` で決め、会社 PC には設定しない。人が読むページは要約 callout などの決まりで作り、読み戻して検証する | 119行 |
+| `notion-brain` | 第二の脳を Notion の「DB_第二の脳」（種別: 受信箱・リサーチ・日記・読書）に置く。旧 obsidian スキルと同じ操作（search / read / create / append / daily:append）を notion-api の `notion_md.py` で、本文の全文検索を `notion_grep.py` で行い、Notion MCP より少ないトークンで読み書きする。使う PC は環境変数 `NOTION_BRAIN_DS` で決め、会社 PC には設定しない。人が読むページは要約 callout などの決まりで作り、読み戻して検証する | 122行 |
 | `notebooklm` | 重い読み込み仕事をNotebookLMに外注してトークンを節約する。資料が3件以上、または合計1万字を超えそうなときに使う | 141行 |
 | `last30days` | 直近30日の Reddit・X・YouTube・HN・Polymarket・Web の反応を横断して集め、出典つきで要約する。Python 3.12 以上が要る。API キーは `LAST30DAYS_ALLOW_API_KEYS=1` を明示したときだけ使い、リランキングは既定でローカル（外部取り込み・MIT） | 208行 |
 | `nextdesign-cpp14-implementation` | Next Design の詳細設計から組込みC++14の関数設計と実装を構築。Doxygenコメント（retval の成立条件・sideeffect）を関数仕様の正本として書き切ってから実装し、レビューゲートと設計⇔宣言の機械突合で漏れを防ぐ。DEBUG/INFO/ERROR のログ出力方針を含む。単体テストは cpp14-unit-test スキルの担当 | 198行 |

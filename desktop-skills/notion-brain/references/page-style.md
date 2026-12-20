@@ -40,5 +40,6 @@ Notion の Markdown（Notion-flavored Markdown）で書く。`notion-create-page
 | 3 | 原稿にあった事実・数値・出典が全部ある | 箇条書きの一部が落ちた、表の行が減った |
 | 4 | 表が4列以内 | 5列の表 |
 | 5 | fetch の結果が `truncated` でなく、`unknown_block_count` が0 | 長すぎて切れた → 分割を提案 |
+| 6 | `タグ` が1〜3個付いている（リサーチ・受信箱のみ。fetch の properties で見る） | タグが空 |
 
 3 が検証の本体。読み戻しと原稿を見出しごとに突き合わせ、落ちた行を具体的に挙げる。
