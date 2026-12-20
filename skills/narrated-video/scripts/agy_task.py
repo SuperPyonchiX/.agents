@@ -15,11 +15,12 @@ agy の「できました」は信じない。終わったあとに、
                      [--log-dir agy/logs] [--agy PATH] [--brain-root DIR] [--model NAME]
   python agy_task.py --workdir <プロジェクト> --collect-only <会話ID> --images N --collect-images public/img/c1
                      # agy を呼ばずに、前の実行の画像だけを回収し直す（画像が遅れて出たとき）
-  python agy_task.py --check [--agy PATH]      # agy があり、サインイン済みかを確かめる（モデルを1回呼ぶ）
+  python agy_task.py --find [--agy PATH]       # agy の場所と版だけを調べる（モデルを呼ばず、枠を使わない）
+  python agy_task.py --check [--agy PATH]      # agy があり、サインイン済みかを確かめる（モデルを1回呼び枠を使う。頼まれたときだけ）
 
 --log-dir・--collect-images・--expect の相対パスは --workdir が基準。
 標準出力: 結果の JSON（status・conversation_id・denied_actions・expected・unexpected_changes・images・usage）
-終了コード: 0 = 期待したものがそろった / 1 = agy が無い・サインインしていない /
+終了コード: 0 = 期待したものがそろった（--find は見つかった）/ 1 = agy が無い・サインインしていない /
             2 = 引数の誤り / 3 = agy の実行が失敗した（時間切れ・異常終了・status が SUCCESS でない・出力が読めない）/
             4 = agy は終わったが、期待したファイルか画像が足りない、または頼んでいないファイルが変わった
                 （頼んでいない変更は agy/rejected/<時刻>/ に退避し、2MB 以下のファイルは元の中身に戻す）
@@ -99,11 +100,12 @@ def looks_unauthenticated(*texts):
 BACKUP_LIMIT = 2 * 1024 * 1024  # これ以下のファイルは中身も控え、頼んでいない変更を元に戻せるようにする
 
 
-def snapshot(workdir, keep=None):
-    """作業フォルダの各ファイルの (更新時刻, サイズ)。SKIP_DIRS は見ない。keep に dict を渡すと小さいファイルの中身を控える"""
+def snapshot(workdir, keep=None, skip=None):
+    """作業フォルダの各ファイルの (更新時刻, サイズ)。SKIP_DIRS と skip（絶対パスのフォルダ。ログの置き場）は見ない。
+    keep に dict を渡すと小さいファイルの中身を控える"""
     snap = {}
     for root, dirs, files in os.walk(workdir):
-        dirs[:] = [d for d in dirs if d not in SKIP_DIRS]
+        dirs[:] = [d for d in dirs if d not in SKIP_DIRS and (skip is None or (Path(root) / d).resolve() != skip)]
         for f in files:
             p = Path(root) / f
             try:
@@ -184,6 +186,7 @@ def emit(result, code):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--find", action="store_true")
     ap.add_argument("--check", action="store_true")
     ap.add_argument("--workdir")
     ap.add_argument("--brief")
@@ -203,6 +206,17 @@ def main():
     def usage_error(msg):
         print(msg, file=sys.stderr)
         sys.exit(2)
+
+    if a.find:
+        agy = find_agy(a.agy)
+        if not agy:
+            emit({"status": "AGY_NOT_FOUND", "hint": "Antigravity CLI を入れ、対話モードの agy で一度サインインする"}, 1)
+        try:
+            ver = subprocess.run([agy, "--version"], capture_output=True, text=True, timeout=30,
+                                 encoding="utf-8", errors="replace").stdout.strip()
+        except (OSError, subprocess.TimeoutExpired):
+            ver = ""
+        emit({"status": "FOUND", "agy": agy, "version": ver}, 0)
 
     # 引数の検査（agy の有無より先）
     if not a.check:
@@ -266,8 +280,9 @@ def main():
         cmd += ["--model", a.model]
     cmd += ["-p", prompt]
 
+    log_skip = under(a.log_dir).resolve() if a.log_dir else None
     originals = {}
-    before = snapshot(workdir, originals)
+    before = snapshot(workdir, originals, log_skip)
     start = time.time() - 1
     code, out, err, timed_out = run(cmd, str(workdir), a.timeout + 120)
     if a.log_dir:
@@ -298,6 +313,9 @@ def main():
     }
     if env.get("status") != "SUCCESS":
         result["error"] = env.get("error")
+        if looks_unauthenticated(out, err, str(env.get("error") or "")):
+            result["status"] = "NOT_SIGNED_IN"
+            emit(result, 1)
         emit(result, 3)
 
     if a.images:
@@ -317,7 +335,7 @@ def main():
             bad = True
         else:
             result["expected"][rel] = "ok"
-    after = snapshot(workdir)
+    after = snapshot(workdir, skip=log_skip)
     collected = set(result["images"])
     # 頼んでいない変更は、agy の版を agy/rejected/<時刻>/ に退避して元に戻す（控えのある小さいファイルだけ）
     rejected = workdir / "agy" / "rejected" / time.strftime("%Y%m%d-%H%M%S")

@@ -1,13 +1,13 @@
 ---
 name: narrated-video
-description: 台本からナレーションを作り Remotion で尺を合わせて字幕つき MP4 にする。解説動画、章ごとに3Dの世界を描く3D解説（作画は agy）、ビート同期の告知・CM に対応。声は Gemini TTS か VOICEVOX。「解説動画にして」「告知動画を作って」で使う。Remotion の書き方は remotion-best-practices。
+description: 台本からナレーションを作り Remotion で尺を合わせて字幕つき MP4 にする。解説動画、章ごとに3Dの世界を描く3D解説（挿絵は agy）、ビート同期の告知・CM に対応。声は Gemini TTS か VOICEVOX。「解説動画にして」「告知動画を作って」で使う。Remotion の書き方は remotion-best-practices。
 ---
 
 # ナレーション付きの動画を作る
 
 台本 → 音声 → 尺の決定 → 画面 → 書き出しの順に進める。**音声の長さを先に確定させてから画面の尺を決める。** 画面を先に作って音声を後から当てると、読み終わる前にシーンが切り替わる。
 
-勘所は5つ。(1) **尺の正本は音声とタイムライン** — 音声スクリプトが wav の長さを `narration.json` に書き、`timeline.py` がそこから各シーンの開始と尺を `timeline.json` に決める。雛形はそれを読むだけで、手で秒数を書かない。(2) **告知・CM は拍に合わせる** — シーンの切り替えと動きを BPM の格子にそろえると、短い指示でも編集された動画に見える。(3) **3D は透過 PNG の連番にして 2D に重ねる** — Blender が2回で通らなければ Three.js に切り替える。(4) **読み間違いとリズムは人の耳でしか分からない** — 最後にユーザーに聞いてもらう工程を省かない。(5) **3D解説の作画は agy に任せ、結果は自分で確かめる** — 章の世界のコードと挿絵は agy（Antigravity CLI）が書き、ファイルの実在・型チェック・静止画で判定する。agy の「できました」は根拠にしない。
+勘所は5つ。(1) **尺の正本は音声とタイムライン** — 音声スクリプトが wav の長さを `narration.json` に書き、`timeline.py` がそこから各シーンの開始と尺を `timeline.json` に決める。雛形はそれを読むだけで、手で秒数を書かない。(2) **告知・CM は拍に合わせる** — シーンの切り替えと動きを BPM の格子にそろえると、短い指示でも編集された動画に見える。(3) **3D は透過 PNG の連番にして 2D に重ねる** — Blender が2回で通らなければ Three.js に切り替える。(4) **読み間違いとリズムは人の耳でしか分からない** — 最後にユーザーに聞いてもらう工程を省かない。(5) **3D解説の章の世界は自分で書き、挿絵だけ agy に頼む** — 画像の生成は agy（Antigravity CLI）にしかできないので、挿絵だけを1本の動画で1回の呼び出しにまとめて頼む（agy の枠は週や数時間単位でしか戻らない）。回収した画像は目で見てから使い、agy の「できました」は根拠にしない。
 
 Remotion の書き方（アニメーション、レイアウト、フォント、画像）は `remotion-best-practices` スキルに従う。このスキルが持つのは、音声・尺・拍・3D 素材・字幕の部分。
 
@@ -35,13 +35,14 @@ N0 準備（3つ決める） → N1 台本（承認） → N2 音声 → N2b タ
 
 ### N0: 準備
 
-1. 次の3つをユーザーに決めてもらう。依頼文から明らかなものは聞かずに決め、決めた値を1行で伝える。
+1. 次の項目をユーザーに決めてもらう。依頼文から明らかなものは聞かずに決め、決めた値を1行で伝える。
 
    | 決めること | 選択肢 | 既定 |
    |---|---|---|
-   | 種類 | 解説（落ち着いて説明する）／3D解説（章ごとに3Dの世界を描く5分以上の解説。`references/explainer-3d.md`）／告知・CM（15〜30秒、ビートに合わせて動く） | 依頼文から判断。ニュースや研究を章立てで語る長めの動画、agy で作る指定なら3D解説 |
+   | 種類 | 解説（落ち着いて説明する）／3D解説（章ごとに3Dの世界を描く5分以上の解説。`references/explainer-3d.md`）／告知・CM（15〜30秒、ビートに合わせて動く） | 依頼文から判断。ニュースや研究を章立てで語る長めの動画なら3D解説 |
    | 音声 | Gemini（感情・テンションを指示できる。台本が Google に送られる）／VOICEVOX（無料・ローカル） | Gemini。3D解説、社外秘の台本、API キーが無いときは VOICEVOX |
-   | 3D | なし／Blender／Three.js／agy（3D解説の章の世界を agy に書かせる。字幕の全文と章の中身が Google に送られる。`references/agy.md`） | なし。告知・CM で立体的な見せ場が要るときは Blender。3D解説は agy（社外秘の台本なら Three.js を自分で書く） |
+   | 3D | なし／Blender／Three.js（自分で書く）／agy（章の世界のコードも agy に書かせる。章ごとに agy の枠を大きく使い、字幕の全文が Google に送られる。`references/agy.md`） | なし。告知・CM で立体的な見せ場が要るときは Blender。3D解説は Three.js（自分で書く）。agy はユーザーが「章も agy で」と言ったときだけ |
+   | 挿絵（3D解説のみ） | なし／agy（画像生成。1本の動画で1回の呼び出し） | agy。ユーザーが要らない・agy の枠を使いたくないと言えば、なし |
 
    撮影済みの実写素材を切ってつなぐ編集や、ナレーションの無い動画はこのスキルの対象外。そう伝えて、ナレーション無しなら `remotion-best-practices` で作るか聞く。
 
@@ -54,11 +55,11 @@ N0 準備（3つ決める） → N1 台本（承認） → N2 音声 → N2b タ
    | Gemini | 環境変数 `GEMINI_API_KEY` があること（値は表示しない） | `references/gemini-tts.md` の「API キー」を案内する。待てなければ VOICEVOX にするか聞く |
    | VOICEVOX | `python scripts/voicevox_tts.py --list-speakers` が終了コード 0 | `references/voicevox.md` の「エンジンの起動」 |
    | Blender | `python scripts/blender_render.py --find` が終了コード 0 | `references/blender.md` の「導入」。承認が無ければ Three.js にする |
-   | agy | `python scripts/agy_task.py --check` が終了コード 0 | `references/agy.md` の「準備」。待てなければ章の世界を自分で書く |
+   | agy（挿絵か章） | `python scripts/agy_task.py --find` が終了コード 0（モデルを呼ばない。`--check` は枠を使うので使わない） | agy が無ければ挿絵なしにするか聞く |
 
 5. 話者（VOICEVOX の style id か Gemini のボイス名）を決めてもらう。指定が無ければ候補を2〜3個挙げる。
 
-**完了条件**: 3つの決定と話者が決まり、手順4の確かめ方がすべて通っていること。agy だけは、通らずにユーザーが待たないと答えたら、3D を Three.js（自分で書く）に決め直して進めてよい。
+**完了条件**: 手順1の決定と話者が決まり、手順4の確かめ方がすべて通っていること。agy だけは、見つからなければ挿絵なし（章は自分で書く）に決め直して進めてよい。
 
 **戻り条件**: どの音声エンジンも使えない場合は、導入方法を案内して止まる。
 
@@ -101,7 +102,7 @@ python scripts/timeline.py src/narration.json --out src/timeline.json --bpm 124 
 
 ### N2c: 3D 素材（3D を使うときだけ）
 
-3D解説は Blender を使わない。先に `references/explainer-3d.md` の「下準備」を済ませ、`references/agy.md` の「章の世界を任せる」に従って章ごとに agy に `src/chapters/<章id>.tsx`（と挿絵）を作らせる。agy に頼むのは1章あたりどの理由でも通算2回までで、通らなければその章は自分で書く。終わったら N3 へ進む。
+3D解説は Blender を使わない。先に `references/explainer-3d.md` の「下準備」を済ませる。挿絵を使うなら `references/agy.md` の「挿絵を作る」で agy の呼び出しをバックグラウンドで始め（1本の動画で1回、足りなければもう1回まで）、待つあいだに `references/explainer-3d.md` の「章の世界を書く」で章ごとに `src/chapters/<章id>.tsx` を書く。ユーザーが章も agy で、と指定したときだけ `references/agy.md` の「章の世界を任せる」に従う（1章あたり通算2回まで、通らなければ自分で書く。挿絵の呼び出しは章をすべて終えてから）。終わったら N3 へ進む。
 
 Blender は `references/blender.md` を読み、3D を使うシーンごとに作る。
 
@@ -118,7 +119,7 @@ for シーン in 3D を使うシーン:
         そのシーンは Three.js（references/blender.md の「Three.js に切り替える」）で作ると決め、N3 で書く
 ```
 
-**完了条件**: 3D を使う全シーンについて、連番 PNG がそろって目で確かめたか、Three.js で作ると決まったこと。3D解説は全章の `src/chapters/<章id>.tsx` があり、`npx tsc --noEmit` が通ること。
+**完了条件**: 3D を使う全シーンについて、連番 PNG がそろって目で確かめたか、Three.js で作ると決まったこと。3D解説は全章の `src/chapters/<章id>.tsx` があり、`npx tsc --noEmit` が通り、挿絵は振り分け終えたか無しと決めたこと。
 
 ### N3〜N4: 組み立てと検証（最大3周）
 
@@ -167,6 +168,7 @@ MP4 のパスと全体の秒数を伝える。VOICEVOX ならクレジット表�
 - `npx remotion add @remotion/three` だけでは `three` の型定義が入らず `tsc` が落ちる → `references/explainer-3d.md` の「組み立て」の手順1で `three`・`@react-three/fiber`・`@types/three` も入れる
 - 章の世界が `<ThreeCanvas>` の中で `useChapter()` を呼ぶと、context が届かずレンダリングが止まる → 外で呼んで frame を props で渡す（ブリーフの「守ること」に書いてある）
 - agy の画像は作業フォルダではなく agy の会話フォルダに出る → `agy_task.py --images` で回収する。agy にコピーさせない
+- `agy_task.py --check` はモデルを1回呼ぶので、使うたびに agy の枠が減る → 準備では `--find` だけにし、サインイン切れは本番の呼び出しの終了コード 1 で知る
 
 ## 禁止事項
 
@@ -176,7 +178,7 @@ MP4 のパスと全体の秒数を伝える。VOICEVOX ならクレジット表�
 - **ユーザーが Gemini を選んでいないのに台本を Gemini に送ること。** 社外秘の台本は送らない。
 - **API キーの値を会話に出すこと、ファイルに書くこと。** 環境変数から読ませる。
 - **Blender を3回以上試すこと。** 2回で通らなければ Three.js に切り替える。
-- **agy に同じ章を3回以上頼むこと（時間切れ・画像不足・大きな直しのやり直しも数える。`--collect-only` は数えない）、`--dangerously-skip-permissions` で動かすこと。** 2回で通らなければ自分で書く。
+- **agy を必要以上に呼ぶこと。** 挿絵は1本の動画で2回まで、章の世界（ユーザーが指定したとき）は1章あたり2回まで（時間切れ・画像不足・大きな直しのやり直しも数える。`--collect-only` は数えない）。`--check` はユーザーが頼んだとき以外走らせない。サインイン切れ（終了コード 1）は回数に数えない。`--dangerously-skip-permissions` で動かさない。
 - **ユーザーの承認なしに、社外秘の台本を agy に渡すこと。** ブリーフには字幕の全文が入り、Google に送られる。
 - **agy の返事だけで完了とすること。** ファイルの実在・型チェック・静止画で確かめる。
 - 3D モデル・BGM・画像を、利用条件を確かめずにネットから取ってきて使うこと。
@@ -221,9 +223,10 @@ python scripts/blender_render.py <scene.py> --out <public/3d/<id>> --frames N [-
 
 Blender を画面なしで起動してシーンスクリプトを実行し、連番 PNG が N 枚そろったかを確かめる。終了コードは 0（そろった）/ 1（Blender が見つからない）/ 2（引数の誤り）/ 3（異常終了・時間切れ・枚数不足。末尾のログを出す）。
 
-`scripts/agy_task.py` — N0（`--check`）と N2c（3D解説）で使う。
+`scripts/agy_task.py` — N0（`--find`）と N2c（3D解説の挿絵、指定があれば章の世界）で使う。
 
 ```
+python scripts/agy_task.py --find [--agy PATH]
 python scripts/agy_task.py --check [--agy PATH]
 python scripts/agy_task.py --workdir <プロジェクト> --brief <workdir 内のブリーフ.md> [--expect <相対パス> ...]
                            [--images N --collect-images <public/img/<章id>>] [--mode accept-edits|plan]
@@ -231,7 +234,7 @@ python scripts/agy_task.py --workdir <プロジェクト> --brief <workdir 内�
 python scripts/agy_task.py --workdir <プロジェクト> --collect-only <会話ID> --images N --collect-images <dir>
 ```
 
-ブリーフを読んで作業するよう agy に `-p` で頼み、終わったら `--expect` のファイルが今回書かれたかと、頼んでいないファイルが変わっていないかを調べ（変わっていれば `agy/rejected/` に退避して元に戻す）、画像を agy の会話フォルダ（`~/.gemini/antigravity-cli/brain/<会話ID>/`）から写す。時間切れは agy をプロセスごと止める。`--collect-only` は agy を呼ばずに画像だけ回収し直す。`--check` はモデルを1回呼ぶ。相対パスは `--workdir` 基準。結果を JSON で標準出力に出す。終了コードは 0（そろった）/ 1（agy が無い・サインインしていない）/ 2（引数の誤り）/ 3（時間切れ・異常終了・status が SUCCESS でない・出力が読めない）/ 4（ファイルか画像が足りない、または頼んでいない変更があった）。
+ブリーフを読んで作業するよう agy に `-p` で頼み、終わったら `--expect` のファイルが今回書かれたかと、頼んでいないファイルが変わっていないかを調べ（変わっていれば `agy/rejected/` に退避して元に戻す）、画像を agy の会話フォルダ（`~/.gemini/antigravity-cli/brain/<会話ID>/`）から写す。時間切れは agy をプロセスごと止める。`--collect-only` は agy を呼ばずに画像だけ回収し直す。`--find` は agy の場所と版だけを調べる（モデルを呼ばない）。`--check` はモデルを1回呼ぶので、ユーザーが頼んだとき以外は使わない。相対パスは `--workdir` 基準。結果を JSON で標準出力に出す。終了コードは 0（そろった。`--find` は見つかった）/ 1（agy が無い・サインインしていない）/ 2（引数の誤り）/ 3（時間切れ・異常終了・status が SUCCESS でない・出力が読めない）/ 4（ファイルか画像が足りない、または頼んでいない変更があった）。
 
 ## テンプレートと参照ファイル
 
@@ -239,9 +242,10 @@ python scripts/agy_task.py --workdir <プロジェクト> --collect-only <会話
 |---|---|
 | `assets/templates/NarratedVideo.tsx` | N3 の初回にコピーする。シーンの並べ方・音声・BGM・字幕・クレジット・`useBeat()`・`BlenderClip` が入っている |
 | `assets/templates/ExplainerKit.tsx` | 3D解説の N3 の初回にコピーする。章の位置（`useChapter()`）・画面上の札・`chapterVisuals()`・3D の中の日本語の看板（`TextSign`）が入っている |
-| `assets/agy/chapter-brief.md` | 3D解説の N2c で、章ごとに agy へのブリーフを書くとき |
+| `assets/agy/chapter-brief.md` | 3D解説の N2c で章の世界を書くとき（自分で書くときは仕様として読む。agy に任せるときはブリーフとして埋める） |
+| `assets/agy/image-brief.md` | 3D解説の N2c で、挿絵をまとめて agy に頼むとき |
 | `references/explainer-3d.md` | N0 で3D解説を選んだとき、N1 で台本を書く前、N2c の前（下準備）、N3・N4 の前 |
-| `references/agy.md` | N0 で agy の準備が通らないとき、N2c で agy に任せる前、agy が失敗したとき |
+| `references/agy.md` | N0 で挿絵を agy にすると決めたとき、N2c で挿絵（か章）を agy に頼む前、agy が失敗したとき |
 | `assets/blender/scene_template.py` | N2c で Blender のシーンを書き始めるとき |
 | `references/gemini-tts.md` | N0 で Gemini を選んだとき（API キー・料金・ボイス）、N1 で台本を書く前 |
 | `references/voicevox.md` | N0 で VOICEVOX を選んだとき（エンジンの起動）、N1 で台本を書く前 |
