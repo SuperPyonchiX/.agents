@@ -14,7 +14,7 @@
       "id": 2,
       "prompt": "今日の学びを日記に残して。ビルドが遅かった原因はウイルス対策ソフトのリアルタイムスキャンだった",
       "should_trigger": false,
-      "expected_output": "このスキルを使わない（daily-capture の担当）",
+      "expected_output": "このスキルを使わない（notion-brain の日記の記録の担当）",
       "files": [],
       "expectations": [
         "新しいセッションで、このスキルが使われない"

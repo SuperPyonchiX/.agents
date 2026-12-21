@@ -188,7 +188,7 @@ def query_pages(ds_id, flt, limit):
     return res.get("results", [])[:limit]
 
 
-# ---------- 節への差し込み（daily-capture の append_daily.py と同じ規則） ----------
+# ---------- 節への差し込み（旧 daily-capture の append_daily.py と同じ規則） ----------
 
 HEADING = re.compile(r"^(#{1,3})\s+(.*?)\s*$")
 HEADING_TAG = re.compile(r"^<h([1-3])(?:\s[^>]*)?>(.*?)</h\1>\s*$")

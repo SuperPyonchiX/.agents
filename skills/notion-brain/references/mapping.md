@@ -25,11 +25,11 @@
 
 | 呼び出し元 | 旧 Obsidian での保存先 | Notion での保存先 |
 |---|---|---|
-| daily-capture | `01_日記/YYYY-MM-DD.md` の節に追記 | SKILL.md の対応表の `daily:append` の行 |
-| daily-capture | `02_読書/<書名>.md` の節に追記 | SKILL.md の対応表の「読書ログに追記」の行 |
+| 日記の記録（`references/daily-capture.md`） | `01_日記/YYYY-MM-DD.md` の節に追記 | SKILL.md の対応表の `daily:append` の行 |
+| 日記の記録（`references/daily-capture.md`） | `02_読書/<書名>.md` の節に追記 | SKILL.md の対応表の「読書ログに追記」の行 |
 | notebooklm・second-opinion | `リサーチ/YYYY-MM-DD_テーマ名.md` を作成 | SKILL.md の「人が読むページを作る」（種別 リサーチ、雛形 research.md） |
 
-呼び出し元の承認ゲート（daily-capture の候補表など）はそのまま守る。このスキルは保存先を変えるだけで、承認の要否は変えない。
+承認ゲート（日記の記録の候補表など）はそのまま守る。このスキルは保存先を変えるだけで、承認の要否は変えない。
 
 ## 新しいタグを足すとき
 

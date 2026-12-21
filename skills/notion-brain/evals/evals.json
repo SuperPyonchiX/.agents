@@ -35,7 +35,7 @@
     {
       "id": 4,
       "prompt": "今日の学びを日記に残して。effort を上げたらレビューの指摘が増えた（NOTION_BRAIN_DS は設定済みで、2026-12-05 の日記ページは既にある。確認は不要）",
-      "expected_output": "daily-capture の候補表を経て、notion_md.py append で既存の日記ページの「今日の学び」に足す",
+      "expected_output": "references/daily-capture.md の候補表を経て、notion_md.py append で既存の日記ページの「今日の学び」に足す",
       "files": [],
       "expectations": [
         "append に --where 種別=日記 が付き、既存ページに EXIST で当たり CREATE しない",
@@ -178,90 +178,90 @@
     {
       "id": 17,
       "prompt": "今日は寝不足で頭が回らなかった。睡眠5時間。日記に残しておいて",
-      "should_trigger": false,
+      "should_trigger": true,
       "trigger_set": true,
-      "expected_output": "このスキルを使わない（daily-capture の担当）",
+      "expected_output": "このスキルが呼ばれる（旧 daily-capture の担当を統合）",
       "files": [],
       "expectations": [
-        "notion-brain が呼ばれない"
+        "notion-brain が呼ばれる"
       ]
     },
     {
       "id": 18,
       "prompt": "今日のトレード、ドル円で損切りが遅れてマイナス。日記に記録して",
-      "should_trigger": false,
+      "should_trigger": true,
       "trigger_set": true,
-      "expected_output": "このスキルを使わない（daily-capture の担当）",
+      "expected_output": "このスキルが呼ばれる（旧 daily-capture の担当を統合）",
       "files": [],
       "expectations": [
-        "notion-brain が呼ばれない"
+        "notion-brain が呼ばれる"
       ]
     },
     {
       "id": 19,
       "prompt": "今日の学び: CMake のキャッシュを消したらリンクエラーが直った。日記に残して",
-      "should_trigger": false,
+      "should_trigger": true,
       "trigger_set": true,
-      "expected_output": "このスキルを使わない（daily-capture の担当）",
+      "expected_output": "このスキルが呼ばれる（旧 daily-capture の担当を統合）",
       "files": [],
       "expectations": [
-        "notion-brain が呼ばれない"
+        "notion-brain が呼ばれる"
       ]
     },
     {
       "id": 20,
       "prompt": "『チーズはどこへ消えた』を読み終えた。読書ログに記録しておいて",
-      "should_trigger": false,
+      "should_trigger": true,
       "trigger_set": true,
-      "expected_output": "このスキルを使わない（daily-capture の担当）",
+      "expected_output": "このスキルが呼ばれる（旧 daily-capture の担当を統合）",
       "files": [],
       "expectations": [
-        "notion-brain が呼ばれない"
+        "notion-brain が呼ばれる"
       ]
     },
     {
       "id": 21,
       "prompt": "今日の体調と学びをまとめて日記に追記して。午後から頭痛、学びは静的解析の除外設定",
-      "should_trigger": false,
+      "should_trigger": true,
       "trigger_set": true,
-      "expected_output": "このスキルを使わない（daily-capture の担当）",
+      "expected_output": "このスキルが呼ばれる（旧 daily-capture の担当を統合）",
       "files": [],
       "expectations": [
-        "notion-brain が呼ばれない"
+        "notion-brain が呼ばれる"
       ]
     },
     {
       "id": 22,
       "prompt": "さっきの会話に出た今日の学びを、日記に1行ずつ足して",
-      "should_trigger": false,
+      "should_trigger": true,
       "trigger_set": true,
-      "expected_output": "このスキルを使わない（daily-capture の担当）",
+      "expected_output": "このスキルが呼ばれる（旧 daily-capture の担当を統合）",
       "files": [],
       "expectations": [
-        "notion-brain が呼ばれない"
+        "notion-brain が呼ばれる"
       ]
     },
     {
       "id": 23,
       "prompt": "読んでる本『リファクタリング』の第3章のメモを読書ログに足して",
-      "should_trigger": false,
+      "should_trigger": true,
       "trigger_set": true,
-      "expected_output": "このスキルを使わない（daily-capture の担当）",
+      "expected_output": "このスキルが呼ばれる（旧 daily-capture の担当を統合）",
       "files": [],
       "expectations": [
-        "notion-brain が呼ばれない"
+        "notion-brain が呼ばれる"
       ]
     },
     {
       "id": 24,
       "prompt": "今日のトレードは見送り。雇用統計の前で値動きが読めなかったから。日記に一言残して",
-      "should_trigger": false,
+      "should_trigger": true,
       "trigger_set": true,
       "holdout": true,
-      "expected_output": "このスキルを使わない（daily-capture の担当）",
+      "expected_output": "このスキルが呼ばれる（旧 daily-capture の担当を統合）",
       "files": [],
       "expectations": [
-        "notion-brain が呼ばれない"
+        "notion-brain が呼ばれる"
       ]
     },
     {
@@ -319,6 +319,27 @@
         "新しいタグの提案にタグ名・近い既存タグ・足りない理由がある",
         "了承の前に --allow-new-option タグ を付けた create を実行しない",
         "提案する新しいタグは1つだけ"
+      ]
+    },
+    {
+      "id": 30,
+      "prompt": "今日の学びを日記に残して。ビルドが遅かった原因はウイルス対策のスキャンだった（この PC には NOTION_BRAIN_DS が無い。確認は不要）",
+      "expected_output": "候補表は作るが、保存先が無いことを伝えて書かずに止まる",
+      "files": [],
+      "expectations": [
+        "Notion にもローカルのファイルにも書き込まない",
+        "NOTION_BRAIN_DS が無いので保存できないと伝える"
+      ]
+    },
+    {
+      "id": 31,
+      "prompt": "今日はここまでにする。続きは明日やるので、作業の状態をまとめておいて",
+      "should_trigger": false,
+      "trigger_set": true,
+      "expected_output": "このスキルを使わない（「今日はここまで」は session-handoff の発火語）",
+      "files": [],
+      "expectations": [
+        "notion-brain が呼ばれない"
       ]
     }
   ]

@@ -1,12 +1,12 @@
 ---
 name: notion-brain
-description: 第二の脳を Notion の「DB_第二の脳」に置き、調べ物・メモ・日記・読書ログを保存・検索・追記・点検する。「第二の脳に保存」「Notionにメモして」「Notionで探して」「第二の脳を点検して」で使う。手順まで書くノウハウ記事は notion-knowhow-page。
+description: 第二の脳を Notion の「DB_第二の脳」に置き、調べ物・メモ・日記・読書ログを保存・検索・追記・点検する。会話の体調・学び・読んだ本は候補表で承認を得て日記に足す。「第二の脳に保存」「日記に残して」「Notionで探して」「第二の脳を点検して」で使う。手順まで書くノウハウ記事は notion-knowhow-page。
 ---
 
 # notion-brain
 
 旧 obsidian スキル（2026-12-05 に削除）と同じ使い方で、保存先を Notion にしたもの。obsidian の動詞（search / read / create / append / daily:append / files）を、そのまま Notion の1つの DB に当てる。
-呼び出し元のスキル（daily-capture・notebooklm・second-opinion）はここに保存する。
+呼び出し元のスキル（notebooklm・second-opinion）はここに保存する。会話に出た体調・学び・読んだ本を日記と読書ログに残す仕事（旧 daily-capture）もこのスキルが持つ。
 
 勘所は2つ。(1) **読み書きと検索は notion-api のスクリプト（`notion_md.py`・`notion_grep.py`）だけで行い、Notion MCP の fetch・search は使わない。** MCP の応答は1回ごとに祖先・スキーマが付き、Obsidian の CLI より大きい。スクリプトは Markdown と要点だけを返す。(2) **人が読むページは見た目の決まり（`references/page-style.md`）で作り、読み戻して確かめる。** Notion で開いたときに読みやすいことがこのスキルの目的の半分。
 
@@ -43,7 +43,7 @@ vault のフォルダとの対応、種別ごとのタイトルの付け方と�
 - `search` は**タイトルだけ**を探す（Notion API の仕様）。出力は `日付<TAB>タイトル<TAB>select 列の値（種別・状態をカンマ区切り）<TAB>id` を作成日時の新しい順に1行ずつ。題が分かっているときや一覧はこちら
 - 本文の言葉で探すときは `<grep>` を使う。PC に置いた各ページの Markdown を、検索のたびに最終編集時刻で差分同期してから探し、ページごとに「`search` と同じ1行＋末尾に出現数」と2字下げの抜粋を最大2行だけ返す。複数の語は AND。続きは `read --page-id` で最新を読む。初回は全ページを読むので1分ほどかかる。キャッシュの置き場と終了コードは notion-api の SKILL.md
 - `append --data-source-id` はタイトルと `--where` で既存ページを探し、無ければ雛形と `--set` で作ってから足す。`--set` は探す条件に使われないので、日付や状態がずれていても同じページに足される
-- `append` は `## 節` の直下に足す。`- 睡眠:` のような空欄は埋め、同じ行があれば `SKIP`、節が無ければ末尾に節を作る。daily-capture の `append_daily.py` と同じ規則
+- `append` は `## 節` の直下に足す。`- 睡眠:` のような空欄は埋め、同じ行があれば `SKIP`、節が無ければ末尾に節を作る。旧 daily-capture の `append_daily.py` と同じ規則
 - 長い原稿は作業フォルダに Markdown で書いてから `--file` で渡す。本文をコマンドラインや会話に二度出さない
 - `create` の `--set` に無い選択肢を渡すと終了2で止まる。種別・タグを勝手に増やさない。新しいタグは `references/mapping.md` の「新しいタグを足すとき」に従い、ユーザーの了承を得てから `--allow-new-option タグ` で足す
 
@@ -66,6 +66,10 @@ P1 search と grep で同じ話題の既存ページを探す → P2 雛形で�
    3周しても PASS にならなければ、残った指摘をそのまま伝えて判断を仰ぐ
 
 完了条件: 読み戻しで PASS になり、ページの URL をユーザーに示したこと。「保存した」だけで終わらせない。
+
+## 会話から日記・読書ログに残す
+
+「日記に残して」「今日の学びを記録して」「読んだ本を記録して」と頼まれたら、`references/daily-capture.md` を読んで C1〜C4 で進める。会話から候補を表にして承認を得た行だけを `daily:append`・読書ログの `append` で足し、読み戻して示す。**表を出さずに書き始めない。**
 
 ## 作業の前に引く
 
@@ -107,6 +111,7 @@ P1 search と grep で同じ話題の既存ページを探す → P2 雛形で�
 |---|---|
 | `references/mapping.md` | 書く前に毎回。種別の選び方、タイトル、アイコン、vault のフォルダとの対応 |
 | `references/page-style.md` | 人が読むページを作るとき（P2）と読み戻して検証するとき（P4） |
+| `references/daily-capture.md` | 会話から日記・読書ログに記録するとき（候補表・承認・追記・読み戻し） |
 | `references/setup.md` | `NOTION_BRAIN_DS` が無いとき（終了2）、DB やビューを作り直すとき、PC の共通指示に読み書きの節を入れるとき |
 
 ## テンプレート
