@@ -5,13 +5,17 @@
 H1（機械集計）で実行する。全発話をエージェントに読ませないために、
 反復している依頼と、エージェントへの指摘・やり直し要求をここで拾っておく。
 
-    python extract_history.py [--claude-history <history.jsonl>]
+    python extract_history.py [--claude-projects <~/.claude/projects>]
+                              [--claude-history <history.jsonl>]
                               [--codex-sessions <sessions ディレクトリ>]
-                              [--antigravity-dir <antigravity-cli ディレクトリ>]
+                              [--antigravity-dir <antigravity-cli ディレクトリ>] [--agy-include-headless]
                               [--days 30] [-o work/history-summary.json]
                               [--dump work/prompts.jsonl]
 
 読める形式:
+    Claude Code  ~/.claude/projects/*/*.jsonl（会話ログ。type=user の行。wake・relay は人の発言だけを取る。
+                 自動実行（entrypoint sdk-cli 等・derived-from の via=subprocess・scratchpad 配下）と
+                 サブエージェントは除外する）
     Claude Code  ~/.claude/history.jsonl（1行1発話。display / timestamp[ms] / project / sessionId）
     Codex        ~/.codex/sessions/**/*.jsonl と *.jsonl.zst（event_msg の item_completed のうち
                  item.type=UserMessage。旧形式の user_message も読む。source が subagent と exec の
@@ -19,7 +23,8 @@ H1（機械集計）で実行する。全発話をエージェントに読ませ
     Antigravity  ~/.gemini/antigravity-cli/（brain/<会話ID>/.system_generated/logs/transcript.jsonl の
                  USER_INPUT。<USER_REQUEST> の中身だけを取る。作業ディレクトリは
                  conversation_summaries.db の workspace_uris から引く。second-opinion スキルが
-                 自動で投げた相談（作業コピー second-opinion-agy-*）は除外する）
+                 自動で投げた相談（作業コピー second-opinion-agy-*）は除外する。history.jsonl があれば、
+                 そこに会話 ID が無い会話は agy -p での委任とみなして除外する）
 
 集計するもの:
     by_project        プロジェクト（作業ディレクトリ）ごとの発話数とセッション数
@@ -140,6 +145,92 @@ def read_claude(path, since):
             out.append({"tool": "claude", "time": when, "project": d.get("project") or "?",
                         "session": d.get("sessionId") or "?", "text": text, "image": image})
     return out
+
+
+# Claude Code の会話ログ（~/.claude/projects/<作業ディレクトリ>/<セッション>.jsonl）。
+# デスクトップアプリ・Remote Control・プロジェクトのスレッドの発話は history.jsonl に残らず、ここにだけある
+CC_AUTOMATED_ENTRYPOINTS = ("sdk-cli", "sdk-py", "sdk-ts")   # claude -p などの自動実行
+CC_AUTOMATED_VIA = ("subprocess",)   # derived-from 行の via。スクリプトや別のセッションが起動したもの
+CC_AUTOMATED_CWD = ("scratchpad",)                            # 作業用一時フォルダで起動されたセッション
+PRINCIPAL_RE = re.compile(r'<message\b[^>]*\btrust="principal"[^>]*>(.*?)</message>', re.S)
+CITED_USER_RE = re.compile(r'<cited\b[^>]*\bauthor="user"[^>]*>(.*?)</cited>', re.S)
+WRAPPER_RE = re.compile(r"<(ide_opened_file|ide_selection|browser_instruction)>.*?</\1>\s*", re.S)
+
+
+def cc_user_texts(content):
+    """会話ログの user 行から人の発話を取り出す。wake・relay は人の発言部分だけを返す。"""
+    if isinstance(content, list):
+        if any(isinstance(b, dict) and b.get("type") == "tool_result" for b in content):
+            return [], False
+        image = any(isinstance(b, dict) and b.get("type") == "image" for b in content)
+        text = "\n".join(b.get("text", "") for b in content
+                         if isinstance(b, dict) and b.get("type") == "text")
+    else:
+        image, text = False, content or ""
+    text = text.strip()
+    if text.startswith(("<wake", "<relay", "<coordinator-relay")):
+        parts = PRINCIPAL_RE.findall(text) + CITED_USER_RE.findall(text)
+        return [t.strip() for t in parts if t.strip()], image
+    text = WRAPPER_RE.sub("", text).strip()
+    if text.startswith("<"):
+        return [], image
+    return [text], image
+
+
+def read_claude_projects(root, since):
+    """戻り値は (発話, 除外したセッション数)。自動実行と作業用一時フォルダのセッションは除外する。"""
+    out, skipped = [], 0
+    cutoff = since.timestamp()
+    for path in glob.glob(os.path.join(root, "*", "*.jsonl")):
+        try:
+            if os.path.getmtime(path) < cutoff:
+                continue
+        except OSError:
+            continue
+        session = os.path.splitext(os.path.basename(path))[0]
+        rows, automated = [], False
+        with open(path, encoding="utf-8", errors="replace") as f:
+            for line in f:
+                compact = line.replace(" ", "")
+                if '"type":"derived-from"' in compact:
+                    try:
+                        vias = [x.get("via") for x in json.loads(line).get("sessions") or []]
+                    except (ValueError, AttributeError):
+                        vias = []
+                    if any(v in CC_AUTOMATED_VIA for v in vias):
+                        automated = True
+                        break
+                    continue
+                if '"type":"user"' not in compact:
+                    continue
+                try:
+                    d = json.loads(line)
+                except ValueError:
+                    continue
+                if d.get("type") != "user" or d.get("isSidechain") or d.get("isMeta"):
+                    continue
+                cwd = d.get("cwd") or "?"
+                if (d.get("entrypoint") in CC_AUTOMATED_ENTRYPOINTS
+                        or any(k in cwd.lower() for k in CC_AUTOMATED_CWD)):
+                    automated = True
+                    break
+                try:
+                    when = dt.datetime.fromisoformat(str(d.get("timestamp")).replace("Z", "+00:00"))
+                except ValueError:
+                    continue
+                if when < since:
+                    continue
+                texts, image = cc_user_texts((d.get("message") or {}).get("content"))
+                for t in texts:
+                    text, img = strip_image(t)
+                    if ok_prompt(text):
+                        rows.append({"tool": "claude", "time": when, "project": cwd,
+                                     "session": session, "text": text, "image": image or img})
+        if automated:
+            skipped += 1
+        else:
+            out += rows
+    return out, skipped
 
 
 class ZstdUnavailable(Exception):
@@ -307,14 +398,36 @@ def agy_user_text(content):
     return m.group(1) if m else (content or "")
 
 
-def read_antigravity(root, since):
+def agy_interactive_ids(root):
+    """対話モードで入力のあった会話ID。history.jsonl が無ければ None（絞り込まない）。"""
+    path = os.path.join(root, "history.jsonl")
+    if not os.path.isfile(path):
+        return None
+    ids = set()
+    with open(path, encoding="utf-8", errors="replace") as f:
+        for line in f:
+            try:
+                cid = json.loads(line).get("conversationId")
+            except (ValueError, AttributeError):
+                continue
+            if cid:
+                ids.add(cid)
+    return ids
+
+
+def read_antigravity(root, since, include_headless=False):
+    """戻り値は (発話, 除外した -p 実行の会話数)。"""
     workspaces = agy_workspaces(root)
-    out = []
+    interactive = None if include_headless else agy_interactive_ids(root)
+    out, headless = [], 0
     for path in glob.glob(os.path.join(root, "brain", "*", ".system_generated", "logs",
                                        "transcript.jsonl")):
         cid = os.path.basename(os.path.dirname(os.path.dirname(os.path.dirname(path))))
         project = workspaces.get(cid) or "?"
         if AGY_AUTOMATED_WORKSPACE in project:
+            continue
+        if interactive is not None and cid not in interactive:
+            headless += 1   # agy -p（スクリプトや別のエージェントからの委任）。人の発話ではない
             continue
         full = None
         with open(path, encoding="utf-8", errors="replace") as f:
@@ -341,7 +454,7 @@ def read_antigravity(root, since):
                     continue
                 out.append({"tool": "antigravity", "time": when, "project": project,
                             "session": cid, "text": text, "image": image})
-    return out
+    return out, headless
 
 
 def read_agy_full(path):
@@ -431,8 +544,11 @@ def main(argv):
         sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     ap = argparse.ArgumentParser(description="セッション履歴のユーザー発話を集計する")
     ap.add_argument("--claude-history", help="Claude Code の history.jsonl")
+    ap.add_argument("--claude-projects", help="Claude Code の会話ログのディレクトリ（~/.claude/projects）")
     ap.add_argument("--codex-sessions", help="Codex の sessions ディレクトリ")
     ap.add_argument("--antigravity-dir", help="Antigravity CLI のデータディレクトリ（antigravity-cli）")
+    ap.add_argument("--agy-include-headless", action="store_true",
+                    help="agy -p で起動された会話も人の発話として数える")
     ap.add_argument("--days", type=int, default=30, help="遡る日数（既定 30）")
     ap.add_argument("-o", "--output", default="work/history-summary.json", help="集計結果 JSON")
     ap.add_argument("--dump", help="期間内の全発話を JSONL で書き出す先（語で絞り込むとき用）")
@@ -441,8 +557,13 @@ def main(argv):
     except SystemExit:
         return 2
 
-    if not (args.claude_history or args.codex_sessions or args.antigravity_dir):
-        print("ERROR  --claude-history / --codex-sessions / --antigravity-dir のどれかを指定する")
+    if not (args.claude_history or args.claude_projects or args.codex_sessions
+            or args.antigravity_dir):
+        print("ERROR  --claude-history / --claude-projects / --codex-sessions / --antigravity-dir"
+              " のどれかを指定する")
+        return 2
+    if args.claude_projects and not os.path.isdir(args.claude_projects):
+        print("ERROR  %s: ディレクトリがない" % args.claude_projects)
         return 2
     if args.claude_history and not os.path.isfile(args.claude_history):
         print("ERROR  %s: ファイルがない" % args.claude_history)
@@ -469,14 +590,22 @@ def main(argv):
             print("ERROR  %s: .jsonl.zst を展開できない。`pip install zstandard` か zstd コマンドを入れて"
                   "再実行する（Python 3.14 以降なら不要）。Codex を外すなら --codex-sessions を付けない" % e)
             return 2
+    excluded = {}
+    if args.claude_projects:
+        got, excluded["claude_projects_automated_sessions"] = read_claude_projects(
+            args.claude_projects, since)
+        prompts += got
     if args.antigravity_dir:
-        prompts += read_antigravity(args.antigravity_dir, since)
+        got, excluded["antigravity_headless_conversations"] = read_antigravity(
+            args.antigravity_dir, since, args.agy_include_headless)
+        prompts += got
     prompts = dedupe(prompts)
     if not prompts:
         print("期間内（直近 %d 日）の発話が0件" % args.days)
         return 1
 
     summary = summarize(prompts, args.days)
+    summary["excluded"] = excluded
     os.makedirs(os.path.dirname(os.path.abspath(args.output)), exist_ok=True)
     with open(args.output, "w", encoding="utf-8") as f:
         json.dump(summary, f, ensure_ascii=False, indent=2)
@@ -496,6 +625,8 @@ def main(argv):
              summary["total_sessions"], summary["by_tool"]))
     print("反復候補 %d 件 / 指摘候補 %d 件 / 出力 %s"
           % (len(summary["repeated"]), summary["corrections_total"], args.output))
+    if excluded:
+        print("除外（自動実行） %s" % excluded)
     return 0
 
 

@@ -34,7 +34,8 @@ graph TD
 
    | ツール | 既定の場所 |
    |---|---|
-   | Claude Code | `~/.claude/history.jsonl` |
+   | Claude Code（会話ログ） | `~/.claude/projects/`（配下の `*/*.jsonl`。デスクトップアプリ・Remote Control・プロジェクトのスレッドの発話はここにだけ残る） |
+   | Claude Code（CLI の入力履歴） | `~/.claude/history.jsonl` |
    | Codex | `~/.codex/sessions/`（配下の `**/*.jsonl` と `**/*.jsonl.zst`） |
    | Antigravity CLI（`agy`） | `~/.gemini/antigravity-cli/`（配下の `brain/*/.system_generated/logs/transcript.jsonl`） |
 
@@ -53,11 +54,11 @@ graph TD
 1. スクリプトを実行する。
 
    ```
-   python scripts/extract_history.py --claude-history <history.jsonl> --codex-sessions <sessions ディレクトリ> --antigravity-dir <antigravity-cli ディレクトリ> --days 30 -o work/history-summary.json --dump work/prompts.jsonl
+   python scripts/extract_history.py --claude-projects <projects ディレクトリ> --claude-history <history.jsonl> --codex-sessions <sessions ディレクトリ> --antigravity-dir <antigravity-cli ディレクトリ> --days 30 -o work/history-summary.json --dump work/prompts.jsonl
    ```
 
    H0 で見つからなかった側の引数は付けない。
-2. 標準出力の件数（発話・セッション・反復候補・指摘候補）を控える。
+2. 標準出力の件数（発話・セッション・反復候補・指摘候補・除外した自動実行）を控える。除外の件数は H3 の報告に書く。
 
 **完了条件**: 終了コード 0 で `work/history-summary.json` と `work/prompts.jsonl` ができたこと。
 
@@ -115,22 +116,30 @@ else:
 `scripts/extract_history.py` — H1 で使う。依存は標準ライブラリのみ。ただし Codex の `.jsonl.zst` を読むには、Python 3.14 以降・`zstandard` パッケージ・`zstd` コマンドのどれか1つが要る（この順に探す。Windows では msys2 などの `zstd.exe` が PATH にあれば足りる）。
 
 ```
-python scripts/extract_history.py [--claude-history <history.jsonl>] [--codex-sessions <dir>] [--antigravity-dir <dir>] [--days 30] [-o work/history-summary.json] [--dump work/prompts.jsonl]
+python scripts/extract_history.py [--claude-projects <dir>] [--claude-history <history.jsonl>] [--codex-sessions <dir>] [--antigravity-dir <dir>] [--agy-include-headless] [--days 30] [-o work/history-summary.json] [--dump work/prompts.jsonl]
 ```
 
 | 引数 | 意味 |
 |---|---|
-| `--claude-history` | Claude Code の `history.jsonl`。1行1発話 |
+| `--claude-projects` | Claude Code の会話ログのディレクトリ（`~/.claude/projects`）。プロジェクトのスレッドの wake・relay からは人の発言（`trust="principal"` の message と `author="user"` の cited）だけを取り、コーディネーターの言葉は数えない。自動実行のセッション（`entrypoint` が sdk-cli など、`derived-from` の via が subprocess、作業ディレクトリが scratchpad の下）とサブエージェントは除外し、除外したセッション数を `excluded` に出す |
+| `--claude-history` | Claude Code の `history.jsonl`。1行1発話。CLI で打った分だけ残る |
 | `--codex-sessions` | Codex の `sessions` ディレクトリ。`.jsonl` と `.jsonl.zst` を読む。サブエージェントと `codex exec`（second-opinion の相談・評価の被験者などの自動起動）のセッションは除外する |
-| `--antigravity-dir` | Antigravity CLI の `antigravity-cli` ディレクトリ。会話ごとの `transcript.jsonl` から `<USER_REQUEST>` の中身を取り、作業ディレクトリは `conversation_summaries.db` から引く。`second-opinion` が自動で投げた相談は除外する |
+| `--antigravity-dir` | Antigravity CLI の `antigravity-cli` ディレクトリ。会話ごとの `transcript.jsonl` から `<USER_REQUEST>` の中身を取り、作業ディレクトリは `conversation_summaries.db` から引く。`second-opinion` が自動で投げた相談は除外する。`history.jsonl`（対話モードの入力）があれば、そこに会話 ID が載っていない会話は `agy -p` での委任とみなして除外し、件数を `excluded` に出す |
+| `--agy-include-headless` | `agy -p` の会話も人の発話として数える（自分で `agy -p` を打って使っている場合） |
 | `--days` | 遡る日数。既定 30 |
 | `-o` | 集計結果の JSON。既定 `work/history-summary.json` |
 | `--dump` | 期間内の全発話を JSONL で書き出す先。H2 で語から周辺を検索するときに使う |
 
-スラッシュコマンド・`!` のシェル実行・制御出力は除外し、同じ本文・同じ日の発話は1件に畳む。数字・パス・URL を伏せた発話の先頭24文字が一致し、2セッション以上に出たものを反復候補とする。Antigravity の形式は 2026-10-24 時点の `agy` の `-p` 実行で確かめた。対話モードの会話も同じ場所に残る想定だが未確認なので、対話で使ったのに 0 件なら読み取りの問題として H0 に戻る。Codex は 2026 年の形式（`event_msg` の `item_completed` のうち `item.type=UserMessage`）と旧形式（`user_message`）の両方を読む。`response_item` の role=user と `compacted` は発話の写し・再掲なので読まない。IDE 拡張が付ける「# Context from my IDE setup:」と、@ でファイルを添えたときの「# Files mentioned by the user」の前置きは外し、「## My request:」以降だけを数える（前置きに画像があれば画像付きとする）。Codex Desktop に取り込まれた Claude Code の制御出力（`<task-notification>` 等）も除外する。この形式は 2026-11-25 に実機の履歴で確かめた。壊れた `.zst` は WARN を出して飛ばす。終了コードは 0（集計した）/ 1（期間内の発話が0件）/ 2（引数の指定ミス、または `.jsonl.zst` を展開する手段が無い）。**展開できないときに Codex を0件として扱わない**（2 で止まる）。
+スラッシュコマンド・`!` のシェル実行・制御出力は除外し、同じ本文・同じ日の発話は1件に畳む。数字・パス・URL を伏せた発話の先頭24文字が一致し、2セッション以上に出たものを反復候補とする。Antigravity の形式は 2026-10-24 時点の `agy` の `-p` 実行で確かめた。対話モードで入力した会話は `history.jsonl` に会話 ID 付きで残る（2026-12-21 に確認）ので、これを `-p` での委任との見分けに使う。対話で使ったのに 0 件なら読み取りの問題として H0 に戻る。Claude Code の会話ログの形式（`entrypoint`・`derived-from`・wake と relay の書式）は 2026-12-21 に Claude Code 2.1.336 の実機の記録で確かめた。Codex は 2026 年の形式（`event_msg` の `item_completed` のうち `item.type=UserMessage`）と旧形式（`user_message`）の両方を読む。`response_item` の role=user と `compacted` は発話の写し・再掲なので読まない。IDE 拡張が付ける「# Context from my IDE setup:」と、@ でファイルを添えたときの「# Files mentioned by the user」の前置きは外し、「## My request:」以降だけを数える（前置きに画像があれば画像付きとする）。Codex Desktop に取り込まれた Claude Code の制御出力（`<task-notification>` 等）も除外する。この形式は 2026-11-25 に実機の履歴で確かめた。壊れた `.zst` は WARN を出して飛ばす。終了コードは 0（集計した）/ 1（期間内の発話が0件）/ 2（引数の指定ミス、または `.jsonl.zst` を展開する手段が無い）。**展開できないときに Codex を0件として扱わない**（2 で止まる）。
 
 ## テンプレート
 
 | ファイル | 使うフェーズ |
 |---|---|
 | `assets/templates/history-report.md` | H2・H3。判定表を含む報告書 |
+
+## ハマりどころ
+
+- `~/.claude/history.jsonl` だけを読むと、デスクトップアプリ・Remote Control・スレッドでの発話が丸ごと抜ける（2026-12-21 に 30 日で 3 件、会話ログには約 190 件）→ `--claude-projects` を必ず付ける
+- `claude -p` の評価実行や、別のエージェントが `agy -p` で渡した委任が反復候補の上位を占める（同日に agy 104 件中 98 件が委任）→ `excluded` の件数を見て、除外が効いているかを確かめる
+

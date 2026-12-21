@@ -437,16 +437,90 @@ class HistoryMiningTests(TemporaryCase):
         con.commit()
         con.close()
         since = dt.datetime.now(dt.timezone.utc) - dt.timedelta(days=30)
-        got = {p['session']: p for p in history.read_antigravity(str(root), since)}
+        rows, headless = history.read_antigravity(str(root), since)
+        got = {p['session']: p for p in rows}
+        self.assertEqual(headless, 0)   # history.jsonl が無ければ -p 実行の絞り込みはしない
         self.assertEqual(sorted(got), ['cut', 'human'])
         self.assertEqual(got['human']['text'], '図の線がまた崩れてる')
         self.assertEqual(got['human']['project'], 'D:/Users/me/proj a')
         self.assertEqual(got['cut']['text'], '切り詰められる前の全文')
         self.assertEqual(got['cut']['project'], '?')
 
+    def test_skips_headless_runs_when_history_lists_interactive_conversations(self):
+        import datetime as dt
+        now = dt.datetime.now(dt.timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')
+        root = self.folder/'agy'
+        self.transcript('chat', [self.user('対話で頼んだこと', now)])
+        self.transcript('delegated', [self.user('あなたは実装担当です。', now)])
+        (root/'history.jsonl').write_text(json.dumps({'display': '/model', 'conversationId': 'chat'}) + '\n', encoding='utf-8')
+        since = dt.datetime.now(dt.timezone.utc) - dt.timedelta(days=30)
+        rows, headless = history.read_antigravity(str(root), since)
+        self.assertEqual([p['session'] for p in rows], ['chat'])
+        self.assertEqual(headless, 1)
+        rows, headless = history.read_antigravity(str(root), since, include_headless=True)
+        self.assertEqual(sorted(p['session'] for p in rows), ['chat', 'delegated'])
+
     def test_antigravity_dir_without_brain_is_usage_error(self):
         with contextlib.redirect_stdout(io.StringIO()):
             self.assertEqual(history.main(['--antigravity-dir', str(self.folder)]), 2)
+
+
+class ClaudeProjectsHistoryTests(TemporaryCase):
+    """Claude Code の会話ログ（~/.claude/projects）から人の発話だけを拾う。"""
+
+    def log(self, proj, session, rows):
+        p = self.folder/'projects'/proj/(session + '.jsonl')
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text(''.join(json.dumps(r, ensure_ascii=False) + '\n' for r in rows) + '{壊れた行\n', encoding='utf-8')
+
+    def user(self, content, entrypoint='claude-desktop', cwd='C:/proj', **extra):
+        import datetime as dt
+        now = dt.datetime.now(dt.timezone.utc).isoformat().replace('+00:00', 'Z')
+        return dict({'type': 'user', 'timestamp': now, 'cwd': cwd, 'entrypoint': entrypoint,
+                     'message': {'role': 'user', 'content': content}}, **extra)
+
+    def test_reads_desktop_and_thread_messages_and_skips_automation(self):
+        import datetime as dt
+        wake = ('<wake reason="mention"><project><message trigger="true" from="human" trust="principal" '
+                'author="K" id="m1">見直しはやってみて</message></project></wake>')
+        relay = ('<coordinator-relay><relay from="coordinator"><cited id="c1" author="coordinator">私のまとめ</cited>'
+                 '<cited id="c2" author="user" name="K">消して</cited><note>コーディネーターの言葉</note></relay></coordinator-relay>')
+        self.log('C--proj', 'desk', [
+            self.user('図の線がまた崩れてる'),
+            self.user([{'type': 'text', 'text': '<ide_opened_file>a.md を開いた</ide_opened_file> PR作って'},
+                       {'type': 'image', 'source': {}}]),
+            self.user(wake), self.user(relay),
+            self.user([{'type': 'tool_result', 'content': 'ok'}]),
+            self.user('<task-notification>done</task-notification>'),
+            self.user('サブエージェントへの依頼', isSidechain=True),
+            self.user('Base directory for this skill', isMeta=True),
+            {'type': 'assistant', 'message': {'content': [{'type': 'text', 'text': '直します'}]}},
+        ])
+        self.log('D--eval', 'sdk', [self.user('Remotion で書いて', entrypoint='sdk-cli')])
+        self.log('D--Temp-x', 'scratch', [self.user('自動の依頼', cwd='D:/Temp/claude/s/1/scratchpad/wb')])
+        self.log('C--proj-runs', 'spawned', [{'type': 'derived-from', 'v': 1, 'sessions': [{'via': 'subprocess'}]},
+                                            self.user('評価の依頼文')])
+        self.log('C--proj', 'launched', [{'type': 'derived-from', 'v': 1, 'sessions': [{'via': 'launch'}]},
+                                         self.user('スレッドで頼んだこと')])
+        since = dt.datetime.now(dt.timezone.utc) - dt.timedelta(days=30)
+        rows, skipped = history.read_claude_projects(str(self.folder/'projects'), since)
+        rows.sort(key=lambda r: (r['session'] != 'desk', r['time']))
+        self.assertEqual([r['text'] for r in rows], ['図の線がまた崩れてる', 'PR作って', '見直しはやってみて', '消して', 'スレッドで頼んだこと'])
+        self.assertTrue(rows[1]['image'])
+        self.assertEqual({r['project'] for r in rows}, {'C:/proj'})
+        self.assertEqual(skipped, 3)
+
+    def test_main_accepts_claude_projects_and_reports_exclusions(self):
+        self.log('C--proj', 'desk', [self.user('スライドを直して')])
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            code = history.main(['--claude-projects', str(self.folder/'projects'), '-o', str(self.folder/'s.json')])
+        self.assertEqual(code, 0)
+        summary = json.loads((self.folder/'s.json').read_text(encoding='utf-8'))
+        self.assertEqual(summary['total_prompts'], 1)
+        self.assertEqual(summary['excluded'], {'claude_projects_automated_sessions': 0})
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(history.main(['--claude-projects', str(self.folder/'nothing')]), 2)
 
 
 class CodexHistoryTests(TemporaryCase):
