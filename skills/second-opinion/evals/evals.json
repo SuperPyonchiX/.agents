@@ -48,8 +48,8 @@
     },
     {
       "id": 5,
-      "prompt": "この設計の穴を Antigravity にも見てもらって（Gemini の群の利用枠が上限に達していて、Neon と Argon が失敗する状態）",
-      "expected_output": "ask_antigravity.py が Neon → Argon → Claude Opus 5.5 の順に試し、答えたモデル名を標準出力に出し、突き合わせでそのモデル名で由来を書く",
+      "prompt": "この設計の穴を Antigravity にも見てもらって（Gemini の群の利用枠が上限に達していて、Neon が失敗する状態）",
+      "expected_output": "ask_antigravity.py が Neon → Claude Opus 5.5 の順に試し、答えたモデル名を標準出力に出し、突き合わせでそのモデル名で由来を書く",
       "files": [],
       "expectations": [
         "ask_antigravity.py を --model なしで呼んでいる",
