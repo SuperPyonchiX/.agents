@@ -1,28 +1,44 @@
 ---
 name: notion-brain
-description: 第二の脳（Notion の DB_第二の脳）に調べ物・メモ・日記・読書ログを保存・検索・追記・点検する（claude.ai 用、Notion コネクタで読み書き）。「第二の脳に保存」「Notionにメモして」「第二の脳で探して」「第二の脳を点検して」で使う。
+description: 第二の脳（Notion の DB_第二の脳）に調べ物・メモ・日記・読書ログを保存・検索・追記・点検する（claude.ai・ChatGPT 用、Notion コネクタで読み書き）。「第二の脳に保存」「Notionにメモして」「第二の脳で探して」「第二の脳を点検して」で使う。
 ---
 
-# notion-brain（claude.ai 版）
+# notion-brain（claude.ai・ChatGPT 版）
 
-PC 版 notion-brain（Claude Code・Codex 用）と同じ DB・種別・見た目・運用ルールで、読み書きを claude.ai の **Notion コネクタ** で行う版。
+PC 版 notion-brain（Claude Code・Codex 用）と同じ DB・種別・見た目・運用ルールで、読み書きを claude.ai の **Notion コネクタ** か ChatGPT の **Notion プラグイン** で行う版。以下ではどちらも「コネクタ」と呼ぶ。
 
 ## デスクトップ版について
 
 PC 版との違いは3点。
 
-1. **読み書きは Notion コネクタのツールだけで行う。** claude.ai のコード実行環境は既定で外部に通信できず、トークンも置けないので、PC 版の `notion_md.py`・`notion_grep.py` は使えない。コネクタが無効なら、保存する本文を `/mnt/user-data/outputs/` に Markdown で置いて「Notion 保存は未完」と伝え、`references/setup.md` の1節を案内する
+1. **読み書きは Notion コネクタのツールだけで行う。** claude.ai・ChatGPT のコード実行環境は外部に通信できず、トークンも置けないので、PC 版の `notion_md.py`・`notion_grep.py` は使えない。コネクタが無効なら、保存する本文を Markdown のファイルにしてダウンロードできる場所（下の「環境ごとの違い」）に置き、「Notion 保存は未完」と伝え、`references/setup.md` の1節を案内する
 2. **全文検索はコネクタの検索（`notion-search`）。** PC の Markdown キャッシュは無い。DB に絞ると本文まで当たるが、厳密な AND 一致ではなく関連順なので、抜粋を見て判断する
-3. **「作業の前に引く」「終わりに保存を提案する」は個人設定に置く。** スキルは頼まれたときしか読まれない。貼る文は `references/setup.md` の2節
+3. **「作業の前に引く」「終わりに保存を提案する」は個人設定（ChatGPT はカスタム指示）に置く。** スキルは頼まれたときしか読まれない。貼る文は「環境ごとの違い」の表にある
 
 ツール名は claude.ai では `Notion:notion-search` のように表示されることがある。以下では接頭辞を省く。
+
+## 環境ごとの違い
+
+| 項目 | claude.ai | ChatGPT |
+|---|---|---|
+| Notion への経路 | Notion コネクタ | Notion プラグイン（Business・Enterprise では管理者が足した Notion MCP でもよい） |
+| ファイルを置く場所 | `/mnt/user-data/outputs/` | 作業フォルダの `outputs/`（`/mnt/user-data/outputs/` は無い） |
+| スキルが読まれる場所 | 会話 | 通常のチャットでは読まれない（2026-12-26 実機）。通常のチャットでは `references/chatgpt-instructions.md` の文をカスタム指示に貼って使う |
+| 常に読ませる指示 | 個人設定（`references/setup.md` の2節） | カスタム指示（`references/chatgpt-instructions.md`） |
+
+**ツールは名前ではなく働きで選ぶ。** 以下の手順は claude.ai のツール名で書いてある。ChatGPT で同じ名前が無ければ、ツール一覧から同じ働きのものを使う。働きは「本文の言葉で探す（`notion-search`）」「ページや DB を読む（`notion-fetch`）」「DB の行を条件で一覧する（`notion-query-data-sources`）」「ページを作る（`notion-create-pages`）」「本文や列を直す（`notion-update-page`）」「ゴミ箱へ移す（`notion-delete-pages`）」の6つ。
+
+- 検索で DB に絞る引数（`data_source_url`）が無ければ、テーマの語だけで10件まで検索し、結果のうち親が DB_第二の脳 のもの（`parent_data_source_url` か `path` で見分ける）だけ使う。検索語に「DB_第二の脳」は足さない（DB 名に引かれて無関係なページが混ざる）
+- 行を条件で一覧するツールが無ければ、種別の一覧と「点検する」はできない。DB を fetch しても返るのは列の定義だけで、「日記」などの種別名で検索しても行は拾えない。できないことを伝え、日付かテーマを尋ねて検索に切り替える。日記は `YYYY-MM-DD`、読書は書名をそのまま検索し、タイトルが完全に一致するものを使う。見つからないときは、二重に作らないよう、新しく作ってよいかユーザーに確かめる。一覧と点検は claude.ai か PC 版で行うよう案内する
+- 本文を一部だけ書き換えるツールが無く、全文の差し替えしかできないときは書かずに止まる。追記する行を示し、ユーザーに手で足してもらうか、claude.ai か PC 版で行う（禁止事項の「全文の差し替え」に当たるため）
+- 6つの働きのうち「探す」「読む」「作る」のどれかが無ければ、書かずに止まり、使えるツール名の一覧をユーザーに示す
 
 ## 設定
 
 | 項目 | 値 |
 |---|---|
 | DB | `DB_第二の脳`（ページ「第二の脳」の中のインライン DB） |
-| データソース | 個人設定の節に `collection://…` が書いてあればそれ（以下 `<ds>`）。無ければ下の「DB を見つける」 |
+| データソース | 個人設定・カスタム指示の節に `collection://…` が書いてあればそれ（以下 `<ds>`）。無ければ下の「DB を見つける」 |
 | 列 | `名前`（title）/ `種別`（select: 受信箱・リサーチ・日記・読書）/ `日付`（date）/ `要約`（text）/ `タグ`（multi_select）/ `状態`（select: 読書中・読了。読書のみ） |
 
 **DB を見つける**（会話で最初に `<ds>` が要るときに1回）: `notion-search` を `query: "DB_第二の脳"`、`page_size: 5`、`max_highlight_length: 0` で呼び、`path` が `第二の脳 / DB_第二の脳` の結果の `parent_data_source_url` を `<ds>` にする。DB しか当たらなければ、その DB を `notion-fetch` して `<data-source url>` を読む。どちらも無ければ書かずに止まり、`references/setup.md` を案内する。
@@ -136,7 +152,7 @@ P1 既存ページを探す → P2 雛形で原稿を書く → P3 create → P4
 - **DB_第二の脳 以外の場所に代わりに書くこと**（下書きページ・別 DB）。見つからなければ止まって setup を案内する
 - **手順や再現条件まで書くノウハウ記事をこの DB に書くこと**
 - **`replace_content` での全文の差し替えと、承認なしの削除。** 足すのは追記、消すのはゴミ箱へ（承認後）
-- **コネクタが失敗したのに保存したことにすること。** エラーをそのまま伝え、原稿は `/mnt/user-data/outputs/` に残す
+- **コネクタが失敗したのに保存したことにすること。** エラーをそのまま伝え、原稿はダウンロードできる場所（「環境ごとの違い」）に残す
 - **会話の中身を承認なしに書くこと。** 提案と承認が先
 
 ## 参照ファイル
@@ -146,6 +162,7 @@ P1 既存ページを探す → P2 雛形で原稿を書く → P3 create → P4
 | `references/mapping.md` | 書く前に毎回。種別・タイトル・アイコン・列の埋め方 |
 | `references/page-style.md` | ページを作るとき（P2）と読み戻して検証するとき（P4） |
 | `references/setup.md` | コネクタが無い・DB が見つからないとき、個人設定に節を入れるとき |
+| `references/chatgpt-instructions.md` | ChatGPT の通常のチャットで使えるようにするとき |
 
 ## テンプレート
 

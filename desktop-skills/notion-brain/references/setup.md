@@ -1,4 +1,4 @@
-# claude.ai での準備
+# claude.ai・ChatGPT での準備
 
 DB_第二の脳 は PC 版のセットアップで作ってある前提。無いときは PC 版 notion-brain の `references/setup.md` で作る（このスキルでは作らない）。
 
@@ -6,11 +6,13 @@ DB_第二の脳 は PC 版のセットアップで作ってある前提。無い
 
 claude.ai の 設定 > コネクタ で Notion を接続し、DB_第二の脳 があるワークスペースを許可する。会話の「+」> コネクタで Notion がオンになっていることも確かめる。コード実行（設定 > 機能の「コード実行とファイル作成」）はスキルを使うために必要。
 
+ChatGPT では Notion のプラグインを追加し、DB_第二の脳 があるワークスペースを許可する（Notion ヘルプ「Use Notion pages in ChatGPT」、2026-11 公開）。組織で使っている ChatGPT では、管理者がプラグインを許可していないと追加できない。ChatGPT Business・Enterprise は、管理者が Notion MCP（`https://mcp.notion.com/mcp`）をカスタム MCP として足す方法もある。プラグインで使えるツールの名前と働きは 2026-12 時点で確かめていない。最初の1回は「第二の脳で〇〇を探して」で検索・読み込みが動くことを確かめてから、保存を頼む。
+
 使える `タグ` の選択肢（2026-12-05 時点）: trading・knowledge・dev・MT5・機械学習・ポートフォリオ・AI・EA・FX・EA開発・入力監査・second-opinion・MQL5・バックテスト・finance。ここに無いタグは `references/mapping.md` の「新しいタグを足すとき」に従う。
 
 ## 2. 個人設定に読み書きの節を入れる
 
-スキルは頼まれたときしか読まれない。作業の前に引かせ、終わりに保存を提案させるには、常に読まれる claude.ai の 設定 > 一般 >「Claude に考慮してほしい個人設定」（Personal preferences）に下の節を足す。PC の共通指示（PC 版 setup.md の5節）と同じ役目で、claude.ai 向けに短くしたもの。
+スキルは頼まれたときしか読まれない。作業の前に引かせ、終わりに保存を提案させるには、常に読まれる claude.ai の 設定 > 一般 >「Claude に考慮してほしい個人設定」（Personal preferences）に下の節を足す。ChatGPT では下の節ではなく `chatgpt-instructions.md` の文を使う（通常のチャットではスキルが読まれないため）。PC の共通指示（PC 版 setup.md の5節）と同じ役目で、claude.ai 向けに短くしたもの。
 
 `<ds>` には DB_第二の脳 のデータソース（`collection://` で始まる）を入れる。書いておくとスキルが DB を探す検索を1回省ける。分からなければ行ごと消してよい。
 
@@ -24,4 +26,4 @@ claude.ai の 設定 > コネクタ で Notion を接続し、DB_第二の脳 �
 
 ## 3. スキルを上げる
 
-リポジトリの `upload/claude-ai/notion-brain.zip` を claude.ai の Customize > Skills >「+」> Upload a skill から上げる。作り直しは `python tools/pack_skill.py --upload`。
+リポジトリの `upload/claude-ai/notion-brain.zip` を claude.ai の Customize > Skills >「+」> Upload a skill から上げる。ChatGPT は `upload/chatgpt/notion-brain.zip` をデスクトップアプリの Skills から上げる。ただし通常のチャットでは読まれないので、そこで使うなら `chatgpt-instructions.md` の文を貼る。作り直しは `python tools/pack_skill.py --upload`。

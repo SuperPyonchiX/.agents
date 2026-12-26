@@ -200,7 +200,7 @@ claude.ai（Web・デスクトップアプリ）と Microsoft 365 Copilot は、
 | `drawio-diagram` | desktop-skills | 両方 | draw.io Desktop の代わりに `render_preview.py` で確認用の SVG・PNG を描き、`check_layout.py` で検査する。成果物は .drawio と spec.json |
 | `markdown-doc` | desktop-skills | 両方 | mermaid.min.js（v11、MIT）を同梱し、Python 版の Playwright でも描けるようにした。依存は既定で入れない |
 | `workflow-skill-architect` | desktop-skills | 両方 | 載せ先を最初に決め、`check_platform.py` で制約を検査し、`pack_desktop_skill.py` で zip にする。発火の確認は確認シート |
-| `notion-brain` | desktop-skills | claude.ai | 読み書きを claude.ai の Notion コネクタで行う（PC のスクリプトと全文検索キャッシュは使わない）。検索は DB に絞って件数と抜粋を小さくする。作業前の検索と終わりの保存提案は claude.ai の個人設定に貼る節で行う |
+| `notion-brain` | desktop-skills | claude.ai・ChatGPT | 読み書きを claude.ai の Notion コネクタか ChatGPT の Notion プラグインで行う（PC のスクリプトと全文検索キャッシュは使わない）。検索は DB に絞って件数と抜粋を小さくする。作業前の検索と終わりの保存提案は claude.ai の個人設定に貼る節で行う。ChatGPT の通常のチャットではスキルが読まれないので、`references/chatgpt-instructions.md` の文をカスタム指示に貼る |
 | `japanese-prose-polish` | skills | M365（claude.ai は導入済み） | なし |
 | `implementation-plan-grill` | skills | M365 | なし |
 | `logical-communication` | skills | 両方 | なし（文章と標準ライブラリだけで動くので全環境で同じもの） |
@@ -223,7 +223,7 @@ upload/
 - M365 Copilot: Agents > More agents > Add の横の一覧 > Upload skill から1本ずつ上げる
 - claude.ai: Customize > Skills > 「+」> Upload a skill から1本ずつ上げる。同名のスキルがあれば先に削除する
 - Gemini アプリ: スキル画面からアップロードする。スクリプト入りのスキルは Task モードでだけ動く（Chat モードではブロックされる）。Task モードには python-pptx・LibreOffice・Pillow・Chromium・Node・和文フォントがあり、Python 版 Playwright と PyMuPDF は無く、通信は無い（2026-12-06 実機）。同梱フォントの字の一覧（`*.chars.txt`）が入っているとセキュリティスキャンで失敗するので、`--target gemini` はフォントの2ファイルを外す。`.cjs`・`.mjs` もファイル形式で弾かれるので外す（markdown-doc の mermaid 描画は Python 版の経路になるが、Gemini には Python 版 Playwright が無いので図の検査はできない。2026-12-06 実機で確認）
-- ChatGPT: デスクトップアプリの Skills からアップロードする。スキルが読まれるのは Work モードだけ（Chat モードでは読まれない）。python-pptx・LibreOffice・Chromium・和文フォントがあり、通信は無い（2026-12-06 実機）。notion-brain は Notion コネクタのツール名を確かめていないので載せていない
+- ChatGPT: デスクトップアプリの Skills からアップロードする。スキルが読まれるのは Work モードだけ（Chat モードでは読まれない）。python-pptx・LibreOffice・Chromium・和文フォントがあり、通信は無い（2026-12-06 実機）。notion-brain は Notion プラグインで読み書きする（プラグインのツール名は未確認なので、名前ではなく働きでツールを選ばせている）。通常のチャットで読まれないことは 2026-12-26 にも確かめた
 
 どのスキルを固めるかは `desktop-skills/upload.json` に書く。スキル（`skills/` か `desktop-skills/`）を直したら、作り直してスキルと一緒にコミットする。zip の中の時刻は固定しているので、中身が変わらなければ zip も変わらない。
 
