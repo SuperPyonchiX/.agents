@@ -50,6 +50,7 @@ PDF = ROOT/'skills/operate-pdf'
 HAS_PYPDF = importlib.util.find_spec('pypdf') is not None
 HAS_PDFIUM = importlib.util.find_spec('pypdfium2') is not None and importlib.util.find_spec('PIL') is not None
 DRAWIO = ROOT/'skills/drawio-diagram'
+SLIDES = ROOT/'skills/visual-pptx-slides'
 mermaid_check = load('check_mermaid', 'markdown-doc/scripts/check_mermaid.py')
 
 
@@ -2408,6 +2409,179 @@ class MermaidCheckTests(TemporaryCase):
                 patch.object(mermaid_check.shutil, 'which', return_value=None), contextlib.redirect_stdout(out):
             self.assertEqual(mermaid_check.main(), 2)
         self.assertIn('Node.js', out.getvalue())
+
+
+@unittest.skipUnless(HAS_PPTX, 'python-pptx が無い')
+class SlideLayoutTests(TemporaryCase):
+    """visual-pptx-slides: 文字と線・箱の重なりの検査と、読みにくい改行の自動の直し"""
+    ENV = dict(os.environ, PYTHONIOENCODING='utf-8', PYTHONDONTWRITEBYTECODE='1', SLIDE_SKILL_DIR=str(SLIDES))
+
+    def run_py(self, *args):
+        r = subprocess.run([sys.executable, *map(str, args)], capture_output=True, text=True, encoding='utf-8',
+                           cwd=self.folder, env=self.ENV)
+        self.assertNotIn('Traceback', r.stderr, r.stderr)
+        return r
+
+    def build(self, body, name='deck.pptx'):
+        """1枚の本文だけを書いて、できた pptx のパスを返す"""
+        self.file('one.py', 'import os, sys\nsys.path.insert(0, os.path.join(os.environ["SLIDE_SKILL_DIR"], "scripts"))\n'
+                  'from navy_parts import *\nfrom diagram_core import *\nsetup(series="検査", tabs=None)\n'
+                  'cover("検査", "見出し", "副題", chapters=[])\ns = frame("章", "主張の見出し", lead="説明")\nc = Canvas("navy")\n'
+                  + body + f'\nc.to_pptx(s)\nfinish(os.path.abspath("{name}"))\n')
+        r = self.run_py(self.folder/'one.py')
+        self.assertEqual(r.returncode, 0, r.stderr)
+        return self.folder/name
+
+    def codes(self, deck):
+        out = deck.with_suffix('.json')
+        self.run_py(SLIDES/'scripts/check_deck.py', deck, '--json', out)
+        found = json.loads(out.read_text(encoding='utf-8'))['issues']
+        return sorted({(f['level'], f['code'], f['slide']) for f in found if f['code'] != 'DENSE'})
+
+    def test_text_crossed_by_lines_and_boxes_is_error(self):
+        # 直す前は、この2枚のはみ出しと線の重なりを1件も指摘しなかった
+        for f in ('build_deck.py', 'outline.md'):
+            self.file(f, (SLIDES/'evals/files/fix-layout'/f).read_text(encoding='utf-8'))
+        self.run_py(self.folder/'build_deck.py')
+        self.assertEqual(self.codes(self.folder/'out/deck.pptx'),
+                         [('ERROR', 'OVERFLOW', 3), ('ERROR', 'OVERFLOW', 4), ('ERROR', 'OVERLAP', 4)])
+
+    def test_intended_line_can_be_named_out_of_the_check(self):
+        text = 'c.text(3, 3, 4, 0.4, "取り消した項目", 16)\n'
+        for name, found in (('L:strike', [('ERROR', 'OVERLAP', 2)]), ('X:strike', [])):
+            deck = self.build(text + f'c.line(3, 3.2, 5, 3.2, color="warn", lw=2, name="{name}")')
+            self.assertEqual(self.codes(deck), found, name)
+
+    def test_symbol_outside_console_code_page_does_not_stop_the_check(self):
+        # 指摘に引いた ✓ が cp932 で書けずに落ち、前の周の合格の記録が残っていた
+        deck = self.build('c.text(3, 3, 4, 0.4, "✓ 確かめた項目", 16)\nc.line(3, 3.2, 5, 3.2, color="warn", lw=2)')
+        out = self.file('check.json', '{"status": "ok", "errors": 0}')
+        r = subprocess.run([sys.executable, str(SLIDES/'scripts/check_deck.py'), str(deck), '--json', str(out)],
+                           capture_output=True, env=dict(self.ENV, PYTHONIOENCODING='cp932'))
+        self.assertNotIn(b'Traceback', r.stderr)
+        self.assertEqual(json.loads(out.read_text(encoding='utf-8'))['status'], 'error')
+
+    def test_bundled_examples_and_template_have_no_findings(self):
+        from concurrent.futures import ThreadPoolExecutor
+        made = {SLIDES/f'assets/examples/navy_{n}_deck.py': f'out/{n}_deck.pptx' for n in ('diagram', 'genai', 'mechanism')}
+        # 雛形は自分のあるフォルダに書き出すので、写してから走らせる
+        template = self.file('build_deck.py', (SLIDES/'assets/templates/build_deck_navy.py').read_text(encoding='utf-8'))
+        made[template] = 'out/deck.pptx'
+
+        def one(item):
+            self.run_py(item[0])
+            return item[0].name, self.codes(self.folder/item[1])
+        with ThreadPoolExecutor() as pool:
+            for name, found in pool.map(one, made.items()):
+                self.assertEqual(found, [], name)
+
+    def test_only_unreadable_breaks_are_changed(self):
+        sys.path.insert(0, str(SLIDES/'scripts'))
+        self.addCleanup(sys.path.remove, str(SLIDES/'scripts'))
+        import textmetrics as tm
+        bad = '× 効いているか分からない'
+        lines = tm.wrap_lines(bad, 14, 2.1, True)
+        self.assertLessEqual(len(lines[-1]), 2)      # 直さなければ「ない」だけが次の行に落ちる
+        fixed = tm.tidy(bad, 14, 2.1, True)
+        self.assertEqual(fixed.replace('\v', ''), bad)
+        self.assertEqual(fixed.count('\v') + 1, len(lines))
+        for ok in ('大事な指示が埋もれる', '手で入れた\n改行', '[[強調]]が効いているか分からない'):
+            self.assertEqual(tm.tidy(ok, 14, 2.1, True), ok)
+        # 幅がちょうど同じだと PowerPoint は折り返す。計算も同じにしないと「C / R」を見逃す
+        self.assertEqual(tm.wrap_lines('CR', 12, tm.text_w('CR', 12)), ['C', 'R'])
+
+    def test_added_break_and_underscore_face_are_not_reported_as_hand_edits(self):
+        from pptx import Presentation
+        deck = self.build('c.rect(3, 3, 2.0, 0.8, fill="panel", line="primary", text="効いているか分からない\\nSpeed_Set", size=14)')
+        prs = Presentation(str(deck))
+        shape = next(x for x in prs.slides[1].shapes if x.has_text_frame and 'Speed_Set' in x.text_frame.text)
+        self.assertIn('\v', shape.text_frame.text)
+        faces = {r.font.name for p in shape.text_frame.paragraphs for r in p.runs if r.text == '_'}
+        self.assertEqual(faces, {'Segoe UI'})
+        for p in shape.text_frame.paragraphs:      # 前の版で作った pptx（自動の改行が無い）と比べても違いにしない
+            for br in p._p.findall('{http://schemas.openxmlformats.org/drawingml/2006/main}br'):
+                p._p.remove(br)
+        old = self.folder/'old.pptx'
+        prs.save(str(old))
+        r = self.run_py(SLIDES/'scripts/diff_deck.py', deck, old)
+        self.assertNotIn('TEXT', r.stdout)
+        shape.text_frame.paragraphs[0].add_line_break()      # 手で入れた改行（Shift+Enter）は違いに出し、build_deck.py での書き方で見せる
+        shape.text_frame.paragraphs[0].add_run().text = '追記'
+        prs.save(str(old))
+        r = self.run_py(SLIDES/'scripts/diff_deck.py', deck, old)
+        self.assertIn(r'\v追記', r.stdout)
+
+    def test_components_do_not_overlap_themselves(self):
+        # 差し戻しの線が書類の札を、成果物の箱が最後の工程を、見出しが補足を、枠の札が条件を隠していた
+        flow = """
+def flow(who, loop, output=None):
+    names = ["要求を\\n整理する", "自動で\\n検査", "設計書を\\n作る", "結果を\\n確認", "差分を\\nまとめる", "テストを\\n作る"]
+    lane_flow(c, MX, BY, CW, BH, [(o, f"{i} {n}") for i, (o, n) in enumerate(zip(who, names), 1)],
+              artifacts=[("承認済み", {"人": "h", "AI": "a", "機械": "m"}[o]) for o in who[:-1]], output=output, loop=loop)
+"""
+        cases = {
+            '差し戻しが隣の札を貫く': 'flow(["人", "AI", "人", "機械", "人", "AI"], (3, 1, "NGならAIが直す"), "成果物\\n一式")',
+            '隣り合う札が重なる': 'flow(["人", "機械", "人", "機械", "人"], (4, 3, "NGならAIが直す"), "完成")',
+            '差し戻しが札の列を貫く': 'flow(["AI", "機械", "AI", "人"], (4, 1, "NG"), "完成")',
+            '最後の工程が一番下の帯': 'flow(["人", "機械", "AI", "人", "機械"], (4, 2, "NG"), "成果物\\n一式")',
+            'ガント6行': 's.gantt([(0, "4月"), (.5, "10月")], [{"label": "準備", "sub": "環境と手本", "bars": [(i * .1, i * .1 + .4, "環境づくり", "solid")]} for i in range(6)], now=.3, now_label="いま")',
+            'マトリクス6行': 's.matrix(["速さ", "費用"], [{"label": f"{k}案", "sub": "自動生成", "cells": {0: "◎"}} for k in "ABCDEF"])',
+            '棒グラフの基準線': 's.bar_ranking([("レビュー", 60), ("静的解析", 41), ("単体テスト", 40), ("結合テスト", 12)], highlight=0, highlight_text="ここを減らす", baseline=41, baseline_label="中央値 41分")',
+            '3系列の値': 's.column_compare([(k, [10, 24, 96]) for k in ("設計", "実装", "テスト", "調査")], [("前", "tertiary"), ("後", "primary"), ("目標", "primary_soft")], fmt="{:g}件")',
+            '枠の中の ref と入れ子': 'sequence(c, MX, 1.6, CW, 5.3, lifelines=["VehicleApp", "SpeedCtrl", "CanIf"], rows=[("call", 0, 1, "Init()"), ("call", 0, 1, "Get()"), ("ref", 0, 2, "送信リトライ（図 3-4）"), ("ref", 0, 2, "別の図"), ("self", 2, "カウンタを +1 する"), ("ret", 1, 0, "ack")], frags=[("alt", "初期化済み", 1, 4, [(2, "未初期化")]), ("opt", "result≠kOk", 2, 2)])',
+        }
+        body = flow
+        for call in cases.values():
+            body += ('c.to_pptx(s)\ns = frame("章", "次の図"); c = Canvas("navy")\n' if body != flow else '') + call + '\n'
+        deck = self.build(body)
+        names = dict(enumerate(cases, 2))
+        self.assertEqual([(names[f[2]], *f[:2]) for f in self.codes(deck)], [])
+
+    def test_text_leaving_the_box_or_the_place_under_it_is_error(self):
+        deck = self.build('panel(s, MX, BY, 3.0, 1.2, "見出し", kind="white")\n'
+                          's.text(MX + 0.2, BY + 0.5, 2.6, 0.6, "目的を1行で書く\\n守ることは3つまで\\n出力の名前を決める\\n確かめ方を書く", size=14)\n'
+                          's = frame("章", "要点帯が2行", band="完了条件を測れる形で先に決めておけば、AIは自分で検査して直せるので、人は最後の判断だけに集中して時間を使える")\n'
+                          's = frame("章", "箱の下に隠れる")\nc.text(3, 3, 2, 0.4, "隠れる文字", 14)\nc.rect(2.8, 2.9, 3, 0.8, fill="panel", line="primary")\n'
+                          'c.to_pptx(s)\ns = frame("章", "丸の角は空いている")\nc = Canvas("navy")\nc.ellipse(4, 3.5, 2, 2, fill="ai_soft")\nc.text(4.8, 2.52, 2, 0.3, "丸の外の説明", 12)')
+        self.assertEqual(self.codes(deck), [('ERROR', 'OVERFLOW', 2), ('ERROR', 'OVERFLOW', 3), ('ERROR', 'OVERLAP', 4)])
+
+    def test_unusual_shapes_do_not_stop_the_check(self):
+        from pptx import Presentation
+        from pptx.util import Inches
+        deck = self.build('c.text(3, 3, 4, 0.4, "ふつうの文字", 14)')
+        prs = Presentation(str(deck))
+        shapes = prs.slides[1].shapes
+        lost, turned = (shapes.add_textbox(Inches(8), Inches(y), Inches(2), Inches(0.4)) for y in (3, 5))
+        for shp, text in ((lost, '位置が無い'), (turned, '回した文字')):
+            shp.text_frame.text = text
+        lost._element.spPr.remove(lost._element.spPr.find('{http://schemas.openxmlformats.org/drawingml/2006/main}xfrm'))
+        turned.rotation = 30
+        turned.text_frame.paragraphs[0]._p.addprevious(turned._element.makeelement('comment', {}))
+        turned._element.txBody.remove(turned._element.txBody.find('comment'))
+        prs.save(str(deck))
+        self.assertEqual({f for f in self.codes(deck) if f[1] == 'UNCHECKED'}, {('WARN', 'UNCHECKED', 2)})
+
+    def test_source_links_stay_on_their_words(self):
+        # _ だけ書体を替えるために文字を分けたら、リンクが1つずつ後ろの語にずれた
+        from pptx import Presentation
+        deck = self.build('s = frame("章", "出典", source=[("build_deck.py の書き方", "https://example.com/build"), ("／", None), ("AGENTS.md", "https://example.com/agents")])')
+        shape = next(x for x in Presentation(str(deck)).slides[2].shapes if x.name == 'SOURCE')
+        linked = {}
+        for r in shape.text_frame.paragraphs[0].runs:
+            linked[r.hyperlink.address] = linked.get(r.hyperlink.address, '') + r.text
+        self.assertEqual({k: v for k, v in linked.items() if k},
+                         {'https://example.com/build': 'build_deck.py の書き方', 'https://example.com/agents': 'AGENTS.md'})
+
+    def test_break_only_change_is_listed_apart(self):
+        text = 'c.rect(3, 3, 3.0, 0.9, fill="panel", line="primary", text="{}", size=14)'
+        base, hand, space = (self.build(text.format(t), f'{n}.pptx') for n, t in (
+            ('base', 'use GitHub Copilot'), ('hand', 'use\\vGitHub Copilot'), ('space', 'use GitHubCopilot')))
+        diff = lambda *a: self.run_py(SLIDES/'scripts/diff_deck.py', *a)
+        for a, b, code, kind in ((base, hand, 1, 'BREAK 1'), (hand, base, 0, '0'), (base, space, 1, 'TEXT 1')):
+            r = diff(a, b)
+            self.assertEqual((r.returncode, r.stdout.strip().splitlines()[-1]), (code, f'件数: {kind}'))
+        self.assertEqual(diff(base, hand, '--allow', '9').returncode, 0)      # 変えていないスライドの確認では、改行だけの違いを数えない
+        self.assertEqual(diff(base, space, '--allow', '9').returncode, 1)
 
 
 if __name__ == '__main__':

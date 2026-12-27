@@ -20,6 +20,8 @@
 出る違い:
     SLIDE_ADDED / SLIDE_DELETED / SLIDE_MOVED   スライドの追加・削除・並べ替え
     TEXT      図形の文字（表はセルを | でつないだもの）
+    BREAK     文字は同じで、比べる側にだけ段落の中の改行がある。基準の側にだけある改行は、作り直したときに自動で入った
+              もの（textmetrics.tidy）なので違いに数えない
     NOTES     ノート
     MOVED     位置（--tol インチを超えたとき。既定 0.02）
     RESIZED   大きさ（同上）
@@ -27,7 +29,7 @@
     FORMAT    文字は同じで、文字の大きさ・太字・色が違う
     SHAPE_ADDED / SHAPE_DELETED   図形の追加・削除（画像・グラフなどもここ。--extract を付けると足された画像を書き出す）
     ページ番号（図形名 PAGE）の文字は比べない。枚数が変わると全スライドで変わるため
-    UNEXPECTED  --allow を付けたとき、許したスライド以外に違いがある（上のどれかに重ねて出る）
+    UNEXPECTED  --allow を付けたとき、許したスライド以外に違いがある（上のどれかに重ねて出る。BREAK だけなら付かない）
 
 終了コード:
     0 = 違いなし（--allow を付けたときは、許したスライドの外に違いなし）
@@ -78,10 +80,38 @@ def _text(shp):
     return None
 
 
+def _plain(t):
+    """段落の中の改行を取る。英語の語の間の改行は空白に戻す。"""
+    return re.sub(r"(?<=[!-~])(?<![/_-])\v(?=[!-~])", " ", t or "").replace("\v", "")
+
+
+def _gaps(t):
+    """[(字, その前にある空白と段落の中の改行), ...]"""
+    out, gap = [], ""
+    for ch in (t or "") + "\0":
+        if ch in " \v":
+            gap += ch
+        else:
+            out.append((ch, gap))
+            gap = ""
+    return out
+
+
+def _text_change(old, new):
+    """文字の違いの種類。None = 同じ（基準にだけある改行も）、"BREAK" = 比べる側にだけ改行がある、"TEXT" = 文字が違う。"""
+    a, b = _gaps(old), _gaps(new)
+    if [c for c, _ in a] != [c for c, _ in b]:
+        return "TEXT"
+    diff = [(p, q) for (_, p), (_, q) in zip(a, b) if p != q]
+    if any("\v" not in p + q for p, q in diff):      # 空白を足した・消した
+        return "TEXT"
+    return "BREAK" if any("\v" not in p for p, q in diff) else None
+
+
 def _runsig(shp):
     """文字の見た目の要約（大きさ・太字・色を連の順に）。"""
     if not (getattr(shp, "has_text_frame", False) and shp.has_text_frame):
-        return None
+        return []
     sig = []
     for p in shp.text_frame.paragraphs:
         for r in p.runs:
@@ -132,7 +162,8 @@ def load(path):
         if title is None:
             title = next((s["text"] for s in shapes if s["text"]), "")
         notes = sl.notes_slide.notes_text_frame.text if sl.has_notes_slide else ""
-        slides.append({"index": i, "title": (title or "").strip(), "shapes": shapes, "notes": notes})
+        slides.append({"index": i, "title": _plain(title).strip(), "key": re.sub(r"[ \v]", "", title or ""),
+                       "shapes": shapes, "notes": notes})
     return slides
 
 
@@ -147,8 +178,8 @@ def sha256(path):
 # ---- スライドの対応づけ -------------------------------------------------------
 def align_slides(a, b):
     """[(base_slide or None, edited_slide or None)] を返す。"""
-    ta = [s["title"] for s in a]
-    tb = [s["title"] for s in b]
+    ta = [s["key"] for s in a]
+    tb = [s["key"] for s in b]
     pairs, dels, adds = [], [], []
     for op, i1, i2, j1, j2 in difflib.SequenceMatcher(None, ta, tb, autojunk=False).get_opcodes():
         if op == "equal" or op == "replace":
@@ -164,7 +195,7 @@ def align_slides(a, b):
     # 削除と追加でタイトルが同じものは並べ替え
     moved = []
     for d in list(dels):
-        hit = next((x for x in adds if x["title"] and x["title"] == d["title"]), None)
+        hit = next((x for x in adds if x["key"] and x["key"] == d["key"]), None)
         if hit:
             dels.remove(d)
             adds.remove(hit)
@@ -186,7 +217,7 @@ def _keyed(shapes):
 
 
 def _clip(t, n=60):
-    t = (t or "").replace("\n", "⏎")
+    t = (t or "").replace("\v", "\\v").replace("\n", "⏎")      # \v は段落の中の改行（Shift+Enter と、自動で入った改行）
     return t if len(t) <= n else t[:n] + "…"
 
 
@@ -194,7 +225,7 @@ def _src_lines(src_lines, old):
     """build_deck.py で、変更前の文字が書かれていそうな行番号を返す。"""
     if not src_lines or not old:
         return []
-    frags = [f.strip() for f in re.split(r"[\n|]", old) if f.strip()]
+    frags = [f.strip() for f in re.split(r"[\n\v|]", old) if f.strip()]
     if not frags:
         return []
     frag = max(frags, key=len)[:14]
@@ -227,7 +258,7 @@ def diff_slide(a, b, tol, src_lines):
         p = ka[k]
         for kk in only_b:
             q = kb[kk]
-            same = (p["text"] or "").strip() and p["text"] == q["text"] or (p["kind"] == q["kind"] == "PICTURE")
+            same = (p["text"] or "").strip() and _text_change(p["text"], q["text"]) != "TEXT" or (p["kind"] == q["kind"] == "PICTURE")
             if same and abs(p["x"] - q["x"]) <= NEAR and abs(p["y"] - q["y"]) <= NEAR:
                 pairs.append((p, q))
                 only_a.remove(k)
@@ -235,13 +266,13 @@ def diff_slide(a, b, tol, src_lines):
                 break
     for p, q in pairs:
         name = p["name"] if p["name"] == q["name"] else f"{p['name']}→{q['name']}"
-        if p["name"] == "PAGE" and q["name"] == "PAGE":
-            pass   # ページ番号（i / n）は枚数が変わると全スライドで変わる。finish() が付け直すので比べない
-        elif (p["text"] or "") != (q["text"] or ""):
-            ch.append({"type": "TEXT", "shape": name, "old": p["text"], "new": q["text"],
-                       "src_lines": _src_lines(src_lines, p["text"])})
-        elif p["runs"] != q["runs"]:
-            ch.append({"type": "FORMAT", "shape": name, "text": p["text"]})
+        if not p["name"] == q["name"] == "PAGE":   # ページ番号（i / n）は枚数が変わると全スライドで変わる。finish() が付け直すので比べない
+            t = _text_change(p["text"], q["text"])
+            if t:
+                ch.append({"type": t, "shape": name, "old": p["text"], "new": q["text"],
+                           "src_lines": _src_lines(src_lines, p["text"])})
+            if t != "TEXT" and p["runs"] != q["runs"]:
+                ch.append({"type": "FORMAT", "shape": name, "text": p["text"]})
         if abs(p["x"] - q["x"]) > tol or abs(p["y"] - q["y"]) > tol:
             ch.append({"type": "MOVED", "shape": name, "old": [p["x"], p["y"]], "new": [q["x"], q["y"]]})
         if abs(p["w"] - q["w"]) > tol or abs(p["h"] - q["h"]) > tol:
@@ -315,7 +346,8 @@ def run_diff(args):
         entry = {"base_index": p["index"] if p else None, "edited_index": q["index"] if q else None,
                  "title": (q or p)["title"], "changes": changes}
         if use_allow:
-            ok = (q is not None and q["index"] in allow) or (q is None and p["index"] in allow_del)
+            ok = ((q is not None and q["index"] in allow) or (q is None and p["index"] in allow_del)
+                  or all(c["type"] == "BREAK" for c in changes))
             entry["unexpected"] = not ok
             if not ok:
                 unexpected += 1
@@ -353,7 +385,7 @@ def run_diff(args):
                 print(f"  {t}")
             elif t == "SLIDE_MOVED":
                 print(f"  {t} {c['old']} 枚目 → {c['new']} 枚目")
-            elif t in ("TEXT", "NOTES"):
+            elif t in ("TEXT", "BREAK", "NOTES"):
                 print(f"  {t} {c.get('shape', '')}: 「{_clip(c['old'])}」→「{_clip(c['new'])}」{src}")
             elif t in ("MOVED", "RESIZED"):
                 print(f"  {t} {c['shape']}: {c['old']} → {c['new']}")
@@ -397,7 +429,7 @@ def run_dump(args):
         for shp in s["shapes"]:
             if shp["name"] in ("TITLE", "PAGE") or not (shp["text"] or "").strip():
                 continue
-            lines.append(f"- {shp['name']}: {shp['text'].replace(chr(10), ' / ')}")
+            lines.append(f"- {shp['name']}: {_plain(shp['text']).replace(chr(10), ' / ')}")
         kinds = sorted({x["kind"] for x in s["shapes"] if x["kind"] in ("PICTURE", "CHART", "TABLE", "GROUP")})
         if kinds:
             lines.append(f"- （文字以外: {', '.join(kinds)}）")

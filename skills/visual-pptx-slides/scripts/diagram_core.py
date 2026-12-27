@@ -14,10 +14,15 @@
 - 依存は標準ライブラリだけ（to_pptx を使うときだけ python-pptx が要る）。
 API の一覧は references/diagram-api.md。
 """
+import itertools
 import json
 import math
 import os
+import re
 from html import escape
+
+import textmetrics
+from textmetrics import tidy
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 THEMES = os.path.normpath(os.path.join(HERE, "..", "assets", "themes"))
@@ -62,16 +67,16 @@ class Canvas:
                              dash=dash, text=text, size=size, color=color, bold=bold, align=align, name=name))
 
     def ellipse(self, cx, cy, w, h=None, fill="primary", line=None, lw=1.25, text=None, size=14,
-                color="white", bold=True):
+                color="white", bold=True, name=None):
         h = h or w
         self.ops.append(dict(k="ellipse", x=cx - w / 2, y=cy - h / 2, w=w, h=h, fill=fill, line=line,
-                             lw=lw, text=text, size=size, color=color, bold=bold))
+                             lw=lw, text=text, size=size, color=color, bold=bold, name=name))
 
     def path(self, cmds, fill=None, line="primary", lw=1.75, dash=False, head=False, text=None,
-             size=14, color="white", bold=True):
+             size=14, color="white", bold=True, name=None):
         """cmds = [("M",x,y), ("L",x,y), ("C",x1,y1,x2,y2,x,y), ("Z",)]。閉じた形は fill を付ける。"""
         self.ops.append(dict(k="path", cmds=cmds, fill=fill, line=line, lw=lw, dash=dash, head=head,
-                             text=text, size=size, color=color, bold=bold))
+                             text=text, size=size, color=color, bold=bold, name=name))
 
     def line(self, x1, y1, x2, y2, color="primary", lw=1.75, dash=False, head=False, name=None):
         """head=True で塗りの矢じり、head="open" で開いた矢じり（戻り・非同期）。"""
@@ -79,14 +84,15 @@ class Canvas:
                              name=name))
 
     def text(self, x, y, w, h, text, size=14, color="ink", bold=False, align="left", valign="top", mono=False,
-             name=None):
-        """mono=True で等幅（コード）。theme の mono_font を使う。name は検査で使う図形名（T: で始める）。"""
+             name=None, indent=0.0):
+        """mono=True で等幅（コード）。theme の mono_font を使う。name は検査で使う図形名（T: で始める）。
+        indent は、枠の位置を変えずに文字だけを右へずらす量（インチ）。"""
         self.ops.append(dict(k="text", x=x, y=y, w=w, h=h, text=text, size=size, color=color, bold=bold,
-                             align=align, valign=valign, mono=mono, name=name))
+                             align=align, valign=valign, mono=mono, name=name, indent=indent))
 
-    def poly(self, pts, fill="primary", line=None, lw=1.25, text=None, size=14, color="white", bold=True):
+    def poly(self, pts, fill="primary", line=None, lw=1.25, text=None, size=14, color="white", bold=True, name=None):
         cmds = [("M",) + tuple(pts[0])] + [("L",) + tuple(p) for p in pts[1:]] + [("Z",)]
-        self.path(cmds, fill=fill, line=line, lw=lw, text=text, size=size, color=color, bold=bold)
+        self.path(cmds, fill=fill, line=line, lw=lw, text=text, size=size, color=color, bold=bold, name=name)
 
     # ---- 出力: PowerPoint
     def to_pptx(self, s):
@@ -119,12 +125,16 @@ class Canvas:
 
         def put_text(shp, o, align="center"):
             if o.get("text"):
-                s._write(shp.text_frame, o["text"], o["size"], self.col(o["color"]), o["bold"],
-                         o.get("align", align), "middle", 1.05, margin=(0.04, 0.02))
-                if "\n" not in str(o["text"]):
+                one = "\n" not in str(o["text"])
+                al = o.get("align", align)
+                boxed = o.get("fill") is not None or o.get("line") is not None
+                t, pad = fit_text(shp, str(o["text"]), o["size"], o["bold"], al, boxed, 0.04, wrap=not one)
+                s._write(shp.text_frame, t, o["size"], self.col(o["color"]), o["bold"], al, "middle", 1.05,
+                         margin=(pad, 0.02))
+                if one:
                     shp.text_frame.word_wrap = False   # 1行のラベル（ID・札）は途中で折り返さない
 
-        from slidekit import _strip_style
+        from slidekit import _strip_style, fit_text
         for i, o in enumerate(self.ops):
             k = o["k"]
             if k in ("rect", "ellipse"):
@@ -162,17 +172,20 @@ class Canvas:
                 xf.find(qn("a:off")).set("x", str(E(left))); xf.find(qn("a:off")).set("y", str(E(top)))
                 xf.find(qn("a:ext")).set("cx", str(E(W))); xf.find(qn("a:ext")).set("cy", str(E(H)))
                 style_fill(shp, o["fill"]); style_line(shp, o); put_text(shp, o)
-                shp.name = f"F:dc{i}" if o["fill"] is None else f"B:dc{i}"
+                shp.name = o.get("name") or (f"F:dc{i}" if o["fill"] is None else f"B:dc{i}")
             elif k == "text":
                 tb = s.text(o["x"], o["y"], o["w"], o["h"], o["text"], size=o["size"], color=self.col(o["color"]),
-                            bold=o["bold"], align=o["align"], valign=o["valign"], name=o.get("name") or f"T:dc{i}")
+                            bold=o["bold"], align=o["align"], valign=o["valign"], name=o.get("name") or f"T:dc{i}",
+                            code=bool(o.get("mono")))
+                if o["indent"]:
+                    tb.text_frame.margin_left += E(o["indent"])
                 if o.get("mono"):
                     for p_ in tb.text_frame.paragraphs:
                         for r in p_.runs:
                             for tg in ("a:latin", "a:ea", "a:cs"):
                                 el = r._r.get_or_add_rPr().find(qn(tg))
                                 if el is not None:
-                                    el.set("typeface", self.mono)
+                                    el.set("typeface", textmetrics.UNDERSCORE_MONO if r.text.startswith("_") else self.mono)
 
     # ---- 出力: SVG
     def to_svg(self, view=None, px_per_in=144, label="図"):
@@ -203,7 +216,7 @@ class Canvas:
             return f
 
         def txt(x, y, w, h, text, size, color, bold, align="center", valign="middle", mono=False):
-            lines = wrap(text, w - 0.08, size)
+            lines = wrap(str(text) if mono else tidy(str(text), size, w - 0.08, bold).replace("\v", "\n"), w - 0.08, size)
             fs = size * S / 72
             lh = fs * 1.2
             total = lh * len(lines)
@@ -215,7 +228,8 @@ class Canvas:
             r = [f'<text font-size="{fs:.1f}" fill="#{self.col(color)}" font-weight="{700 if bold else 400}" '
                  f'text-anchor="{anchor}"{fam}>']
             for n, ln in enumerate(lines):
-                r.append(f'<tspan x="{ax:.1f}" y="{top + lh * n + fs * 0.92:.1f}">{escape(ln)}</tspan>')
+                body = escape(ln) if mono else re.sub("_+", r'<tspan font-family="Segoe UI, sans-serif">\g<0></tspan>', escape(ln))
+                r.append(f'<tspan x="{ax:.1f}" y="{top + lh * n + fs * 0.92:.1f}">{body}</tspan>')
             return "".join(r) + "</text>"
 
         for o in self.ops:
@@ -240,7 +254,7 @@ class Canvas:
                 xs, ys = [p[0] for p in pts], [p[1] for p in pts]
                 out.append(txt(min(xs), min(ys), max(xs) - min(xs), max(ys) - min(ys), o["text"], o["size"], o["color"], o["bold"]))
             elif k == "text":
-                out.append(txt(o["x"], o["y"], o["w"], o["h"], o["text"], o["size"], o["color"], o["bold"], o["align"],
+                out.append(txt(o["x"] + o["indent"], o["y"], o["w"] - o["indent"], o["h"], o["text"], o["size"], o["color"], o["bold"], o["align"],
                                o["valign"], o.get("mono", False)))
         out.append("</svg>")
         return "".join(out)
@@ -282,29 +296,42 @@ def elbow(c, pts, color="primary", lw=1.75, dash=False, head=True):
     c.path([("M",) + tuple(pts[0])] + [("L",) + tuple(p) for p in pts[1:]], line=color, lw=lw, dash=dash, head=head)
 
 
-def link(c, a, b, color="primary", lw=1.75, gap=0.04, dash=False):
-    """箱 a の縁から箱 b の縁へ矢印。線の中点を返す（受け渡す物を置く用）。"""
+def _ends(a, b, gap=0.04):
+    """箱 a の縁から箱 b の縁へ引く矢印の両端。"""
     ax, ay, aw, ah = a
     bx, by, bw, bh = b
     acx, acy, bcx, bcy = ax + aw / 2, ay + ah / 2, bx + bw / 2, by + bh / 2
     if (bx >= ax + aw or bx + bw <= ax) and abs(bcy - acy) < (ah + bh) / 4:
-        p1, p2 = ((ax + aw + gap, acy), (bx - gap, bcy)) if bcx > acx else ((ax - gap, acy), (bx + bw + gap, bcy))
-    elif bx >= ax + aw or bx + bw <= ax:
+        return ((ax + aw + gap, acy), (bx - gap, bcy)) if bcx > acx else ((ax - gap, acy), (bx + bw + gap, bcy))
+    if bx >= ax + aw or bx + bw <= ax:
         sx = 1 if bcx > acx else -1
         if bcy < acy:
-            p1, p2 = (acx + sx * aw / 4, ay - gap), (bcx - sx * bw / 4, by + bh + gap)
-        else:
-            p1, p2 = (acx + sx * aw / 4, ay + ah + gap), (bcx - sx * bw / 4, by - gap)
-    else:
-        p1, p2 = ((acx, ay + ah + gap), (bcx, by - gap)) if bcy > acy else ((acx, ay - gap), (bcx, by + bh + gap))
+            return (acx + sx * aw / 4, ay - gap), (bcx - sx * bw / 4, by + bh + gap)
+        return (acx + sx * aw / 4, ay + ah + gap), (bcx - sx * bw / 4, by - gap)
+    return ((acx, ay + ah + gap), (bcx, by - gap)) if bcy > acy else ((acx, ay - gap), (bcx, by + bh + gap))
+
+
+def link(c, a, b, color="primary", lw=1.75, gap=0.04, dash=False):
+    """箱 a の縁から箱 b の縁へ矢印。線の中点を返す（受け渡す物を置く用）。"""
+    p1, p2 = _ends(a, b, gap)
     arrow_to(c, p1[0], p1[1], p2[0], p2[1], color, lw, dash)
     return (p1[0] + p2[0]) / 2, (p1[1] + p2[1]) / 2
+
+
+def _hit(pts, r, m=0.03):
+    """縦横の線だけの折れ線 pts（2点なら、その2点を角にした四角）が、四角 r = (左, 上, 右, 下) に掛かるか。"""
+    return any(min(a[0], b[0]) < r[2] + m and max(a[0], b[0]) > r[0] - m and min(a[1], b[1]) < r[3] + m and max(a[1], b[1]) > r[1] - m
+               for a, b in zip(pts, pts[1:]))
+
+
+def _chip_w(text, size=12):
+    return text_w(text, size) * 1.1 + 0.34
 
 
 def chip(c, x, y, text, fill="primary", color="white", size=12, h=None, line=None, anchor="left"):
     """文字幅に合わせた札。幅を返す。"""
     h = h or size / 72 * 1.8
-    w = text_w(text, size) * 1.1 + 0.34
+    w = _chip_w(text, size)
     x = x - w / 2 if anchor == "center" else (x - w if anchor == "right" else x)
     c.rect(x, y, w, h, fill=fill, line=line, lw=1.25, radius=h / 2, text=text, size=size, color=color, bold=True)
     return w
@@ -433,6 +460,15 @@ def code_block(c, x, y, w, title, lines, hl=None, size=12, line_h=None, mark_w=N
 
 
 # ================================================================ 型 J〜R
+def _detours(A, B, top, bottom):
+    """箱 A の上か下から出て箱 B の上か下へ戻る折れ線の候補を、短い順に返す。top・bottom = 帯の上端・下端を通す高さ。"""
+    out, cb = [], B[0] + B[2] / 2
+    for yy in (max(A[1] + A[3], B[1] + B[3]) + 0.22, bottom, min(A[1], B[1]) - 0.22, top):
+        ya, yb = (A[1] + A[3] + 0.03, B[1] + B[3] + 0.05) if yy > A[1] else (A[1] - 0.03, B[1] - 0.05)
+        out += [[(xa, ya), (xa, yy), (cb, yy), (cb, yb)] for xa in (A[0] + A[2] * 0.3, A[0] + A[2] / 2)]
+    return sorted(out, key=lambda p: sum(abs(a[0] - b[0]) + abs(a[1] - b[1]) for a, b in zip(p, p[1:])))
+
+
 def lane_flow(c, x, y, w, h, steps, artifacts=(), inputs=None, output=None, loop=None,
               lane_names=(("人", "人"), ("AI", "AI"), ("機械", "機械")), size=13):
     """J 全体像。steps=[(担当, 名前)]、artifacts=[(名前, 様式)] は工程 i→i+1 の線の途中、
@@ -440,9 +476,14 @@ def lane_flow(c, x, y, w, h, steps, artifacts=(), inputs=None, output=None, loop
     ys = lanes(c, x, y, w, h, lane_names)
     n = len(steps)
     lane_h = (h - 0.08 * (len(lane_names) - 1)) / len(lane_names)
-    left = x + 0.8 + (0.95 if inputs else 0)
-    colw = (x + w - 0.08 - left) / n
-    bw, bh = min(1.8, colw - 0.2), min(0.8, lane_h - 0.3)
+    left, right, bh = x + 0.8 + (0.95 if inputs else 0), 0.08, min(0.8, lane_h - 0.3)
+    ow, oh = 1.3, 0.62
+    beside = output and ys[steps[-1][0]] + bh / 2 + 0.3 > y + h - oh - 0.12      # 最後の工程が一番下の帯なら、成果物は右に並べる
+    if beside:
+        ow = min(ow, text_w(output, 13) + 0.36)
+        right = ow + 0.46
+    colw = (x + w - right - left) / n
+    bw = min(1.8, colw - 0.2)
     boxes = []
     for i, (o, name) in enumerate(steps):
         col, _ = OWN[dict(lane_names)[o]]
@@ -453,32 +494,60 @@ def lane_flow(c, x, y, w, h, steps, artifacts=(), inputs=None, output=None, loop
         ic = boxes[0][1] + bh / 2 - 0.08
         doc_icon(c, x + 1.2, ic, st=st, label=lab)
         arrow_to(c, x + 1.45, ic, boxes[0][0] - 0.05, ic)
+    L = boxes[-1]
+    ox, oy = x + w - ow - 0.12, L[1] + (bh - oh) / 2 if beside else y + h - oh - 0.12
+    # 差し戻しの線の道と、書類の札の左右を、重なりが一番少ない組にする。重ならなければいつもの道・札は右
+    mids = [tuple((p + q) / 2 for p, q in zip(*_ends(a, b))) for a, b in zip(boxes, boxes[1:])]
+    docs = {i: _chip_w(artifacts[i][0]) for i in range(min(n - 1, len(artifacts))) if artifacts[i]}      # 線の番号 → 札の幅
+    solid = [(p, q, p + r, q + s) for p, q, r, s in boxes + ([(ox, oy, ow, oh)] if output else [])]
+    solid += [(mids[i][0] - 0.17, mids[i][1] - 0.21, mids[i][0] + 0.17, mids[i][1] + 0.21) for i in docs]
+
+    def cards(left):
+        at = [(mids[i][0] + (-0.22 - docs[i] if v else 0.22), mids[i][1] - 0.14) for i, v in zip(docs, left)]
+        return [(p, q, p + docs[i], q + 0.3) for i, (p, q) in zip(docs, at)]
+
+    def clash(route, left):
+        cs = cards(left)
+        return (sum(_hit(route, r) for r in solid + cs)
+                + sum(_hit([p[:2], p[2:]], r) for k, p in enumerate(cs) for r in solid + cs[k + 1:]))
+    routes = [[]]
+    if loop:
+        A, B = boxes[loop[0] - 1], boxes[loop[1] - 1]
+        cb, ya = B[0] + B[2] / 2, A[1] + A[3] * 0.7
+        side = A[1] > B[1] + B[3]
+        usual = _detours(A, B, 0, 0)
+        usual = [(A[0] - 0.03, ya), (cb, ya), (cb, B[1] + B[3] + 0.05)] if side else next(
+            p for p in usual if p[1] == (A[0] + A[2] * 0.3, max(A[1] + A[3], B[1] + B[3]) + 0.22))
+        routes = [usual] + _detours(A, B, min(ys.values()) - bh / 2 - 0.22, max(ys.values()) + bh / 2 + 0.22)
+    lefts = list(itertools.product((False, True), repeat=len(docs))) if len(docs) < 10 else [(False,) * len(docs)]
+    k, left = min(((k, v) for k in range(len(routes)) for v in lefts),
+                  key=lambda t: (clash(routes[t[0]], t[1]), t[0], sum(t[1])))
+    route, cs = routes[k], dict(zip(docs, cards(left)))
     for i in range(n - 1):
         mx, my = link(c, boxes[i], boxes[i + 1])
-        if i < len(artifacts) and artifacts[i]:
+        if i in docs:
             lab, st = artifacts[i]
             doc_icon(c, mx, my, 0.34, 0.42, st=st)
             col = DOC_STY[st][1]
-            chip(c, mx + 0.22, my - 0.14, lab, fill="panel", color=col, line=col)
+            chip(c, cs[i][0], my - 0.14, lab, fill="panel", color=col, line=col)
     if loop:
-        a, b, lab = loop
-        A, B = boxes[a - 1], boxes[b - 1]
-        bcx = B[0] + B[2] / 2
-        if A[1] > B[1] + B[3]:
-            ya = A[1] + A[3] * 0.7
-            elbow(c, [(A[0] - 0.03, ya), (bcx, ya), (bcx, B[1] + B[3] + 0.05)], color="warn", dash=True)
-            chip(c, A[0] - 0.12, ya + 0.06, lab, fill="accent_soft", color="warn", line="warn", anchor="right")
-        else:
-            yb = max(A[1] + A[3], B[1] + B[3]) + 0.22
-            elbow(c, [(A[0] + A[2] * 0.3, A[1] + A[3] + 0.03), (A[0] + A[2] * 0.3, yb), (bcx, yb),
-                      (bcx, B[1] + B[3] + 0.05)], color="warn", dash=True)
-            chip(c, (A[0] + bcx) / 2, yb + 0.02, lab, fill="accent_soft", color="warn", line="warn", anchor="center")
+        lab, tw, ly = loop[2], _chip_w(loop[2]), route[-2][1]
+        elbow(c, route, color="warn", dash=True)
+        side = side and k == 0
+        x0, below = (A[0] - 0.12 - tw, ly + 0.06) if side else ((A[0] + cb - tw) / 2, ly + 0.02)
+        lo, hi = sorted((route[-2][0], route[-3][0]))
+        spots = [x0] + sorted((lo + 0.1 * j for j in range(1, int((hi - lo - tw) / 0.1))), key=lambda v: abs(v - x0))
+        heights = [below, ly - 0.15, ly - 0.34] if below + 0.3 < y + h + 0.1 else [ly - 0.15]      # 線の下・線に重ねる・線の上
+        free = ((v, t) for t in heights for v in spots
+                if not any(_hit([(v, t), (v + tw, t + 0.3)], r) for r in solid + list(cs.values())))
+        x0, t0 = next(free, (x0, below))
+        chip(c, x0, t0, lab, fill="accent_soft", color="warn", line="warn")
     if output:
-        L = boxes[-1]
-        ow, oh = 1.3, 0.62
-        ox, oy = x + w - ow - 0.12, y + h - oh - 0.12
-        ax = max(L[0] + L[2] * 0.75, ox + 0.2)
-        arrow_to(c, ax, L[1] + L[3] + 0.04, ax, oy - 0.04)
+        if beside:
+            arrow_to(c, L[0] + bw + 0.04, L[1] + bh / 2, ox - 0.04, L[1] + bh / 2)
+        else:
+            ax = max(L[0] + L[2] * 0.75, ox + 0.2)
+            arrow_to(c, ax, L[1] + L[3] + 0.04, ax, oy - 0.04)
         box(c, ox, oy, ow, oh, output, fill="primary", line=None, size=13, color="white")
     return boxes
 
@@ -671,7 +740,8 @@ def phases(c, x, y, w, h, steps, bands, switch=None, size=14):
         k, lab = switch
         sx = x + (k - 1) * cw + cw * 0.35
         c.line(sx, y + ch + 0.05, sx, y + h, "primary", 1.5, dash=True)
-        chip(c, sx - 0.08, y + h - 0.4, lab, size=12, anchor="right")
+        near = sx - 0.08 - _chip_w(lab) < x      # 線の左に入らなければ右に置く
+        chip(c, sx + (0.08 if near else -0.08), mid - 0.17, lab, size=12, anchor="left" if near else "right")      # いちばん下の帯の中央
 
 
 
@@ -695,6 +765,29 @@ def _tag(c, x, y, text, h, size=11):
     c.poly([(x, y), (x + w, y), (x + w, y + h * 0.6), (x + w - 0.08, y + h), (x, y + h)],
            fill="primary", text=text, size=size, color="white")
     return w
+
+
+def _cut_lifeline(c, k):
+    """ライフライン（c.ops[k] の縦線）を、文字に重なる所だけ空けた1本の点線に替える。"""
+    v, top, bot = (c.ops[k][n] for n in ("x1", "y1", "y2"))
+    holes, cmds = [], []
+    for o in c.ops[k:]:
+        if o["k"] != "text":
+            continue
+        face = "BIZ UDGothic" if o["mono"] else textmetrics.FACE
+        tw = max(textmetrics.text_w(ln, o["size"], o["bold"], face) for ln in str(o["text"]).split("\n"))
+        x0 = o["x"] + 0.06 + o["indent"] if o["align"] == "left" else o["x"] + (o["w"] - tw) / 2
+        th = o["size"] / 72 * 1.25
+        y0 = o["y"] + (o["h"] - th) / 2 if o["valign"] == "middle" else o["y"] + o["h"] - th - 0.03
+        if x0 - 0.03 < v < x0 + tw + 0.03 and y0 < bot and y0 + th > top:
+            holes.append((y0, y0 + th))
+    for a, b in sorted(holes) + [(bot, bot)]:
+        if a > top + 0.02:
+            cmds += [("M", v, top), ("L", v, a)]
+        top = max(top, b)
+    if holes and cmds:
+        c.path(cmds, line="muted", lw=1, dash=True)
+        c.ops[k] = dict(c.ops.pop(), name=f"L:dc{k}")      # 図形の数と名前は変えない（diff_deck.py が名前で対にする）
 
 
 def sequence(c, x, y, w, h, lifelines, rows, frags=(), notes=None, notes_w=3.4, notes_title=None,
@@ -750,6 +843,7 @@ def sequence(c, x, y, w, h, lifelines, rows, frags=(), notes=None, notes_w=3.4, 
         c.rect(x, tops[i], w, rh, fill=fill, line=None, name=f"B:seq-row{i}")
 
     # ライフラインの見出しと点線
+    spans = []
     for i, nm in enumerate(lifelines):
         bw = colw - 0.08
         txt, fs = nm, head_size
@@ -759,6 +853,7 @@ def sequence(c, x, y, w, h, lifelines, rows, frags=(), notes=None, notes_w=3.4, 
             fs -= 1
         c.rect(lx[i] - bw / 2, y, bw, head_h, fill="panel", line="primary", lw=1.25, radius=0.06,
                text=txt, size=fs, color="primary", bold=True)
+        spans.append(len(c.ops))
         c.line(lx[i], y + head_h, lx[i], bot, color="muted", lw=1, dash=True)
     if notes is not None:
         c.line(nx - 0.06, y, nx - 0.06, bot, color="rule", lw=1, name="L:seq-notes")
@@ -774,6 +869,16 @@ def sequence(c, x, y, w, h, lifelines, rows, frags=(), notes=None, notes_w=3.4, 
         fr.append((kind, guard, r0, r1, elses, span))
     th = min(0.26, rh - 0.06)
     gend = {}   # 行 → 条件ラベルの右端（その行のメッセージのラベルはこれより右から書く）
+    pad_t, pad_b = {}, {}      # 行 → そこで始まる・終わる枠の、行の端からの距離（その行の ref は枠の内側に描く）
+    used = {}   # 行 → 札と条件が占める横の範囲
+
+    def place(row, left, width):
+        """先に置いた札・条件と重ならない左端を返す（外側の枠の条件と同じ行から内側の枠が始まるとき、右へずらす）。"""
+        for a, b in sorted(used.get(row, [])):
+            if left < b + 0.06 and left + width > a:
+                left = b + 0.06
+        used.setdefault(row, []).append((left, left + width))
+        return left
     for kind, guard, r0, r1, elses, span in fr:
         depth = sum(1 for g in fr if g[2] <= r0 and r1 <= g[3] and (g[2], g[3]) != (r0, r1))
         if span:
@@ -783,21 +888,24 @@ def sequence(c, x, y, w, h, lifelines, rows, frags=(), notes=None, notes_w=3.4, 
         fl, fr_ = fl + depth * 0.1, fr_ - depth * 0.1
         ft, fb = tops[r0] + 0.03 + depth * 0.05, tops[r1] + rh - 0.03 - depth * 0.05
         c.rect(fl, ft, fr_ - fl, fb - ft, fill=None, line="primary", lw=1.25)
-        tw = _tag(c, fl, ft, kind, th)
+        pad_t[r0], pad_b[r1] = max(pad_t.get(r0, 0), ft - tops[r0]), max(pad_b.get(r1, 0), tops[r1] + rh - fb)
+        gw = text_w(f"[{guard}]", size) + 0.2 if guard else 0
+        tx = place(r0, fl, text_w(kind, 11) + 0.2 + (0.05 + gw if guard else 0))
+        tw = _tag(c, tx, ft, kind, th)
         if guard:
-            gw = text_w(f"[{guard}]", size) + 0.2
-            c.text(fl + tw + 0.05, tops[r0], gw, rh, f"[{guard}]", size, "primary",
+            c.text(tx + tw + 0.05, tops[r0], gw, rh, f"[{guard}]", size, "primary",
                    True, "left", "middle", name=f"T:seq-g{r0}")
-            gend[r0] = max(gend.get(r0, 0), fl + tw + 0.05 + gw)
+            gend[r0] = max(gend.get(r0, 0), tx + tw + 0.05 + gw)
         else:
-            gend[r0] = max(gend.get(r0, 0), fl + tw)
+            gend[r0] = max(gend.get(r0, 0), tx + tw)
         for er, eg in elses:
             c.line(fl, tops[er], fr_, tops[er], color="primary", lw=1.25, dash=True)
             lab = f"[{eg}]" if eg else "else"
             gw = text_w(lab, size) + 0.2
-            c.text(fl + 0.05, tops[er], gw, rh, lab, size, "primary", True, "left",
+            ex = place(er, fl + 0.05, gw)
+            c.text(ex, tops[er], gw, rh, lab, size, "primary", True, "left",
                    "middle", name=f"T:seq-g{er}")
-            gend[er] = max(gend.get(er, 0), fl + 0.05 + gw)
+            gend[er] = max(gend.get(er, 0), ex + gw)
 
     # メッセージ
     for i, r in enumerate(rows):
@@ -809,25 +917,33 @@ def sequence(c, x, y, w, h, lifelines, rows, frags=(), notes=None, notes_w=3.4, 
             c.line(lx[a] + sx * 0.03, ay, lx[b] - sx * 0.03, ay, color="primary", lw=1.5, dash=kind == "ret",
                    head=True if kind == "call" else "open")
             lx0 = max(min(lx[a], lx[b]) + 0.06, gend.get(i, 0) + 0.06)
-            c.text(lx0, t, dx1 - lx0, ay - t, lab, size, "ink", False, "left", "bottom", mono,
-                   name=f"T:seq-m{i}")
+            c.text(lx0, t, dx1 - lx0, ay - t, lab, size, "ink", False, "left", "bottom", mono, name=f"T:seq-m{i}",
+                   indent=max(0.0, lx[b] + 0.14 - lx0) if b < a else 0.0)      # 左向きは矢じりを避ける
         elif kind == "self":
             a, lab = r[1], r[2]
             y1, y2 = t + rh * 0.3, t + rh * 0.82
             c.path([("M", lx[a], y1), ("L", lx[a] + 0.22, y1), ("L", lx[a] + 0.22, y2), ("L", lx[a] + 0.03, y2)],
                    line="primary", lw=1.5, head=True)
             lx0 = max(lx[a] + 0.3, gend.get(i, 0) + 0.06)
+            tw = textmetrics.text_w(lab, size, False, "BIZ UDGothic" if mono else textmetrics.FACE) + 0.16
+            if lx0 + tw > dx1 and lx[a] - 0.04 - tw > max(dx0, gend.get(i, 0)):      # 右に入らなければ左に書く
+                lx0 = lx[a] - 0.04 - tw
             c.text(lx0, t, dx1 - lx0, rh, lab, size, "ink", False, "left", "middle", mono, name=f"T:seq-m{i}")
         elif kind == "ref":
             a, b, lab = r[1], r[2], r[3]
             fl, fr_ = lx[a] - colw * 0.42, lx[b] + colw * 0.42
-            c.rect(fl, t + 0.03, fr_ - fl, rh - 0.06, fill="panel", line="primary", lw=1.25)
-            tw = _tag(c, fl, t + 0.03, "ref", min(0.24, rh - 0.08))
+            if fl < gend.get(i, 0) + 0.06 < fr_ - 1.2:      # 枠の札と条件を隠さない
+                fl = gend[i] + 0.06
+            t0, t1 = t + pad_t.get(i, 0.03), t + rh - pad_b.get(i, 0.03)
+            c.rect(fl, t0, fr_ - fl, t1 - t0, fill="panel", line="primary", lw=1.25)
+            tw = _tag(c, fl, t0, "ref", min(0.24, rh - 0.08, t1 - t0))
             c.text(fl + tw + 0.05, t, fr_ - fl - tw - 0.1, rh, lab, size, "ink", False, "center", "middle", mono,
                    name=f"T:seq-m{i}")
         else:  # gap
-            c.text(dx0 + 0.1, t, dx1 - dx0 - 0.1, rh, r[1], size, "sub", False, "left", "middle",
-                   name=f"T:seq-m{i}")
+            lx0 = max(dx0 + 0.1, gend.get(i, 0) + 0.06)
+            c.text(lx0, t, dx1 - lx0, rh, r[1], size, "sub", False, "left", "middle", name=f"T:seq-m{i}")
+    for k in spans:
+        _cut_lifeline(c, k)
 
     # 注釈列
     if notes is not None:

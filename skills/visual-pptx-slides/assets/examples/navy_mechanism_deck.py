@@ -121,7 +121,7 @@ for role, t, st in rows:
            dash=st == "d")
     chip(c, dx + 0.27, ry + rh / 2 - 0.17, role, fill="primary" if role != "システム" else "secondary",
          color="white", size=12)
-    c.text(dx + 1.75, ry, dw - 1.95, rh, t, 13, col, st == "k", "left", "middle")
+    c.text(dx + 1.85, ry, dw - 2.05, rh, t, 13, col, st == "k", "left", "middle")
     ry += rh + 0.08
 # 右：モデル
 mx_ = dx + dw + 0.6
@@ -283,9 +283,9 @@ note_chip(c, MX, BB - 0.4, "定数テーブルを ID で引くのと同じ（中
 mx0, mw0 = 7.25, SW - MX - 7.25
 c.rect(mx0, BY, mw0, BH, fill="tertiary_soft", line="tertiary", radius=0.12)
 c.text(mx0 + 0.2, BY + 0.06, mw0 - 0.4, 0.36, "意味の地図（数千次元を2次元にしたイメージ）", 14, "primary", True)
-clusters = [((mx0 + 1.5, BY + 1.35), [("割り込み", -0.55, -0.3), ("ISR", 0.45, -0.25), ("ハンドラ", -0.1, 0.32)], "group1"),
-            ((mx0 + 4.1, BY + 1.5), [("タイマ", -0.5, -0.25), ("カウンタ", 0.4, 0.05), ("周期", -0.3, 0.38)], "group2"),
-            ((mx0 + 2.2, BY + 3.05), [("フラグ", -0.4, -0.15), ("変数", 0.45, 0.15)], "group3")]
+clusters = [((mx0 + 1.5, BY + 1.35), [("割り込み", -0.55, -0.3), ("ISR", 0.38, 0.0), ("ハンドラ", -0.1, 0.32)], "group1"),
+            ((mx0 + 4.1, BY + 1.5), [("タイマ", -0.5, -0.25), ("カウンタ", 0.15, 0.05), ("周期", -0.3, 0.38)], "group2"),
+            ((mx0 + 2.2, BY + 3.05), [("フラグ", -0.4, -0.15), ("変数", 0.3, 0.15)], "group3")]
 for (cx_, cy_), pts, g in clusters:
     c.ellipse(cx_, cy_, 2.1, 1.2, fill=g + "_soft", line=g, lw=1.25)
     for lab, ddx, ddy in pts:
@@ -366,25 +366,26 @@ weights = {0: (52, 7.0, "primary"), 2: (12, 3.5, "primary_mid"), 9: (10, 3.0, "p
 for i, (p, lw_, colr) in weights.items():
     hgt = 0.3 + (src - xs[i]) * 0.075
     arc(c, src, xs[i], ty - 0.03, hgt, lw=lw_, color=colr)
-    c.text(xs[i] - 0.95, ty - 0.36, 0.85, 0.32, f"{p}%", 13 if p > 20 else 12, "primary", p > 20, "right")
+    px_, py_, al = (MX - 0.06, ty - 0.74, "left") if i == 0 else (xs[i] - 0.95, ty - 0.36, "right")      # 左端は矢じりの上に置く
+    c.text(px_, py_, 0.85, 0.32, f"{p}%", 13 if p > 20 else 12, "primary", p > 20, al)
 c.text(MX, BY - 0.02, 7.0, 0.34, "弧の太さ ＝ 重み（どれだけ情報を取り込むか）  残り18%は他の語", 12, "sub")
 # 下：更新のしかた
 yy = ty + 0.95
 c.rect(MX, yy, CW, BB - yy, fill="tertiary_soft", line="tertiary", radius=0.12)
 bx0 = MX + 0.3
-box(c, bx0, yy + 0.45, 2.1, 1.0, "それ（前）\n何かを指す語", fill="panel", line="primary", size=14, color="primary")
-c.text(bx0 + 2.15, yy + 0.65, 0.5, 0.6, "＋", 24, "primary", True, "center", "middle")
+box(c, bx0, yy + 0.27, 2.1, 1.0, "それ（前）\n何かを指す語", fill="panel", line="primary", size=14, color="primary")
+c.text(bx0 + 2.15, yy + 0.47, 0.5, 0.6, "＋", 24, "primary", True, "center", "middle")
 gx = bx0 + 2.7
-c.rect(gx, yy + 0.35, 5.0, 1.2, fill="panel", line="rule", radius=0.08)
-c.text(gx + 0.1, yy + 0.38, 4.8, 0.32, "重み付きで集めた情報", 13, "primary", True, "center")
+c.rect(gx, yy + 0.17, 5.0, 1.2, fill="panel", line="rule", radius=0.08)
+c.text(gx + 0.1, yy + 0.2, 4.8, 0.32, "重み付きで集めた情報", 13, "primary", True, "center")
 parts = [("フラグ×52%", 1.95, "primary"), ("ISR×12%", 1.0, "primary_mid"), ("見る×10%", 1.05, "primary_mid"),
          ("他", 0.5, "tertiary")]
 px_ = gx + 0.15
 for lab, wv, colr in parts:
-    c.rect(px_, yy + 0.8, wv, 0.5, fill=colr, radius=0.04, text=lab, size=12, color="white", bold=True)
+    c.rect(px_, yy + 0.62, wv, 0.5, fill=colr, radius=0.04, text=lab, size=12, color="white", bold=True)
     px_ += wv + 0.06
-arrow_to(c, gx + 5.08, yy + 0.95, gx + 5.6, yy + 0.95)
-box(c, gx + 5.7, yy + 0.4, SW - MX - 0.3 - (gx + 5.7), 1.1, "それ（後）\n＝「フラグ」を指す", fill="primary", line=None,
+arrow_to(c, gx + 5.08, yy + 0.77, gx + 5.6, yy + 0.77)
+box(c, gx + 5.7, yy + 0.22, SW - MX - 0.3 - (gx + 5.7), 1.1, "それ（後）\n＝「フラグ」を指す", fill="primary", line=None,
     size=15, color="white")
 c.to_pptx(s)
 
@@ -402,7 +403,7 @@ s = frame("Q・K・V", "Q・K・V：探す物と見出しの一致度で、中�
                 "たとえ：不具合票の検索で、検索語(Q)とタグ(K)の近さに応じて本文(V)を混ぜて読むイメージ。")
 c = Canvas("navy")
 # 式
-c.rect(SW - MX - 4.3, BY - 0.02, 4.3, 0.42, fill="panel", line="rule", radius=0.06,
+c.rect(SW - MX - 4.7, BY - 0.12, 4.7, 0.38, fill="panel", line="rule", radius=0.06,
        text="Attention(Q,K,V) ＝ softmax( QKᵀ / √d ) · V", size=13, color="primary", bold=True)
 # Q
 qy = BY + 1.4
@@ -414,7 +415,7 @@ rh, rg = 0.52, 0.2
 cols = {"tok": MX + 2.05, "k": MX + 3.05, "score": MX + 4.65, "pct": MX + 6.75, "v": MX + 8.05}
 heads = [("tok", "トークン", 1.0), ("k", "K 見出し", 1.5), ("score", "① Q と K の一致度", 2.0), ("pct", "② 100%に", 1.2), ("v", "③ V 中身を混ぜる", 2.2)]
 for key, h, hw in heads:
-    c.text(cols[key] - 0.1, BY + 0.3, hw, 0.34, h, 13, "primary", True)
+    c.text(cols[key] - 0.1, BY + 0.36, hw, 0.34, h, 13, "primary", True)
 for i, (tk, kk, sc, pc) in enumerate(rows):
     yy = ry0 + i * (rh + rg)
     c.rect(cols["tok"], yy, 0.9, rh, fill="primary_soft", line="tertiary", radius=0.06, text=tk, size=13)
@@ -479,7 +480,7 @@ c.text(rx + 0.2, BY + 2.11, rw - 0.4, 0.34, "生成時：前から1つずつ決�
 for j, k in enumerate([3, 4, 5]):
     xs = toks(c, rx + 0.3, BY + 2.55 + j * 0.45, words[:k], 0.95, h=0.38, gap=0.12, size=12, fill="panel",
               hl={k - 1: "k"})
-note_chip(c, MX, BB - 0.42, "たとえ：リアルタイム処理で未来のサンプルは使えない", size=12)
+note_chip(c, MX, BB - 0.42, "たとえ：リアルタイム処理で先の値は使えない", size=12)
 c.to_pptx(s)
 
 
@@ -860,13 +861,13 @@ for i, (ln, t18) in enumerate(st18):
 for i, lab in [(0, "入力文"), (1, "1本の文章"), (2, None), (3, "1トークン"), (4, None)]:
     mx_, my_ = link(c, B[i], B[i + 1])
     if lab:
-        chip(c, mx_ + 0.08 if i != 3 else mx_ - 0.12, my_ - 0.38 if i != 3 else my_ - 0.1, lab, fill="panel", color="primary",
+        chip(c, mx_ + 0.08 if i != 3 else mx_ - 0.2, my_ - 0.38 if i != 3 else my_ - 0.22, lab, fill="panel", color="primary",
              line="primary", size=12, anchor="left" if i != 3 else "right")
 # ⑤ → ④ の繰り返し
 x5 = B[4][0] + B[4][2] / 2
 y4 = B[3][1] + B[3][3] * 0.75
 elbow(c, [(x5, B[4][1] + B[4][3] + 0.04), (x5, y4), (B[3][0] + B[3][2] + 0.05, y4)], color="warn", dash=True)
-chip(c, x5 + 0.1, y4 + 0.12, "足してもう一度（終了記号まで）", fill="accent_soft", color="warn", line="warn", size=12)
+box(c, x5 + 0.15, y4 - 0.42, 1.65, 0.54, "足してもう一度\n（終了記号まで）", fill="accent_soft", color="warn", line="warn", size=12)
 # ⑥ → あなた
 x6 = B[5][0] + B[5][2] / 2
 box(c, B[5][0], ys["あなた"] - bh / 2, bw, bh, "⑦ 読む\n次の送信へ", line="human", lw=2.25, size=13, color="human")

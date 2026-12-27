@@ -42,6 +42,9 @@ except ImportError as e:  # build_deck.py から import されたときもここ
           file=sys.stderr)
     sys.exit(2)
 
+import layout_check
+import textmetrics
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 THEME_DIR = os.path.normpath(os.path.join(HERE, "..", "assets", "themes"))
 
@@ -111,7 +114,7 @@ class Deck:
     def rgb(self, v):
         return RGBColor.from_string(self.C.get(v, v).lstrip("#").upper())
 
-    def font_run(self, run, size, color, bold):
+    def font_run(self, run, size, color, bold, face=None):
         f = run.font
         f.size = Pt(size)
         f.bold = bold
@@ -122,7 +125,7 @@ class Deck:
             el = rpr.find(qn(tag))
             if el is None:
                 el = etree.SubElement(rpr, qn(tag))
-            el.set("typeface", self.font)
+            el.set("typeface", face or self.font)
 
     def _new(self):
         sl = self.prs.slides.add_slide(self._layout)
@@ -211,6 +214,54 @@ def _width_units(text):
     return u
 
 
+def _marked(line):
+    """[[朱の強調]]・{{紺の強調}} を含む1行を、[(文字, {色と太さ}), ...] に分ける。"""
+    segs, pos = [], 0
+    for m in _MARK.finditer(line):
+        if m.start() > pos:
+            segs.append((line[pos:m.start()], {}))
+        hot = m.group(1) is not None
+        segs.append((m.group(1) if hot else m.group(2), {"color": "accent" if hot else "primary", "bold": True}))
+        pos = m.end()
+    if pos < len(line) or not segs:
+        segs.append((line[pos:], {}))
+    return segs
+
+
+def _count_lines(text, size, width, bold):
+    """強調の記号を除いた文字を、幅 width（インチ）で折り返した行数。"""
+    return sum(len(textmetrics.wrap([c for t, o in _marked(ln) for c in textmetrics.measure(t, size, o.get("bold", bold))], width))
+               for ln in text.replace("\v", "\n").split("\n"))
+
+
+def fit_text(shp, text, size, bold, align, boxed, pad, wrap=True):
+    """図形の中に置く文字と左右の余白（インチ）を返す。読みにくい改行は文節の切れ目に直し、塗りか枠線のある箱
+    （boxed）の左揃えの文字は、行数が増えない範囲で縁から 0.14in 離す。wrap=False は折り返さない文字。"""
+    if not isinstance(text, str):
+        return text, pad
+    w = shp.width / 914400 - 2 * textmetrics.inset(shp)[0]
+    if align == "left" and boxed:
+        now, wide = (_count_lines(text, size, w - 2 * p, bold) for p in (pad, 0.14))
+        pad = 0.14 if wide == now and (wrap or now == 1) else pad
+    return textmetrics.tidy(text, size, w - 2 * pad, bold) if wrap else text, pad
+
+
+def _row_heads(rows, w, rh, size, sub_size, ly, lh, sy, sh):
+    """横長の行の見出し（ly, lh = 上端と高さ）と補足（sy, sh）の置き方。行が低くて上下に重なるときは、間を詰めるか横に並べる。
+    戻り値 (見出しの大きさ, 見出しの (上端, 高さ), 補足の (左, 上端, 幅, 高さ, 縦の位置))"""
+    a, b = size / 57.6, sub_size / 57.6      # 1行の高さ
+    subs = [textmetrics.text_w(r["sub"], sub_size) for r in rows if r.get("sub")]
+    if not subs or ly + (lh + a) / 2 - sy <= 0.055:
+        return size, (ly, lh), (0, sy, w, sh, "top")
+    if a + b <= rh:
+        top = (rh - a - b) / 2
+        return size, (top, a), (0, top + a, w, b, "middle")
+    room, lab = w - max(subs) - 0.3, max(textmetrics.text_w(r["label"], size, True) for r in rows)
+    size = max(12, min(size, int(size * room / lab), int(rh * 57.6)))
+    left = max(textmetrics.text_w(r["label"], size, True) for r in rows) + 0.18
+    return size, (0, rh), (left, 0, w - left, rh, "middle")
+
+
 class Slide:
     def __init__(self, deck, sl):
         self.d = deck
@@ -253,30 +304,25 @@ class Slide:
         if isinstance(text, (list, tuple)) and text and isinstance(text[0], (list, tuple)):
             paras = text
         else:
-            paras = []
-            for ln in str(text).split("\n"):
-                segs, pos = [], 0
-                for m in _MARK.finditer(ln):
-                    if m.start() > pos:
-                        segs.append((ln[pos:m.start()], {}))
-                    if m.group(1) is not None:
-                        segs.append((m.group(1), {"color": "accent", "bold": True}))
-                    else:
-                        segs.append((m.group(2), {"color": "primary", "bold": True}))
-                    pos = m.end()
-                if pos < len(ln) or not segs:
-                    segs.append((ln[pos:], {}))
-                paras.append(segs)
+            paras = [_marked(ln) for ln in str(text).split("\n")]
         for i, segs in enumerate(paras):
             p = tf.paragraphs[0] if i == 0 else tf.add_paragraph()
             p.alignment = _ALIGN[align]
             p.line_spacing = line_spacing
             p.font.size = Pt(size)
             for seg, opt in segs:
+                self._runs(p, seg, opt.get("size", size), opt.get("color", color), opt.get("bold", bold))
+
+    def _runs(self, p, text, size, color, bold):
+        """段落に文字を足す。\\v は文節の改行（textmetrics.tidy が入れる）。
+        _ は BIZ UDPゴシックでは細くて見えないので、その字だけ書体を替える。"""
+        for part in re.split(r"(\v|_+)", text) if text else [""]:
+            if part == "\v":
+                p.add_line_break()
+            elif part or not text:
                 r = p.add_run()
-                r.text = seg
-                self.d.font_run(r, opt.get("size", size), opt.get("color", color),
-                                opt.get("bold", bold))
+                r.text = part
+                self.d.font_run(r, size, color, bold, textmetrics.UNDERSCORE if part.startswith("_") else None)
 
     def shape(self, kind, x, y, w, h, fill=None, line=None, lw=1.25, dash=False, radius=None,
               text=None, size=None, color="ink", bold=False, align="center", valign="middle",
@@ -288,8 +334,9 @@ class Slide:
         if radius is not None and kind == MSO_SHAPE.ROUNDED_RECTANGLE:
             shp.adjustments[0] = min(0.5, radius / max(min(w, h), 0.01))
         if text is not None and text != "":
-            self._write(shp.text_frame, text, size or self.d.S["body"], color, bold, align,
-                        valign, line_spacing)
+            size = size or self.d.S["body"]
+            text, pad = fit_text(shp, text, size, bold, align, fill is not None or line is not None, 0.06)
+            self._write(shp.text_frame, text, size, color, bold, align, valign, line_spacing, margin=(pad, 0.03))
         shp.name = self._name("B:", name)
         return shp
 
@@ -305,11 +352,12 @@ class Slide:
         return self.shape(MSO_SHAPE.OVAL, cx - d / 2, cy - d / 2, d, d, fill=fill, line=line, **kw)
 
     def text(self, x, y, w, h, text, size=None, color="ink", bold=False, align="left",
-             valign="top", name=None, line_spacing=1.12):
+             valign="top", name=None, line_spacing=1.12, code=False):
         """枠なしの文字。check_deck.py のはみ出し判定の対象（名前が T: で始まる）。"""
         tb = self.shapes.add_textbox(Inches(x), Inches(y), Inches(w), Inches(h))
-        self._write(tb.text_frame, text, size or self.d.S["body"], color, bold, align, valign,
-                    line_spacing)
+        size = size or self.d.S["body"]
+        self._write(tb.text_frame, text if code else textmetrics.tidy(text, size, w - 0.12, bold), size, color, bold,
+                    align, valign, line_spacing)
         self._n += 1
         if name in ("TITLE", "SOURCE", "PAGE"):
             tb.name = name
@@ -352,6 +400,19 @@ class Slide:
             te.set("len", "med")
         cx.name = self._name("L:", name)
         return cx
+
+    def _ref_line(self, x, y1, y2, over, name, **kw):
+        """棒と交わる縦の基準線。文字に掛かる所（over の図形）だけ空けて、棒の裏を通して見せる。"""
+        n = self._n
+        for s in over:
+            ls = [k.r for k in layout_check.text_boxes(s) if k.r[0] - 0.05 < x < k.r[2] + 0.05]
+            if ls:
+                a, b = (s.top / 914400, (s.top + s.height) / 914400) if s.name.startswith("B:") else (ls[0][1], ls[-1][3])
+                if a > y1 + 0.02:
+                    self.line(x, y1, x, a, name=name, **kw)
+                y1 = b
+        self.line(x, y1, x, y2, name=name, **kw)
+        self._n = n + 1      # 何本に分けても、後ろの図形の番号（T:5 など）を変えない
 
     def block_arrow(self, x, y, w, h, color="accent", direction="right", text=None, size=None):
         """太い矢印。Before→After の転換点など、1スライド1本まで。"""
@@ -588,22 +649,24 @@ class Slide:
         n = len(rows)
         top = y + 0.6
         rh = (h - 0.6 - (0.45 if now_label else 0) - 0.12 * (n - 1)) / n
+        size, (ly, lh), (sx, sy, sw, sh, sv) = _row_heads(rows, label_w - 0.3, rh, 21, self.d.S["small"], 0.08, rh * 0.55, rh * 0.55, rh * 0.4)
+        drawn = []
         for i, r in enumerate(rows):
             ry = top + i * (rh + 0.12)
             self.box(x, ry, w, rh, fill="panel", radius=0.08)
-            self.text(x + 0.2, ry + 0.08, label_w - 0.3, rh * 0.55, r["label"], size=21, bold=True,
+            self.text(x + 0.2, ry + ly, label_w - 0.3, lh, r["label"], size=size, bold=True,
                       valign="middle", name="T:gantt-label")
             if r.get("sub"):
-                self.text(x + 0.2, ry + rh * 0.55, label_w - 0.3, rh * 0.4, r["sub"],
-                          size=self.d.S["small"], color="sub", name="T:gantt-sub")
+                self.text(x + 0.2 + sx, ry + sy, sw, sh, r["sub"],
+                          size=self.d.S["small"], color="sub", valign=sv, name="T:gantt-sub")
             for s, e, txt, style in r.get("bars", []):
                 bx, bw = tx + tw * s, tw * (e - s)
-                bh = min(0.5, rh * 0.42)
+                bh = min(0.5, max(rh * 0.42, min(0.27, rh - 0.08)))      # 行が低くても 16pt の文字が入る高さ
                 by = ry + (rh - bh) / 2
                 col = r.get("color", "secondary")
                 if style == "soft":
-                    self.box(bx, by, bw, bh, fill=f"{col}_soft", line=col, lw=1, radius=0.06,
-                             text=txt, size=14, bold=True, color="ink", align="left")
+                    drawn.append(self.box(bx, by, bw, bh, fill=f"{col}_soft", line=col, lw=1, radius=0.06,
+                                          text=txt, size=14, bold=True, color="ink", align="left"))
                 else:
                     if style == "fade":
                         steps = 6
@@ -613,11 +676,11 @@ class Slide:
                                       fill=_mix(self.d.C[col], self.d.C["panel"], 1 - (k + 1) / steps),
                                       name=f"B:fade{self._n}")
                         bx, bw = bx + fw, bw - fw
-                    self.box(bx, by, bw, bh, fill=col, radius=0.06, text=txt, size=16, bold=True,
-                             color="white", align="left" if style != "fade" else "right")
+                    drawn.append(self.box(bx, by, bw, bh, fill=col, radius=0.06, text=txt, size=16, bold=True,
+                                          color="white", align="left" if style != "fade" else "right"))
         if now is not None:
             px = tx + tw * now
-            self.line(px, y + 0.42, px, top + n * (rh + 0.12) - 0.1, color="accent", width=2.5)
+            self._ref_line(px, y + 0.42, top + n * (rh + 0.12) - 0.1, drawn, "L:ref-now", color="accent", width=2.5)
             if now_label:
                 self.text(px - 4.0, y + h - 0.42, 4.0, 0.4, now_label, size=17, bold=True,
                           color="accent", align="right", name="T:gantt-now")
@@ -659,7 +722,8 @@ class Slide:
 
     def matrix(self, cols, rows, area=None, label_w=3.3, group=None, right_note=None):
         """P-MATRIX: 行=対象、列=観点。row = {label, sub, cells:{列番号: 文字}}。
-        group = {cols:(開始,終了), note} で列のまとまりを朱の枠で囲み、共通点を下に書く。"""
+        group = {cols:(開始,終了), note} で列のまとまりを朱の枠で囲み、共通点を下に書く。
+        right_note は group の右に残った列の下に書く（group が最後の列までなら使えない）。"""
         x, y, w, h = self._area(area)
         note_h = 0.65 if (group or right_note) else 0
         gx, gw = x + label_w, w - label_w
@@ -672,15 +736,16 @@ class Slide:
         n = len(rows)
         top = y + 0.72
         rh = (h - 0.72 - note_h - 0.1) / n
+        size, (ly, lh), (sx_, sy, sw, sh, sv) = _row_heads(rows, label_w - 0.2, rh, 19, self.d.S["caption"] + 1, 0.04, rh * 0.58, rh * 0.58, rh * 0.38)
         for i, r in enumerate(rows):
             ry = top + i * rh
             if i:
                 self.line(x, ry, x + w, ry, color="rule", width=0.75)
-            self.text(x, ry + 0.04, label_w - 0.2, rh * 0.58, r["label"], size=19, bold=True,
+            self.text(x, ry + ly, label_w - 0.2, lh, r["label"], size=size, bold=True,
                       valign="middle", name="T:mx-label")
             if r.get("sub"):
-                self.text(x, ry + rh * 0.58, label_w - 0.2, rh * 0.38, r["sub"],
-                          size=self.d.S["caption"] + 1, color="sub", name="T:mx-sub")
+                self.text(x + sx_, ry + sy, sw, sh, r["sub"],
+                          size=self.d.S["caption"] + 1, color="sub", valign=sv, name="T:mx-sub")
             for j in range(len(cols)):
                 cx = gx + j * cw
                 val = r.get("cells", {}).get(j)
@@ -716,6 +781,7 @@ class Slide:
         vmax = max_value or max(vals) * 1.12
         bx, bw = x + label_w + 0.15, w - label_w - 1.0
         rh = (h - (0.45 if baseline_label else 0.1)) / n
+        drawn = []
         for i, it in enumerate(items):
             lab, val = it[0], it[1]
             col = it[2] if len(it) > 2 else "primary"
@@ -726,14 +792,14 @@ class Slide:
             ln = bw * val / vmax
             fill = "accent" if hi else col
             soft = col.endswith("_soft")
-            self.rect(bx, ry + rh * 0.18, ln, rh * 0.64, fill=fill, line="primary" if soft else None,
-                      lw=1.25, text=highlight_text if hi and highlight_text else None, size=15,
-                      bold=True, color="white")
-            self.text(bx + ln + 0.08, ry, 0.9, rh, fmt.format(val), size=18, bold=True,
-                      color="accent" if hi else "ink", valign="middle", name="T:rank-val")
+            drawn.append(self.rect(bx, ry + rh * 0.18, ln, rh * 0.64, fill=fill, line="primary" if soft else None,
+                                   lw=1.25, text=highlight_text if hi and highlight_text else None, size=15,
+                                   bold=True, color="white"))
+            drawn.append(self.text(bx + ln + 0.08, ry, 0.9, rh, fmt.format(val), size=18, bold=True,
+                                   color="accent" if hi else "ink", valign="middle", name="T:rank-val"))
         if baseline is not None:
             px = bx + bw * baseline / vmax
-            self.line(px, y, px, y + n * rh, color="sub", width=1.25, dash=True)
+            self._ref_line(px, y, y + n * rh, drawn, "L:ref-base", color="sub", width=1.25, dash=True)
             if baseline_label:
                 self.text(px - 1.2, y + n * rh + 0.02, 2.4, 0.38, baseline_label,
                           size=self.d.S["caption"] + 1, color="sub", align="center",
@@ -756,6 +822,10 @@ class Slide:
         gw = w / len(groups)
         ns = len(series)
         bw = min(0.95, gw * 0.7 / ns)
+        size, pad = 20, 0.05      # 値の文字の大きさと、棒の幅から左右に出してよい幅
+        wide = max(textmetrics.text_w(f"{unit}{fmt.format(v)}", size, True) for _, vals in groups for v in vals)
+        if wide > bw - 0.03:      # 棒の幅で折り返してしまう → 隣の棒との間まで使い、入らない分は文字を小さくする
+            size, pad = min(size, int(size * (bw + 0.06) / wide)), 0.11
         for g, (lab, vals) in enumerate(groups):
             gx = x + g * gw + (gw - bw * ns - 0.12 * (ns - 1)) / 2
             for k, v in enumerate(vals):
@@ -763,8 +833,8 @@ class Slide:
                 col = series[k][1]
                 self.rect(gx + k * (bw + 0.12), base - bh, bw, bh, fill=col,
                           line="tertiary" if col.endswith("_soft") else None, lw=1.25)
-                self.text(gx + k * (bw + 0.12) - 0.05, base - bh - 0.45, bw + 0.1, 0.42,
-                          f"{unit}{fmt.format(v)}", size=20, bold=True, align="center",
+                self.text(gx + k * (bw + 0.12) - pad, base - bh - 0.45, bw + 2 * pad, 0.42,
+                          f"{unit}{fmt.format(v)}", size=size, bold=True, align="center",
                           valign="bottom", name="T:col-val")
             self.text(x + g * gw, base + 0.08, gw, 0.4, lab, size=17, bold=True, align="center",
                       name="T:col-group")
@@ -787,14 +857,12 @@ class Slide:
             ty = y + i * (th + gap)
             wt = top_w + (pw - top_w) * (i / n)
             wb = top_w + (pw - top_w) * ((i + 1) / n)
-            shp = self.shape(MSO_SHAPE.TRAPEZOID, px + (pw - wb) / 2, ty, wb, th, fill=col,
-                             text=f"{head}\n{sub}" if sub else head, size=22, bold=True,
-                             color="white" if not col.endswith("_soft") else "primary")
+            shp = self.shape(MSO_SHAPE.TRAPEZOID, px + (pw - wb) / 2, ty, wb, th, fill=col)
             shp.adjustments[0] = min(0.5 * wb / th, ((wb - wt) / 2) / min(wb, th))
-            if sub:
-                p2 = shp.text_frame.paragraphs[1]
-                for r in p2.runs:
-                    r.font.size = Pt(15)
+            tw = wb - 2 * textmetrics.inset(shp)[0] - 0.12
+            paras = [[(t, {"size": sz, **o}) for t, o in _marked(ln)] for txt, sz in ((head, 22), (sub, 15)) if txt
+                     for ln in textmetrics.tidy(txt, sz, tw, True).split("\n")]
+            self._write(shp.text_frame, paras, 22, "primary" if col.endswith("_soft") else "white", True, "center", "middle")
         if side_notes:
             sx = px + pw + 0.3
             self.text(sx, y, x + w - sx, h, "\n".join(side_notes), size=16, bold=True,
@@ -1073,11 +1141,10 @@ class Slide:
                 tf.word_wrap = True
                 p = tf.paragraphs[0]
                 p.alignment = PP_ALIGN.LEFT if j == 0 else PP_ALIGN.CENTER
-                r = p.add_run()
-                r.text = str(val)
                 hi = highlight_col == j and i > 0
-                self.d.font_run(r, size, "white" if i == 0 else ("accent" if hi else "ink"),
-                                i == 0 or j == 0 or hi)
+                bold = i == 0 or j == 0 or hi
+                val = textmetrics.tidy(str(val), size, widths[j] * w / sum(widths) - 0.2, bold)
+                self._runs(p, val, size, "white" if i == 0 else ("accent" if hi else "ink"), bold)
         gf.name = self._name("G:table", None)
         return gf
 

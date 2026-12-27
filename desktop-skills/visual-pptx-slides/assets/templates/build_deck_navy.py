@@ -61,7 +61,7 @@ wy, wh = BY + 0.4, 1.45
 ctxwin(s, MX, wy, 3.2, wh)
 dots(s, MX + 0.5, wy + 0.42, 2.2, wh - 0.55, ["●○", "○●"])
 arrow(s, MX + 3.25, wy + wh / 2, MX + 4.15, wy + wh / 2)
-s.text(MX + 3.1, wy + wh / 2 - 0.42, 1.2, 0.36, "不要が増える", size=12, color="sub", align="center", name="T:al")
+s.text(MX + 3.1, wy + wh / 2 - 0.5, 1.2, 0.44, "不要が\n増える", size=12, color="sub", align="center", name="T:al")
 ctxwin(s, MX + 4.2, wy, 4.2, wh)
 dots(s, MX + 4.5, wy + 0.42, 3.6, wh - 0.55, ["××○×●×", "×●××○×"])
 arrow(s, MX + 8.45, wy + wh / 2, MX + 8.9, wy + wh / 2)

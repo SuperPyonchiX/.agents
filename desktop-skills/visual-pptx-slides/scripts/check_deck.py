@@ -5,7 +5,8 @@
 
 検査項目（ERROR は必ず直す / WARN は理由があれば残してよい）:
     ERROR  OFF_SLIDE    図形がスライドの外にはみ出している
-    ERROR  OVERFLOW     文字が枠に収まらない（文字幅からの推定）
+    ERROR  OVERFLOW     文字が枠に収まらない・箱から左右や上下にはみ出す
+    ERROR  OVERLAP      文字に、別の文字・線・枠線・箱が掛かっている
     ERROR  TABLE_GROW   表のセルの文字が行の高さに収まらない（PowerPoint では行が伸び、表が下へはみ出す）
     ERROR  TINY_FONT    9pt 未満の文字（段落から引き継いだ大きさも含む）
     ERROR  NO_TITLE     タイトル（図形名 TITLE）が無い
@@ -15,20 +16,22 @@
                         はみ出している（メッセージと右の注釈が別の行に見える）
     ERROR  SEQ_CLIP     シーケンス図のメッセージのラベルが注釈列の境目（L:seq-notes）を越えている
     ERROR  SEQ_OVERLAP  シーケンス図の文字同士（メッセージ・条件・注釈）が重なっている
-    WARN   OVERLAP      枠なし文字同士が重なっている（文字が実際に占める範囲で判定。縦横の揃えを反映）
-    WARN   ORPHAN       折り返しの最終行が1〜2文字だけになる見込み（「…なっ / た」のような泣き別れ）
+    WARN   ORPHAN       読みにくい改行（最後の行が1〜2文字だけ・カタカナ語や英単語や番号の途中）
+    WARN   TOUCH        文字が枠線や隣の箱に、箱が囲みの枠線にくっついている
+    WARN   CROSS        線が箱の中や裏を通り抜ける・箱どうしが半端に重なる
+    WARN   MARGIN       図形や文字が左右の余白（0.6in）の外に出ている・ページ下の線に掛かっている
     WARN   ACCENT_MANY  図中（タイトル以外）の朱が 3 箇所を超える（塗りと文字を数える。表は朱の列ごとに1。線は数えない）
     WARN   DENSE        1 スライドの文字数が 260 字を超える（表のセルを含む）
     WARN   OFF_PALETTE  theme に無い色が使われている
-    WARN   UNCHECKED    検査できない図形（グループ・グラフ・埋め込みなど）がある。目視で確かめる
+    WARN   UNCHECKED    検査できない図形（グループ・グラフ・埋め込み・回した文字・縦書きなど）がある。目視で確かめる
 
-推定の前提: 全角 1.0em・半角 0.55em・行送り 1.2em×行間倍率。実際の描画とはずれる（ずれ幅はフォントの
-有無・禁則処理で変わり、保証はない）。OVERFLOW が出なくても render.py の画像で最終確認すること。
+文字の範囲は、字幅表 assets/fontmetrics.json で1行ずつ折り返しを計算して求める（layout_check.py）。
+BIZ UDPゴシックの無い環境で描いた画像とはずれる。指摘が 0 件でも render.py の画像で最終確認すること。
 
 終了コード:
     0 = ERROR なし
     1 = ERROR あり（スライドを直す）
-    2 = 検査できない（python-pptx が無い・pptx が読めない・theme が見つからない／壊れている）。
+    2 = 検査できない（python-pptx が無い・pptx が読めない・想定外の図形で止まった・theme が見つからない／壊れている）。
         スライドの不良ではないので build_deck.py を直さず、原因を解消してから再実行する
 
 --json の出力には検査した pptx の sha256 を入れる。納品時に out/deck.pptx の sha256 と一致することを確かめる。
@@ -36,22 +39,25 @@
 import argparse
 import hashlib
 import json
-import math
 import os
 import sys
 
 try:
     from pptx import Presentation
-    from pptx.enum.shapes import MSO_SHAPE
-    from pptx.enum.text import MSO_ANCHOR, PP_ALIGN
 except ImportError as e:
     print(f"python-pptx が読み込めない（{e}）。`pip install python-pptx` で導入してから再実行する。",
           file=sys.stderr)
     sys.exit(2)
+try:
+    import layout_check
+except (ImportError, OSError, ValueError) as e:
+    print(f"スキルのファイルが足りないか壊れている（{e}）。scripts/ と assets/ をまるごと入れ直してから再実行する。",
+          file=sys.stderr)
+    sys.exit(2)
+from layout_check import run_pt as _run_pt
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 EMU_IN = 914400
-DEFAULT_PT = 18  # python-pptx の既定テンプレートの本文サイズ（大きさ未指定の文字に使う）
 SMALL_OK = ("SOURCE", "PAGE", "B:tag", "T:tick", "T:legend", "T:kicker")
 REQUIRED_COLORS = ("bg", "panel", "ink", "sub", "muted", "rule", "white", "primary",
                    "primary_mid", "primary_soft", "secondary", "secondary_soft", "tertiary",
@@ -72,52 +78,6 @@ def sha256(path):
         for chunk in iter(lambda: f.read(1 << 20), b""):
             h.update(chunk)
     return h.hexdigest()
-
-
-def _char_w(ch):
-    o = ord(ch)
-    if o > 0x2E7F or 0xFF01 <= o <= 0xFF5E:
-        return 1.0
-    if ch == " ":
-        return 0.3
-    if ch.isupper() or ch.isdigit():
-        return 0.62
-    return 0.55
-
-
-def _run_pt(r, p):
-    """実際に効く文字サイズ: run → 段落 → 既定の順に引き継ぐ。"""
-    if r.font.size:
-        return r.font.size.pt
-    if p.font.size:
-        return p.font.size.pt
-    return DEFAULT_PT
-
-
-def _est_height(tf, inner_w):
-    """必要高さ（インチ）・全段落の合計行数・泣き別れの候補・最も長い行の幅を返す。"""
-    total, total_lines, widest = 0.0, 0, 0.0
-    orphans = []
-    for p in tf.paragraphs:
-        size = None
-        width = 0.0
-        for r in p.runs:
-            s = _run_pt(r, p)
-            size = max(size or 0, s)
-            bold = 1.04 if r.font.bold else 1.0
-            width += sum(_char_w(c) for c in r.text) * s / 72 * bold
-        if size is None:
-            size = p.font.size.pt if p.font.size else DEFAULT_PT
-        lines = max(1, math.ceil(width / max(inner_w, 0.05) - 1e-6))
-        if lines > 1:
-            rest = width - (lines - 1) * inner_w
-            if rest < 2.2 * size / 72:
-                orphans.append(p.text[-3:])
-        ls = p.line_spacing if isinstance(p.line_spacing, float) else 1.0
-        total += lines * size / 72 * 1.2 * ls
-        total_lines += lines
-        widest = max(widest, min(width, inner_w))
-    return total, total_lines, orphans, widest
 
 
 def _rgb_of(color):
@@ -159,36 +119,6 @@ def load_theme(name):
     if missing:
         raise InputError(f"theme の colors に必須の色名が無い: {', '.join(missing)}")
     return theme
-
-
-def _text_extent(y, h, tf, need):
-    """枠の中で文字が実際に占める上端・下端（縦の配置を反映）。"""
-    mt, mb = _in(tf.margin_top), _in(tf.margin_bottom)
-    inner = max(h - mt - mb, 0)
-    used = min(inner, need)
-    anchor = tf.vertical_anchor
-    if anchor == MSO_ANCHOR.MIDDLE:
-        top = y + mt + (inner - used) / 2
-    elif anchor == MSO_ANCHOR.BOTTOM:
-        top = y + h - mb - used
-    else:
-        top = y + mt
-    return top, top + used
-
-
-def _text_span(x, w, tf, widest):
-    """枠の中で文字が実際に占める左端・右端（揃えを反映。段落ごとの揃えは先頭段落で代表させる）。"""
-    ml, mr = _in(tf.margin_left), _in(tf.margin_right)
-    inner = max(w - ml - mr, 0)
-    used = min(inner, widest)
-    align = tf.paragraphs[0].alignment if tf.paragraphs else None
-    if align == PP_ALIGN.CENTER:
-        left = x + ml + (inner - used) / 2
-    elif align == PP_ALIGN.RIGHT:
-        left = x + w - mr - used
-    else:
-        left = x + ml
-    return left, left + used
 
 
 def _check_table(shp, idx, add, palette, accent):
@@ -233,10 +163,11 @@ def _check_table(shp, idx, add, palette, accent):
             inner_w = cw - _in(cell.margin_left) - _in(cell.margin_right)
             span_h = sum(_in(tbl.rows[k].height) for k in range(ri, ri + max(cell.span_height, 1)))
             inner_h = span_h - _in(cell.margin_top) - _in(cell.margin_bottom)
-            need, lines, _, _ = _est_height(tf, inner_w)
+            rows = layout_check.rows(tf, inner_w)
+            need = sum(r.adv for r in rows)
             if need > inner_h * 1.04 + 0.02:
                 add("ERROR", "TABLE_GROW", idx, f"{shp.name} 行{ri + 1}列{ci + 1}「{text[:16]}」"
-                    f"必要高さ {need:.2f}in > 行 {inner_h:.2f}in（{lines}行の見込み。"
+                    f"必要高さ {need:.2f}in > 行 {inner_h:.2f}in（{len(rows)}行の見込み。"
                     "行が伸びて表が下へはみ出す。文を短くするか表を分ける）")
             if rh <= 0:
                 add("WARN", "UNCHECKED", idx, f"{shp.name} 行{ri + 1}: 行の高さが 0")
@@ -270,6 +201,83 @@ def _check_sequence(slide, idx, add, textboxes):
             add("ERROR", "SEQ_CLIP", idx, f"{name}: ラベルが注釈列の境目（x={notes_x:.2f}in）を越える")
 
 
+def _check_one(slide, idx, add, sw, sh, palette, accent):
+    """1枚を検査する。"""
+    names = [s.name for s in slide.shapes]
+    if "TITLE" not in names:
+        add("ERROR", "NO_TITLE", idx, "タイトル（名前 TITLE の図形）が無い。blank() のスライドは "
+            "s.text(..., name=\"TITLE\") で見えるタイトルを置く")
+    chars = 0
+    accent_n = 0
+    textboxes = []
+    off = set()
+    for level, code, msg in layout_check.check_slide(slide, cover=idx == 1):
+        add(level, code, idx, msg)
+    for shp in slide.shapes:
+        if shp.left is None or shp.width is None:
+            if not shp.has_text_frame or shp.text_frame.text.strip():
+                add("WARN", "UNCHECKED", idx, f"{shp.name}: 位置が書かれていない図形。画像で目視する")
+            continue
+        x, y, w, h = _in(shp.left), _in(shp.top), _in(shp.width), _in(shp.height)
+        if x < -0.02 or y < -0.02 or x + w > sw + 0.02 or y + h > sh + 0.02:
+            add("ERROR", "OFF_SLIDE", idx, f"{shp.name} がスライド外 (x={x:.2f}, y={y:.2f}, "
+                f"w={w:.2f}, h={h:.2f})")
+        if getattr(shp, "has_table", False) and shp.has_table:
+            c, a, o = _check_table(shp, idx, add, palette, accent)
+            chars += c
+            accent_n += a
+            off |= o
+            continue
+        if shp.shape_type is not None and int(shp.shape_type) in (6, 3, 7, 10):
+            # 6 = グループ, 3 = グラフ, 7 = 埋め込み OLE, 10 = リンク OLE
+            add("WARN", "UNCHECKED", idx, f"{shp.name}: 中身を検査できない図形。画像で目視する")
+            continue
+        cols = _colors_in(shp)
+        if shp.name != "TITLE" and ":legend" not in shp.name:
+            accent_n += sum(1 for c in cols if c == accent)
+        if not shp.name.startswith("B:fade"):
+            off |= {c for c in cols if c not in palette}
+        if not shp.has_text_frame:
+            continue
+        tf = shp.text_frame
+        text = tf.text.strip()
+        if not text:
+            continue
+        chars += len(text.replace("\n", ""))
+        for p in tf.paragraphs:
+            for r in p.runs:
+                if r.text.strip():
+                    pt = _run_pt(r, p)
+                    if pt < 9:
+                        add("ERROR", "TINY_FONT", idx, f"{shp.name}: {pt}pt「{r.text[:12]}」")
+                    elif pt < 11 and not shp.name.startswith(SMALL_OK):
+                        add("WARN", "SMALL_FONT", idx, f"{shp.name}: {pt}pt「{r.text[:12]}」")
+        if layout_check.unreadable(shp):
+            add("WARN", "UNCHECKED", idx, f"{shp.name}: 回した文字・縦書きの文字は検査できない。画像で目視する")
+        lines = layout_check.text_boxes(shp)
+        if shp.name == "TITLE" and len(lines) > 1:
+            add("WARN", "TITLE_WRAP", idx, f"タイトルが {len(lines)} 行の見込み（明示の改行を含む）"
+                f"「{text[:20]}」")
+        if shp.name.startswith("T:seq-") and lines:
+            textboxes.append((shp.name, min(r.r[0] for r in lines), min(r.r[1] for r in lines),
+                              max(r.r[2] for r in lines), max(r.r[3] for r in lines)))
+    for i in range(len(textboxes)):
+        for j in range(i + 1, len(textboxes)):
+            a, b = textboxes[i], textboxes[j]
+            ow = min(a[3], b[3]) - max(a[1], b[1])
+            oh = min(a[4], b[4]) - max(a[2], b[2])
+            if ow > 0.02 and oh > 0.04:
+                add("ERROR", "SEQ_OVERLAP", idx, f"{a[0]} と {b[0]} が重なっている（ラベルを短くする・"
+                    "gutter で左を空ける・列を広げる）")
+    _check_sequence(slide, idx, add, textboxes)
+    if accent_n > 3:
+        add("WARN", "ACCENT_MANY", idx, f"図中の朱が {accent_n} 箇所（タイトル以外は変化点1つに絞る）")
+    if chars > 260:
+        add("WARN", "DENSE", idx, f"文字数 {chars}（図を主役にし、文は短いラベルにする）")
+    if off:
+        add("WARN", "OFF_PALETTE", idx, f"theme に無い色: {', '.join(sorted(off))}")
+
+
 def check(path, theme):
     try:
         prs = Presentation(path)
@@ -284,89 +292,11 @@ def check(path, theme):
         issues.append({"level": level, "code": code, "slide": idx, "msg": msg})
 
     for idx, slide in enumerate(prs.slides, 1):
-        names = [s.name for s in slide.shapes]
-        if "TITLE" not in names:
-            add("ERROR", "NO_TITLE", idx, "タイトル（名前 TITLE の図形）が無い。blank() のスライドは "
-                "s.text(..., name=\"TITLE\") で見えるタイトルを置く")
-        chars = 0
-        accent_n = 0
-        textboxes = []
-        off = set()
-        for shp in slide.shapes:
-            x, y, w, h = _in(shp.left), _in(shp.top), _in(shp.width), _in(shp.height)
-            if x < -0.02 or y < -0.02 or x + w > sw + 0.02 or y + h > sh + 0.02:
-                add("ERROR", "OFF_SLIDE", idx, f"{shp.name} がスライド外 (x={x:.2f}, y={y:.2f}, "
-                    f"w={w:.2f}, h={h:.2f})")
-            if getattr(shp, "has_table", False) and shp.has_table:
-                c, a, o = _check_table(shp, idx, add, palette, accent)
-                chars += c
-                accent_n += a
-                off |= o
-                continue
-            if shp.shape_type is not None and int(shp.shape_type) in (6, 3, 7, 10):
-                # 6 = グループ, 3 = グラフ, 7 = 埋め込み OLE, 10 = リンク OLE
-                add("WARN", "UNCHECKED", idx, f"{shp.name}: 中身を検査できない図形。画像で目視する")
-                continue
-            cols = _colors_in(shp)
-            if shp.name != "TITLE" and ":legend" not in shp.name:
-                accent_n += sum(1 for c in cols if c == accent)
-            if not shp.name.startswith("B:fade"):
-                off |= {c for c in cols if c not in palette}
-            if not shp.has_text_frame:
-                continue
-            tf = shp.text_frame
-            text = tf.text.strip()
-            if not text:
-                continue
-            chars += len(text.replace("\n", ""))
-            for p in tf.paragraphs:
-                for r in p.runs:
-                    if r.text.strip():
-                        pt = _run_pt(r, p)
-                        if pt < 9:
-                            add("ERROR", "TINY_FONT", idx, f"{shp.name}: {pt}pt「{r.text[:12]}」")
-                        elif pt < 11 and not shp.name.startswith(SMALL_OK):
-                            add("WARN", "SMALL_FONT", idx, f"{shp.name}: {pt}pt「{r.text[:12]}」")
-            shrink = 1.0
-            try:
-                if shp.auto_shape_type in (MSO_SHAPE.OVAL, MSO_SHAPE.TRAPEZOID):
-                    shrink = 0.72  # 楕円・台形は文字領域が狭い
-            except Exception:
-                pass
-            inner_w = w * shrink - _in(tf.margin_left) - _in(tf.margin_right)
-            inner_h = h - _in(tf.margin_top) - _in(tf.margin_bottom)
-            need, lines, orphans, widest = _est_height(tf, inner_w)
-            for o in orphans:
-                add("WARN", "ORPHAN", idx, f"{shp.name}: 最終行が1〜2文字だけになる見込み「…{o}」"
-                    "（語を短くするか枠を広げる）")
-            if need > inner_h * 1.04 + 0.02:
-                add("ERROR", "OVERFLOW", idx, f"{shp.name}「{text[:16]}」必要高さ {need:.2f}in > 枠 "
-                    f"{inner_h:.2f}in（{lines}行の見込み）")
-            if shp.name == "TITLE" and lines > 1:
-                add("WARN", "TITLE_WRAP", idx, f"タイトルが {lines} 行の見込み（明示の改行を含む）"
-                    f"「{text[:20]}」")
-            if shp.name.startswith("T:"):
-                top, bottom = _text_extent(y, h, tf, need)
-                left, right = _text_span(x, w, tf, widest)
-                textboxes.append((shp.name, left, top, right, bottom))
-        for i in range(len(textboxes)):
-            for j in range(i + 1, len(textboxes)):
-                a, b = textboxes[i], textboxes[j]
-                ow = min(a[3], b[3]) - max(a[1], b[1])
-                oh = min(a[4], b[4]) - max(a[2], b[2])
-                if a[0].startswith("T:seq-") and b[0].startswith("T:seq-"):
-                    if ow > 0.02 and oh > 0.04:
-                        add("ERROR", "SEQ_OVERLAP", idx, f"{a[0]} と {b[0]} が重なっている（ラベルを短くする・"
-                            "gutter で左を空ける・列を広げる）")
-                elif ow > 0.15 and oh > 0.1:
-                    add("WARN", "OVERLAP", idx, f"{a[0]} と {b[0]} が重なっている")
-        _check_sequence(slide, idx, add, textboxes)
-        if accent_n > 3:
-            add("WARN", "ACCENT_MANY", idx, f"図中の朱が {accent_n} 箇所（タイトル以外は変化点1つに絞る）")
-        if chars > 260:
-            add("WARN", "DENSE", idx, f"文字数 {chars}（図を主役にし、文は短いラベルにする）")
-        if off:
-            add("WARN", "OFF_PALETTE", idx, f"theme に無い色: {', '.join(sorted(off))}")
+        try:
+            _check_one(slide, idx, add, sw, sh, palette, accent)
+        except Exception as e:
+            raise InputError(f"slide {idx} の検査が、想定外の図形で止まった（{type(e).__name__}: {e}）。PowerPoint で足した図形が"
+                             "あれば、画像に置き換えるか build_deck.py で描き直してから再実行する")
     return issues
 
 
@@ -376,6 +306,11 @@ def main():
     ap.add_argument("--theme", default="navy", help="theme 名か JSON のパス")
     ap.add_argument("--json", help="結果を JSON で書き出すパス")
     a = ap.parse_args()
+    for st in (sys.stdout, sys.stderr):      # 指摘に引いた文字（✓ など）が端末の文字コードに無くても落とさない
+        if hasattr(st, "reconfigure"):
+            st.reconfigure(encoding="utf-8", errors="replace")
+    if a.json and os.path.exists(a.json):    # 途中で落ちたときに、前の周の結果を今の結果と取り違えない
+        os.remove(a.json)
     try:
         if not os.path.exists(a.pptx):
             raise InputError(f"pptx が無い: {a.pptx}")

@@ -91,29 +91,34 @@ def _bg(s):
     # 中央を白に寄せるため、白い面を大きく重ねる代わりに淡い2色のまま使う
 
 
+def _link(tb, parts):
+    """[(文字, URL or None)] のリンクを付ける。1つの区切りが複数の run に分かれる（_ だけ書体が違う）ので、字数で対応づける。"""
+    runs = iter(tb.text_frame.paragraphs[0].runs)
+    for text, url in parts:
+        left = len(text)
+        while left > 0:
+            run = next(runs)
+            left -= len(run.text)
+            if url and run.text:
+                run.hyperlink.address = url
+
+
 def put_source(s, source):
     """出典。source は文字列か [(表示名, URL or None), ...]。URL 付きはクリックで開ける。"""
     if isinstance(source, str):
         s.text(MX, 7.08, CW - 1.0, 0.3, source, size=9, color="sub", name="SOURCE")
         return
-    segs, links = [("出典（クリックで開く）: ", {})], [None]
+    parts = [("出典（クリックで開く）: ", None)]
     for i, (label, url) in enumerate(source):
-        if i and url:
-            segs.append(("  ・  ", {})); links.append(None)
-        segs.append((label, {"color": "primary"} if url else {})); links.append(url)
-    tb = s.text(MX, 7.08, CW - 1.0, 0.3, [segs], size=9, color="sub", name="SOURCE")
-    for run, url in zip(tb.text_frame.paragraphs[0].runs, links):
-        if url:
-            run.hyperlink.address = url
+        parts += [("  ・  ", None)] * bool(i and url) + [(label, url)]
+    segs = [(label, {"color": "primary"} if url else {}) for label, url in parts]
+    _link(s.text(MX, 7.08, CW - 1.0, 0.3, [segs], size=9, color="sub", name="SOURCE"), parts)
 
 
 def lead_links(s, parts):
     """リード文の一部をリンクにする。parts = [(文字, URL or None)]。"""
     segs = [(txt, {"color": "primary", "bold": True} if url else {}) for txt, url in parts]
-    tb = s.text(MX, 1.5, CW, 0.5, [segs], size=17, color="ink", name="T:lead")
-    for run, (_, url) in zip(tb.text_frame.paragraphs[0].runs, parts):
-        if url:
-            run.hyperlink.address = url
+    _link(s.text(MX, 1.5, CW, 0.5, [segs], size=17, color="ink", name="T:lead"), parts)
 
 
 def frame(crumb, title, lead=None, band=None, tab=None, source=None, notes=None, title_size=30):

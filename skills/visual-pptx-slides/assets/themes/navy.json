@@ -1,6 +1,6 @@
 {
  "name": "navy",
- "description": "参考スライドに合わせた紺主体の配色。白地に淡いグラデーション、失敗例は淡いオレンジ",
+ "description": "紺主体の配色。白地に淡いグラデーション、失敗例は淡いオレンジ",
  "font": "BIZ UDPGothic",
  "colors": {
   "bg": "FFFFFF",

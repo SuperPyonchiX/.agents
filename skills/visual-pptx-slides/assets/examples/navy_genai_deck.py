@@ -439,7 +439,7 @@ cols = [
     [B_BASE, (B_DESC[0], "k", 0.5)],
     [B_BASE, B_DESC, ("SKILL.md の本文\n（design-review）\n5000トークン未満", "k", 0.75)],
     [B_BASE, B_DESC, ("SKILL.md の本文", "g", 0.45), ("references/観点一覧.md\n必要な分だけ", "k", 0.55)],
-    [B_BASE, ("全スキルの本文と資料を\n最初から読み込む", "b", inner - 0.35 - 0.08)],
+    [B_BASE, ("全スキルの本文と資料を\n最初から読み込む", "b", inner - 0.35 - 0.15)],
 ]
 caps = ["名前と説明を見比べて\n使うスキルを選ぶ準備",
         "「設計書をレビューして」\n→ design-review を選ぶ",
