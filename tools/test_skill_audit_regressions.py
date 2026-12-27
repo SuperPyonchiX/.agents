@@ -12,6 +12,7 @@ import io
 import json
 import os
 from pathlib import Path
+import re
 import subprocess
 import sys
 import tempfile
@@ -52,6 +53,7 @@ HAS_PDFIUM = importlib.util.find_spec('pypdfium2') is not None and importlib.uti
 DRAWIO = ROOT/'skills/drawio-diagram'
 SLIDES = ROOT/'skills/visual-pptx-slides'
 mermaid_check = load('check_mermaid', 'markdown-doc/scripts/check_mermaid.py')
+layout_check = load('check_layout', 'drawio-diagram/scripts/check_layout.py')
 
 
 class TemporaryCase(unittest.TestCase):
@@ -1314,6 +1316,7 @@ class DrawioTests(TemporaryCase):
         r = subprocess.run([sys.executable, str(DRAWIO/'scripts/layout_from_spec.py'), str(src), '-o', str(out)],
                            capture_output=True, text=True, encoding='utf-8', env=dict(os.environ, PYTHONIOENCODING='utf-8'))
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.log = r.stdout + r.stderr
         import xml.etree.ElementTree as ET
         cells = {c.get('id'): c for c in ET.parse(out).getroot().iter('mxCell')}
         return out, cells
@@ -1341,25 +1344,89 @@ class DrawioTests(TemporaryCase):
         return ((sx + sw * float(st['exitX']), sy + sh * float(st['exitY'])),
                 (tx + tw * float(st['entryX']), ty + th * float(st['entryY'])), pts)
 
+    def paths(self, cells):
+        """線の id -> 出口から入口までの点の列"""
+        out = {}
+        for eid, c in cells.items():
+            if c.get('edge') == '1':
+                start, end, pts = self.ends(cells, eid)
+                out[eid] = [start, *pts, end]
+        return out
+
+    def crossings(self, cells):
+        """線どうしが、どちらの端でもない所で交わっている組"""
+        segs = {e: list(zip(p, p[1:])) for e, p in self.paths(cells).items()}
+        return [(e1, e2) for e1 in segs for e2 in segs if e1 < e2
+                and any(layout_check.cross_point(a, b, p, q) for a, b in segs[e1] for p, q in segs[e2])]
+
     def test_ports_line_up_with_waypoints(self):
         # 出入口の比率を3桁に丸めていたので、出入口と経由点が 0.4px ずれて線がわずかに斜めに描かれた
         _, cells = self.generate({'layout': 'free', 'nodes': [
             {'id': 'off', 'label': '停止', 'at': [0, 0]},
             {'id': 'idle', 'label': '待機', 'near': {'right_of': 'off', 'gap': 180}},
-            {'id': 'run', 'label': '運転', 'near': {'right_of': 'idle', 'gap': 180}}],
+            {'id': 'run', 'label': '運転', 'near': {'right_of': 'idle', 'gap': 180}},
+            {'id': 'err', 'label': '異常', 'near': {'below': 'off', 'gap': 100}}],
             'edges': [{'from': 'off', 'to': 'idle'}, {'from': 'idle', 'to': 'run'},
-                      {'from': 'run', 'to': 'idle', 'label': '停止指令'}, {'from': 'idle', 'to': 'off', 'label': '電源OFF'}]})
-        for eid in ('e_run_idle', 'e_idle_off'):
-            start, end, pts = self.ends(cells, eid)
-            self.assertTrue(pts)
-            for port, pt in ((start, pts[0]), (end, pts[-1])):
-                self.assertLess(min(abs(port[0] - pt[0]), abs(port[1] - pt[1])), 0.01, (eid, port, pt))
+                      {'from': 'run', 'to': 'idle', 'label': '停止指令'}, {'from': 'idle', 'to': 'off', 'label': '電源OFF'},
+                      {'from': 'idle', 'to': 'err', 'label': '異常検出'}, {'from': 'run', 'to': 'err', 'label': '過電流'}]})
+        paths = self.paths(cells)
+        self.assertTrue(any(len(path) > 2 for path in paths.values()))   # 曲がる線も確かめている
+        for eid, path in paths.items():
+            for a, b in zip(path, path[1:]):
+                self.assertLess(min(abs(a[0] - b[0]), abs(a[1] - b[1])), 0.01, (eid, a, b))
 
     def test_halfwidth_label_does_not_widen_box_like_fullwidth(self):
-        _, cells = self.generate({'nodes': [{'id': 'a', 'label': 'Customer Web Browser'},
-                                            {'id': 'b', 'label': '顧客のウェブブラウザ画面'}]})
+        half, full = {'id': 'a', 'label': 'Customer Web Browser'}, {'id': 'b', 'label': '顧客のウェブブラウザ画面'}
+        _, cells = self.generate({'nodes': [half]})
         self.assertLess(self.geo(cells, 'a')[2], 200)   # 以前は全角と同じ 14px/字で 304px
+        _, cells = self.generate({'nodes': [half, full]})
         self.assertGreaterEqual(self.geo(cells, 'b')[2], 14 * 12)
+        self.assertEqual(self.geo(cells, 'a')[2], self.geo(cells, 'b')[2])   # 同じ形の箱は幅をそろえる
+
+    def test_failure_branch_does_not_cross_the_main_flow(self):
+        # 失敗側の戻り線が主の流れを横切り、左の外側を大回りしていた。交差を数え落としていたのも直した（2026-12-27）
+        names = {'start': '開始', 'input': '入力', 'chk': '形式チェック', 'query': '照会', 'auth': '認証結果', 'home': 'ホーム画面',
+                 'log': 'エラーログ記録', 'lock': 'ロック', 'count': '失敗回数を加算', 'end': '終了', 'three': '失敗回数'}
+        pos = {'start': [0, 0], 'input': [0, 1], 'chk': [0, 2], 'query': [0, 3], 'auth': [0, 4], 'home': [0, 5],
+               'log': [1, 2], 'lock': [1, 3], 'count': [1, 4], 'end': [2, 2], 'three': [2, 4]}
+        shape = {'chk': 'decision', 'auth': 'decision', 'three': 'decision'}
+        _, cells = self.generate({'layout': 'grid', 'direction': 'TB',
+            'nodes': [{'id': k, 'label': v, 'pos': pos[k], 'shape': shape.get(k, 'process')} for k, v in names.items()],
+            'edges': [{'from': a, 'to': b, 'label': t} for a, b, t in (
+                ('start', 'input', ''), ('input', 'chk', ''), ('chk', 'query', '正常'), ('query', 'auth', ''), ('auth', 'home', '成功'),
+                ('chk', 'log', '不正'), ('log', 'input', '形式不正時'), ('auth', 'count', '失敗'), ('count', 'three', ''),
+                ('three', 'lock', '3回'), ('three', 'input', 'それ以外'), ('lock', 'log', ''), ('log', 'end', 'ロック時'))]})
+        self.assertEqual(self.crossings(cells), [])
+        left = min(self.geo(cells, k)[0] for k in names)
+        self.assertGreaterEqual(min(x for path in self.paths(cells).values() for x, _ in path), left)
+
+    def test_swimlane_puts_the_next_lane_in_the_same_column(self):
+        # レーンをまたぐ作業を1つずつ右の列へ送っていたので、図が 1,848px まで伸びて文字が読めなかった（2026-12-27）
+        lanes = {'test': ('open', 'verify', 'close'), 'dev': ('repro', 'fix'), 'rev': ('review',), 'cm': ('build',)}
+        chain = ['open', 'repro', 'fix', 'review', 'build', 'verify', 'close']
+        _, cells = self.generate({'layout': 'grid', 'groups': [{'id': g, 'label': g, 'kind': 'lane'} for g in lanes],
+            'nodes': [{'id': n, 'label': '作業' + n, 'in': g} for g, ns in lanes.items() for n in ns],
+            'edges': [{'from': a, 'to': b} for a, b in zip(chain, chain[1:])]})
+        centre = {n: self.geo(cells, n)[0] + self.geo(cells, n)[2] / 2 for n in chain}
+        for a, b in (('open', 'repro'), ('fix', 'review'), ('review', 'build')):
+            self.assertAlmostEqual(centre[a], centre[b], delta=0.6)
+        self.assertLess(max(self.geo(cells, g)[2] for g in lanes), 800)
+        self.assertEqual(self.crossings(cells), [])
+
+    def test_sequence_break_frame_covers_only_the_failure_steps(self):
+        # 「違えば終了」を alt で書くしかなく、成功した後の手順が全部枠に入っていた（2026-12-27）
+        _, cells = self.generate({'layout': 'sequence',
+            'participants': [{'id': 'tool', 'label': '診断機'}, {'id': 'ecu', 'label': 'エンジン制御ECU'}],
+            'steps': [{'from': 'tool', 'to': 'ecu', 'label': '鍵を送る', 'id': 'key'},
+                      {'fragment': 'break', 'guard': '鍵が違う', 'steps': [
+                          {'from': 'ecu', 'to': 'tool', 'type': 'reply', 'label': '拒否', 'id': 'ng'}]},
+                      {'from': 'ecu', 'to': 'tool', 'type': 'reply', 'label': '許可', 'id': 'ok'}]})
+        self.assertNotIn('WARN', self.log)   # 枠の中と後ろの両方で、同じ呼び出しに応答してよい
+        frame = next(k for k, c in cells.items() if 'shape=umlFrame' in c.get('style', ''))
+        _, top, _, height = self.geo(cells, frame)
+        self.assertTrue(top < self.ends(cells, 'ng')[0][1] < top + height)
+        self.assertGreater(self.ends(cells, 'ok')[0][1], top + height)
+        self.assertEqual(self.geo(cells, 'tool')[2], self.geo(cells, 'ecu')[2])   # 見出しの幅をそろえる
 
     def test_edge_into_box_inside_group_does_not_detour_around_group(self):
         # 枠の見出し帯全体を避けていたので、上の層から下の層の箱へ入る線が枠の横を大回りした
@@ -1472,8 +1539,43 @@ class DrawioTests(TemporaryCase):
         self.assertEqual(r.returncode, 1, r.stdout)
         self.assertIn('HEADER   線「e」', r.stdout)
 
-    def _layout(self, cells_xml, svg_body):
-        doc = self.file('m.drawio', '<mxfile><diagram id="p" name="p"><mxGraphModel><root>'
+    def test_sequence_texts_keep_clear_of_lines_above_and_lifelines(self):
+        # 条件の文字が人型の参加者のライフラインに触れ、2行の文字がすぐ上の線や条件の文字に詰まっていた（2026-12-27）
+        two = lambda i, text: {'from': 'a', 'to': 'b', 'type': 'async', 'label': text, 'id': i}
+        _, cells = self.generate({'layout': 'sequence',
+            'participants': [{'id': 'a', 'label': '利用者', 'shape': 'actor'}, {'id': 'b', 'label': 'Webアプリ'}],
+            'steps': [two('m1', '在庫を<br>確認する'), two('m2', '注文を<br>確定する'), {'fragment': 'alt', 'operands': [
+                {'guard': '在庫あり', 'steps': [two('m3', '注文<br>完了')]}, {'guard': '在庫なし', 'steps': [two('m4', '在庫<br>切れ')]}]}]})
+        x, y, w, _ = self.geo(cells, 'a')
+        line = {k: y + float(self.style(cells[k])['exitDy']) for k in ('m1', 'm2', 'm3', 'm4')}
+        guards = [self.geo(cells, k) for k in ('frag1__g0', 'frag1__g1')]
+        self.assertEqual(guards[0][0], guards[1][0])
+        self.assertGreaterEqual(guards[0][0], x + w / 2 + 10)
+        self.assertGreaterEqual(line['m2'] - line['m1'], 2 * 17 + 6)
+        for (_, gy, _, gh), k in zip(guards, ('m3', 'm4')):
+            self.assertGreaterEqual(line[k] - (gy + gh), 2 * 17 + 6)
+
+    def test_sequence_condition_text_gets_room_or_a_warning(self):
+        # 10字を超える条件が右隣の縦の線に重なり、どの検査にも掛からなかった（2026-12-27）
+        def draw(guard, steps):
+            return self.generate({'layout': 'sequence',
+                'participants': [{'id': i, 'label': i} for i in ('a', 'b', 'c')],
+                'steps': [{'from': 'a', 'to': 'b', 'label': '頼む'}, {'fragment': 'opt', 'guard': guard, 'steps': steps}]})[1]
+        reply = [{'from': 'b', 'to': 'a', 'type': 'reply', 'label': '返す'}]
+        own = [{'from': 'b', 'to': 'b', 'type': 'async', 'label': '再計算'}]
+        for steps, left, right in ((reply, 'a', 'b'), (own, 'b', 'c')):
+            cells = draw('書き込み失敗で再送が必要な時', steps)   # 14字
+            self.assertNotIn('WARN', self.log)
+            lines = {k: self.geo(cells, k)[0] + self.geo(cells, k)[2] / 2 for k in (left, right)}
+            gx = self.geo(cells, 'frag1__g0')[0]
+            width = layout_check.text_width('[書き込み失敗で再送が必要な時]', 12)   # 条件の文字は 12px
+            self.assertGreater(gx, lines[left] + 5)
+            self.assertLess(gx + width, lines[right] - 5)
+        draw('ブロックの数だけ繰り返す（最大4095回）', reply)
+        self.assertIn('縦の線に重なる', self.log)
+
+    def _layout(self, cells_xml, svg_body, page=''):
+        doc = self.file('m.drawio', f'<mxfile><diagram id="p" name="p"><mxGraphModel{page}><root>'
                         '<mxCell id="0"/><mxCell id="1" parent="0"/>' + cells_xml + '</root></mxGraphModel></diagram></mxfile>')
         svg = self.file('m.svg', '<svg xmlns="http://www.w3.org/2000/svg">' + svg_body + '</svg>')
         return subprocess.run([sys.executable, str(DRAWIO/'scripts/check_layout.py'), str(doc), str(svg)],
@@ -1511,6 +1613,169 @@ class DrawioTests(TemporaryCase):
         svg2 = svg.replace('L 72 194', 'L 65 194').replace('L 72 170', 'L 65 170')
         r2 = self._layout(cells, svg2)
         self.assertNotIn('PORT', r2.stdout)
+
+    def _draw(self, boxes, edges=(), frames=(), page=''):
+        """箱 (id, x, y, 幅, 高さ[, ラベルの矩形]) と線 (id, 元, 先, 経路[, ラベルの矩形]) から図を作って検査する。枠は箱と同じ形"""
+        cells = svg = ''
+        for cid, x, y, w, h, *lb in (*frames, *boxes):
+            style = 'rounded=1;html=1;verticalAlign=top;container=1;' if (cid, x, y, w, h) in frames else 'whiteSpace=wrap;html=1;'
+            parent = next((f[0] for f in frames if f[0] != cid and f[1] < x and f[2] < y and x + w < f[1] + f[3] and y + h < f[2] + f[4]), '1')
+            px, py = next(((f[1], f[2]) for f in frames if f[0] == parent), (0, 0))
+            cells += (f'<mxCell id="{cid}" value="{cid}" style="{style}" vertex="1" parent="{parent}">'
+                      f'<mxGeometry x="{x - px}" y="{y - py}" width="{w}" height="{h}" as="geometry"/></mxCell>')
+            svg += f'<g data-cell-id="{cid}"><rect x="{x}" y="{y}" width="{w}" height="{h}"/>{self._label(*lb)}</g>'
+        for eid, a, b, d, *lb in edges:
+            cells += (f'<mxCell id="{eid}" value="{"文字" if lb else ""}" style="html=1;" edge="1" parent="1" source="{a}" target="{b}">'
+                      '<mxGeometry relative="1" as="geometry"/></mxCell>')
+            svg += f'<g data-cell-id="{eid}"><path d="{d}" fill="none"/>{self._label(*lb)}</g>'
+        return self._layout(cells, svg, page)
+
+    @staticmethod
+    def _label(box=None):
+        return '<switch><image x="{}" y="{}" width="{}" height="{}"/></switch>'.format(*box) if box else ''
+
+    def test_parts_attached_to_a_line_are_checked_where_they_are_drawn(self):
+        # 番号と説明を線の子にすると、箱を動かしても線に付いてくる。位置は線の中点からのずれなので SVG に描かれた所で見る。
+        # draw.io で人が線に足したラベル（大きさの無い線の子）は「幅か高さが 0 以下」で落ちていた（2026-12-27）
+        boxes = [self._box('a', 0, 100, 100, 60), self._box('b', 40, 40, 100, 60), self._box('c', 180, 20, 100, 60)]
+        cells = (boxes[0][0] + boxes[2][0] + '<mxCell id="g" value="枠" style="rounded=1;html=1;verticalAlign=top;container=1;" vertex="1" parent="1">'
+                 '<mxGeometry x="360" y="60" width="180" height="140" as="geometry"/></mxCell>' + boxes[1][0].replace('parent="1"', 'parent="g"')
+                 + '<mxCell id="e" style="html=1;" edge="1" parent="1" source="a" target="b"><mxGeometry relative="1" as="geometry"/></mxCell>')
+        shapes = (boxes[0][1] + boxes[2][1] + '<g data-cell-id="g"><rect x="360" y="60" width="180" height="140"/>'
+                  '<g data-cell-id="b"><rect x="400" y="100" width="100" height="60"/></g></g>')
+
+        def draw(*parts):   # 線は (100, 130) から (400, 130)
+            add = svg = ''
+            for cid, x, y, w, h in parts:
+                add += (f'<mxCell id="{cid}" value="1" style="text;html=1;" vertex="1" connectable="0" parent="e">'
+                        f'<mxGeometry width="{w}" height="{h}" relative="1" as="geometry"><mxPoint x="{x - 250}" y="{y - 130}" as="offset"/>'
+                        '</mxGeometry></mxCell>')
+                svg += f'<g data-cell-id="{cid}"><rect x="{x}" y="{y}" width="{w}" height="{h}"/>{self._label((x, y, w, h))}</g>'
+            r = self._layout(cells + add, shapes + f'<g data-cell-id="e"><path d="M 100 130 L 400 130" fill="none"/>{svg}</g>')
+            return r.returncode, r.stdout
+
+        def structure():
+            return subprocess.run([sys.executable, str(DRAWIO/'scripts/check_drawio.py'), str(self.folder/'m.drawio')],
+                                  capture_output=True, text=True, encoding='utf-8', env=dict(os.environ, PYTHONIOENCODING='utf-8')).returncode
+
+        code, out = draw(('n', 170, 91, 28, 28), ('t', 206, 85, 140, 40))
+        self.assertEqual((code, structure()), (0, 0), out)
+        self.assertNotIn('ERROR', out)
+        for part, words in ((('n', 170, 60, 28, 28), '付けた「n」が「c」に 18×20px 重なっている'),
+                            (('t', 240, 85, 140, 40), '付けた「t」が枠「g」の辺にまたがっている'),
+                            (('t', 206, 110, 140, 40), '線「e」が箱「t」')):
+            code, out = draw(part)
+            self.assertEqual(code, 1, words)
+            self.assertIn(words, out)
+        draw(('n', 190, 91, 28, 28), ('t', 206, 85, 140, 40))
+        self.assertEqual(structure(), 1)   # 番号と説明が重なっている
+        doc = self.file('m.drawio', (self.folder/'m.drawio').read_text(encoding='utf-8').split('<mxCell id="n"')[0]
+                        + '<mxCell id="l" value="人が足した" style="edgeLabel;html=1;" vertex="1" connectable="0" parent="e">'
+                          '<mxGeometry x="-0.3" relative="1" as="geometry"><mxPoint as="offset"/></mxGeometry></mxCell>'
+                          '</root></mxGraphModel></diagram></mxfile>')
+        self.assertTrue(doc.exists())
+        self.assertEqual(structure(), 0)
+
+    def test_uneven_placement_is_warned_with_the_amount_to_move(self):
+        # 線や箱が壊れていなくても、不ぞろいな図が「合格」になっていた（2026-12-27）
+        row = lambda *xs: [(f'b{i}', x, 0, 100, 60) for i, x in enumerate(xs)]
+        straight = ('e', 'a', 'b', 'M 100 30 L 200 30')
+        pair = [('a', 0, 0, 100, 60), ('b', 200, 0, 100, 60)]
+        cross = [('a', 0, 0, 100, 60), ('b', 300, 0, 100, 60), ('c', 0, 200, 100, 60), ('d', 300, 200, 100, 60)]
+        for kind, text, r in (
+                ('ALIGN', '「b」を上へ 6px', self._draw([('a', 0, 0, 100, 60), ('b', 200, 6, 100, 60)])),
+                ('GAP', '「b0」–「b1」40px、「b2」–「b3」60px', self._draw(row(0, 140, 280, 440))),
+                ('MARGIN', '左 20px・右 80px', self._draw([('a', 20, 50, 100, 60)], frames=[('g', 0, 0, 200, 130)])),
+                ('BEND', '「e」はまっすぐ引ける', self._draw(pair, [('e', 'a', 'b', 'M 50 60 L 50 100 L 250 100 L 250 60')])),
+                ('CROSS', '「e1」と「e2」が交差', self._draw(cross, [('e1', 'a', 'd', 'M 100 50 L 300 210'), ('e2', 'c', 'b', 'M 100 210 L 300 50')])),
+                ('FAR', '線から 40px 離れている', self._draw(pair, [(*straight, (130, 70, 30, 17))])),
+                ('PAGE', 'はみ出している', self._draw([('a', 0, 0, 100, 60), ('b', 1200, 0, 100, 60)],
+                                              page=' pageWidth="1169" pageHeight="827"'))):
+            with self.subTest(kind):
+                self.assertEqual(r.returncode, 0, r.stdout)
+                self.assertRegex(r.stdout, rf'(?m)^WARN +\[p\] {kind} .*{re.escape(text)}')
+        clean = self._draw([('a', 0, 0, 100, 60), ('b', 200, 0, 100, 60)], [(*straight, (135, 11, 30, 17))])
+        self.assertNotIn('WARN', clean.stdout)
+
+    def test_text_out_of_its_box_and_label_on_a_frame_are_errors(self):
+        for kind, text, r in (
+                ('OVERFLOW', '文字の高さ 51px', self._draw([('a', 0, 0, 100, 40, (5, -5, 90, 51))])),
+                ('LABEL', '枠「g」の辺にまたがっている', self._draw(
+                    [('a', 0, 60, 100, 60), ('b', 320, 60, 100, 60)],
+                    [('e', 'a', 'b', 'M 100 90 L 320 90', (240, 71, 40, 17))], frames=[('g', 260, 0, 220, 160)]))):
+            with self.subTest(kind):
+                self.assertEqual(r.returncode, 1, r.stdout)
+                self.assertRegex(r.stdout, rf'(?m)^ERROR +\[p\] {kind} .*{re.escape(text)}')
+
+    def test_line_glued_to_its_own_box_is_found(self):
+        # 右辺どうしをつなぐ線が、自分の箱の縁に貼り付いて走っても見つからなかった（2026-12-27）
+        boxes = [('a', 0, 0, 200, 40), ('b', 0, 100, 200, 40)]
+        r = self._draw(boxes, [('e', 'a', 'b', 'M 200 10 L 200 130')])
+        self.assertEqual(r.returncode, 1, r.stdout)
+        self.assertIn('TOUCH    線「e」が接続先の箱「a」の縁に沿って', r.stdout)
+        r = self._draw(boxes, [('e', 'a', 'b', 'M 200 20 L 240 20 L 240 120 L 206 120')])
+        self.assertEqual(r.returncode, 0, r.stdout)
+
+    def test_offset_is_found_in_a_drawing_without_rectangles(self):
+        # 四角い箱が1つも無い図（ピラミッドなど）は、座標を対応づけられずに終了コード 2 で止まっていた（2026-12-27）
+        r = self._layout(
+            '<mxCell id="t" value="T" style="triangle;direction=north;html=1;" vertex="1" parent="1"><mxGeometry x="100" y="0" width="200" height="90" as="geometry"/></mxCell>'
+            '<mxCell id="z" value="Z" style="shape=trapezoid;html=1;" vertex="1" parent="1"><mxGeometry x="0" y="90" width="400" height="90" as="geometry"/></mxCell>',
+            '<g data-cell-id="t"><path d="M 100 90 L 200 0 L 300 90 Z" fill="#dae8fc"/></g>'
+            '<g data-cell-id="z"><path d="M 0 180 L 100 90 L 300 90 L 400 180 Z" fill="#dae8fc"/></g>')
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+
+    def test_corner_is_measured_on_the_side_the_line_is_on(self):
+        # 右の辺の上から 10px に付いた線を、上の辺の角から 0px と数えていた。細い活性区間は端に付くのが正しい（2026-12-27）
+        boxes = [('a', 0, 0, 100, 60), ('b', 200, 0, 100, 60)]
+        self.assertNotIn('CORNER', self._draw(boxes, [('e', 'a', 'b', 'M 100 10 L 194 10')]).stdout)
+        self.assertIn('角から 4px', self._draw(boxes, [('e', 'a', 'b', 'M 100 4 L 194 4')]).stdout)
+        bars = [('a', 0, 0, 10, 60), ('b', 200, 0, 10, 60)]
+        self.assertNotIn('CORNER', self._draw(bars, [('e', 'a', 'b', 'M 10 0 L 194 0')]).stdout)
+
+    def test_verify_writes_the_png_only_when_every_check_passes(self):
+        verify = load('drawio_verify', 'drawio-diagram/scripts/verify.py')
+        ok = {'check_drawio.py': (0, ''), 'svg': (0, 'OK     p-1.svg'), 'check_layout.py': (0, ''), 'png': (0, 'OK     p-1.png')}
+        for changed, expected, png in (({}, 0, True), ({'check_layout.py': (1, 'ERROR')}, 1, False), ({'check_drawio.py': (1, 'ERROR')}, 1, False),
+                                       ({'check_drawio.py': (2, '')}, 2, False), ({'svg': (3, '')}, 3, False), ({'svg': (1, '')}, 5, False),
+                                       ({'check_layout.py': (2, '')}, 2, False), ({'png': (1, '')}, 5, True)):
+            results, called = {**ok, **changed}, []
+
+            def call(script, *args):
+                name = args[args.index('-f') + 1] if '-f' in args else script
+                called.append(name)
+                return results[name]
+            with self.subTest(changed), patch.object(verify, 'call', call), patch.object(sys, 'argv', ['verify.py', 'p.drawio']), \
+                    contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(verify.main(), expected)
+                self.assertEqual('png' in called, png)
+
+    def test_verify_with_a_base_judges_only_what_was_changed(self):
+        # 人が直した図の更新で、直す前からある指摘を消そうとして、頼まれていない線まで変えていた（2026-12-27）
+        verify = load('drawio_verify', 'drawio-diagram/scripts/verify.py')
+        cell = ('<mxCell id="{}" value="{}" style="{}" vertex="1" parent="1">'
+                '<mxGeometry x="{}" y="0" width="80" height="40" as="geometry"/></mxCell>')
+        doc = lambda name, *cells: self.file(name, '<mxfile><diagram id="p" name="p"><mxGraphModel><root><mxCell id="0"/>'
+            '<mxCell id="1" parent="0"/>' + ''.join(cell.format(*c) for c in cells) + '</root></mxGraphModel></diagram></mxfile>')
+        base = doc('base.drawio', ('a', 'A', 'html=1;rounded=1;', '0'), ('b', 'B', 'html=1;', '100'), ('c', 'C', 'html=1;', '200'))
+        new = doc('new.drawio', ('a', 'A', 'rounded=1;html=1;', '0'), ('b', 'B', 'html=1;', '140'),
+                  ('d', '&lt;b&gt;D&lt;/b&gt;&lt;br&gt;補足', 'html=1;', '300'))
+        # draw.io は、0 の座標を省いて保存する。開いて保存しただけの部品を「変えた」にしない
+        new.write_text(new.read_text(encoding='utf-8').replace(' x="0"', '').replace('width="80"', 'width="80.0"'), encoding='utf-8')
+        for extra, expected in (('', 0), ('\nERROR  [p] THROUGH  線「f」が箱「b」を突き抜けている', 1)):
+            def call(script, src, *args):
+                if '-f' in args:
+                    return 0, 'OK     p-1.' + args[args.index('-f') + 1]
+                if script == 'check_drawio.py':
+                    return 0, 'ページ 1 / ERROR 0 件 / WARN 0 件'
+                return 1, 'ERROR  [p] JOG      線「e」に小さな段差がある' + (extra if src == str(new) else '')
+            out = io.StringIO()
+            with patch.object(verify, 'call', call), contextlib.redirect_stdout(out), \
+                    patch.object(sys, 'argv', ['verify.py', str(new), '--base', str(base)]):
+                self.assertEqual(verify.main(), expected)
+            self.assertEqual('\nERROR' in '\n' + out.getvalue(), bool(extra))
+            for words in ('直す前から: ERROR  [p] JOG      線「e」に小さな段差がある', '足した: d「D 補足」', '変えた: b「B」 の位置・大きさ', '消した: c「C」'):
+                self.assertIn(words + '\n', out.getvalue())
 
     def test_export_rejects_page_beyond_page_count(self):
         # draw.io はページ数を超える番号でも黙って1ページ目を書き出す

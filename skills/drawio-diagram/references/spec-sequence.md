@@ -6,26 +6,26 @@ D0 でシーケンス図を書くときに、spec-format.md の代わりに読�
 
 ## 全体の形
 
-シーケンス図のページは `groups`・`nodes`・`edges` を使わず、`participants` と `steps` で書く。位置はすべてスクリプトが決める（参加者は左から書いた順、メッセージは上から書いた順）。
+シーケンス図のページは `groups`・`nodes`・`edges` を使わず、`participants` と `steps` で書く。位置はすべてスクリプトが決める（参加者は左から書いた順、メッセージは上から書いた順）。最初に話しかける参加者を左端に置き、要求と応答を組で書く。組が終わるごとに少し間があく。ラベルは全角 20 字までにし、長ければ `<br>` で2行に折る（長いと参加者の間隔が広がり、図が横に伸びる）。
 
 ```json
 {
-  "name": "注文処理", "layout": "sequence",
+  "name": "出金", "layout": "sequence",
   "participants": [
     {"id": "user", "label": "利用者", "shape": "actor"},
-    {"id": "web", "label": "Webアプリ"},
-    {"id": "db", "label": "在庫DB", "shape": "database"}
+    {"id": "atm", "label": "ATM"},
+    {"id": "db", "label": "口座DB", "shape": "database"}
   ],
   "steps": [
-    {"from": "user", "to": "web", "label": "注文する"},
-    {"from": "web", "to": "db", "label": "在庫確認", "id": "q"},
-    {"from": "db", "to": "web", "type": "reply", "label": "在庫数"},
+    {"from": "user", "to": "atm", "label": "出金を頼む"},
+    {"from": "atm", "to": "db", "label": "残高を確認", "id": "q"},
+    {"from": "db", "to": "atm", "type": "reply", "label": "残高"},
     {"fragment": "alt", "operands": [
-      {"guard": "在庫あり", "steps": [{"from": "web", "to": "user", "type": "reply", "label": "注文完了"}]},
-      {"guard": "在庫なし", "steps": [{"from": "web", "to": "user", "type": "reply", "label": "在庫切れ"}]}
+      {"guard": "足りる", "steps": [{"from": "atm", "to": "user", "type": "reply", "label": "現金を渡す"}]},
+      {"guard": "足りない", "steps": [{"from": "atm", "to": "user", "type": "reply", "label": "残高不足"}]}
     ]},
-    {"fragment": "loop", "guard": "通知ごと", "steps": [
-      {"from": "db", "to": "web", "type": "async", "label": "在庫変動通知"}
+    {"fragment": "loop", "guard": "変更ごと", "steps": [
+      {"from": "db", "to": "atm", "type": "async", "label": "限度額の通知"}
     ]}
   ]
 }
@@ -61,10 +61,20 @@ D0 でシーケンス図を書くときに、spec-format.md の代わりに読�
 ```
 
 - `fragment` は `alt` / `opt` / `loop` / `par` / `break` / `critical` / `ref`
-- 分岐が2つ以上なら `operands`、1つなら `guard` と `steps` を直接書く。入れ子にしてよい
+- 分岐が2つ以上なら `operands`、1つなら `guard` と `steps` を直接書く。入れ子にしてよい。`guard` は全角 14 字まで（収まるように参加者の間隔が広がる。超えると参加者から下りる縦の線に重なり、WARN が出る）
 - 枠の横幅は中のメッセージに出てくる参加者から決まる。メッセージの無い参加者も囲みたいなら `covers: ["id", ...]` を足す
 - `alt` の分岐ごとに、応答の済んだ呼び出しがそろわないと WARN が出る（片方の分岐だけ応答して、もう片方は応答しないなど）
+- 失敗したら打ち切って終わる流れは `break`（枠の中が失敗時の手順）にする。後ろに正常の続きを枠なしで書け、枠の中と後ろの両方で同じ呼び出しに応答してよい。両方の分岐に続きがある流れは `alt` にする
 
 ### draw.io 上の形
 
 参加者は draw.io 標準のライフライン図形、活性区間はその子、メッセージは両端がライフラインか活性区間に接続された線、フラグメントは独立した枠で出す。人が draw.io で参加者を横に動かすとメッセージが追従する。メッセージを足すときは、draw.io の UML 図形集のメッセージ線をライフラインへつなぐ。
+
+## 目視（D3）
+
+PNG を開いて答える。「いいえ」があれば spec.json を直す。
+
+- 要求と応答が、依頼の順に、正しい向きで並んでいるか
+- `alt`・`loop`・`break` の枠が、依頼のとおりの範囲だけを囲んでいるか
+- ラベルがどの矢印のものか一目で分かり、枠の辺や別の線にかかっていないか
+- 参加者の間が、短いラベルに対して広すぎないか（長いラベルを2行に折ると詰まる）

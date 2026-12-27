@@ -1,0 +1,45 @@
+<mxfile>
+  <diagram id="page1" name="検査ラインの構成図">
+    <mxGraphModel dx="1200" dy="800" grid="1" gridSize="10" guides="1" page="1" pageWidth="1169" pageHeight="827">
+      <root>
+        <mxCell id="0"/>
+        <mxCell id="1" parent="0"/>
+        <mxCell id="cam1" value="カメラ1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;" vertex="1" parent="1">
+          <mxGeometry x="400" y="240" width="140" height="60" as="geometry"/>
+        </mxCell>
+        <mxCell id="cam2" value="カメラ2（側面）" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;" vertex="1" parent="1">
+          <mxGeometry x="633" y="240" width="140" height="60" as="geometry"/>
+        </mxCell>
+        <mxCell id="plc" value="PLC（既設）" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffe6cc;strokeColor=#d79b00;" vertex="1" parent="1">
+          <mxGeometry x="140" y="440" width="140" height="60" as="geometry"/>
+        </mxCell>
+        <mxCell id="pc" value="検査PC" style="rounded=1;arcSize=4;whiteSpace=wrap;html=1;verticalAlign=top;spacingTop=8;fontStyle=1;container=1;collapsible=0;fillColor=#dae8fc;strokeColor=#6c8ebf;" vertex="1" parent="1">
+          <mxGeometry x="400" y="360" width="360" height="220" as="geometry"/>
+        </mxCell>
+        <mxCell id="sw_img" value="画像処理ソフト" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#6c8ebf;" vertex="1" parent="pc">
+          <mxGeometry x="40" y="40" width="280" height="60" as="geometry"/>
+        </mxCell>
+        <mxCell id="sw_judge" value="判定ソフト" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#6c8ebf;" vertex="1" parent="pc">
+          <mxGeometry x="40" y="120" width="280" height="60" as="geometry"/>
+        </mxCell>
+        <mxCell id="qc_server" value="品質管理サーバー" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;" vertex="1" parent="1">
+          <mxGeometry x="906" y="477" width="140" height="60" as="geometry"/>
+        </mxCell>
+        <mxCell id="e_cam1_pc" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=none;exitX=0.5;exitY=1;entryX=0.194444;entryY=0;" edge="1" parent="1" source="cam1" target="pc">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="e_cam2_pc" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=none;exitX=0.5;exitY=1;entryX=0.805556;entryY=0;" edge="1" parent="1" source="cam2" target="pc">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="e_plc_pc" value="Ethernet" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;labelBackgroundColor=#ffffff;verticalAlign=bottom;endArrow=none;exitX=1;exitY=0.5;entryX=0;entryY=0.5;" edge="1" parent="1" source="plc" target="pc">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="Zk3v9QxT-1" connectable="0" parent="e_plc_pc" style="edgeLabel;html=1;align=center;verticalAlign=middle;resizable=0;points=[];" value="1Gbps" vertex="1"><mxGeometry relative="1" x="0.1" y="-1" as="geometry"><mxPoint x="-6" y="19" as="offset"/></mxGeometry></mxCell>
+        <mxCell id="Zk3v9QxT-2" parent="1" style="text;html=1;whiteSpace=wrap;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;rounded=0;fontColor=#CC0000;" value="※サーバーは2階" vertex="1"><mxGeometry x="906" y="547" width="140" height="30" as="geometry"/></mxCell>
+        <mxCell id="e_pc_qc" value="社内LAN" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;labelBackgroundColor=#ffffff;verticalAlign=bottom;endArrow=none;exitX=1;exitY=0.5;entryX=0;entryY=0.5;" edge="1" parent="1" source="pc" target="qc_server">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>
