@@ -16,7 +16,7 @@ SKILL.md の手順はどの環境でも同じ。ここには claude.ai・ChatGPT
 - 成果物は `/mnt/user-data/outputs/` に置くとダウンロードできる形で渡しやすい。
 - Claude のスライドや HTML に図を載せたいときは、同じ Canvas から `c.to_svg(view=…)` で SVG にして貼る。
   - SVG をスライドの `<section>` の中に `<svg aria-label="…">` として入れる。1つの SVG は 52KB 以内。枠（タイトル・現在地・要点帯）はスライド側の HTML で書き、SVG は本文の図だけにする。要点帯を置くスライドは、下端に固定した薄緑（背景 #E2EAEA・文字 #2C5F75・太字）の1行にする。
-  - SVG の文字は閲覧側のフォントで描かれるので、ブラウザで開いて折り返しを確かめる。
+  - SVG の文字は閲覧側のフォントで描かれるので、ブラウザで描いた画像で折り返しを確かめる。Edge か Chrome があれば `<ブラウザ> --headless --screenshot=<絶対パス>/render/svg-<名前>.png --window-size=1920,1080 file:///<絶対パス>/out/svg/<名前>.svg` で1枚ずつ撮れる（窓は SVG の width・height 以上にする。小さいと端が切れる。PNG ができてもブラウザが終わらないことがあるので、待つのは20秒までにする）。ブラウザが無ければ「SVG は見た目未確認」と報告する。
 - 既存の pptx を直す依頼は、組み込みの pptx スキルに任せる。
 
 ## ChatGPT（Work モード）

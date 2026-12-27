@@ -27,6 +27,10 @@
     RESIZED   大きさ（同上）
     FILL / LINE   塗り・線の色
     FORMAT    文字は同じで、文字の大きさ・太字・色が違う
+    LOOK      上のほかの見た目（画像の差し替えと切り抜き・リンク先・矢印の向き・回転と反転・非表示・線の太さと破線・
+              図形の形・影などの効果の有無・文字揃え・斜体・下線・書体）
+    ORDER     図形の重なり順
+    SLIDE_LOOK  スライドの背景・非表示・画面切り替え・アニメーションの有無
     SHAPE_ADDED / SHAPE_DELETED   図形の追加・削除（画像・グラフなどもここ。--extract を付けると足された画像を書き出す）
     ページ番号（図形名 PAGE）の文字は比べない。枚数が変わると全スライドで変わるため
     UNEXPECTED  --allow を付けたとき、許したスライド以外に違いがある（上のどれかに重ねて出る。BREAK だけなら付かない）
@@ -37,6 +41,7 @@
     2 = 実行できない（python-pptx が無い・pptx が読めない・引数の誤り）
 """
 import argparse
+import bisect
 import difflib
 import hashlib
 import json
@@ -126,13 +131,99 @@ def _runsig(shp):
     return sig
 
 
+def _tag(el):
+    return str(el.tag).rsplit("}", 1)[-1]
+
+
+def _look(shp):
+    """文字・位置・色のほかの見た目を {項目: 値} で返す。書かれていない項目は既定値にそろえる。"""
+    el = shp._element
+    first = lambda path: next(iter(el.xpath(path)), None)  # noqa: E731
+    out = {}
+    xf = first("./p:spPr/a:xfrm") if _tag(el) != "graphicFrame" else None
+    if xf is not None:
+        out["回転"] = round(int(xf.get("rot") or 0) / 60000, 1) % 360
+        out["反転"] = [xf.get("flipH") in ("1", "true"), xf.get("flipV") in ("1", "true")]
+    nv = first("./*/p:cNvPr")
+    out["非表示"] = nv is not None and nv.get("hidden") in ("1", "true")
+    geom = first("./p:spPr/a:prstGeom")
+    out["形"] = geom.get("prst") if geom is not None else None
+    ln = first("./p:spPr/a:ln")
+    if ln is not None and not ln.xpath("./a:noFill"):
+        out["線の太さ"] = round(int(ln.get("w") or 9525) / 12700, 2)
+        dash = next(iter(ln.xpath("./a:prstDash")), None)
+        out["破線"] = (dash.get("val") if dash is not None else None) or "solid"
+        out["矢印"] = [next((e.get("type") or "none" for e in ln.xpath(f"./a:{end}")), "none") for end in ("headEnd", "tailEnd")]
+    out["効果"] = sorted(_tag(e) for e in el.xpath("./p:spPr/a:effectLst/*"))
+    links = []
+    for h in el.xpath("./*/p:cNvPr/a:hlinkClick | ./p:txBody//a:hlinkClick"):
+        rid = h.get("{http://schemas.openxmlformats.org/officeDocument/2006/relationships}id")
+        try:
+            links.append(str(shp.part.rels[rid].target_ref).rstrip("/") if rid else h.get("action") or "")
+        except KeyError:
+            links.append("?")
+    out["リンク先"] = [x for i, x in enumerate(links) if i == 0 or links[i - 1] != x]   # 連が分かれて同じリンクが続くのは1つに数える
+    if (shp.has_text_frame if hasattr(shp, "has_text_frame") else False) and shp.text_frame.text.strip():
+        out["文字揃え"] = [next((q.get("algn") for q in p.xpath("./a:pPr")), None) or "l" for p in el.xpath("./p:txBody/a:p[a:r]")]
+        out["文字の上下"] = next((b.get("anchor") for b in el.xpath("./p:txBody/a:bodyPr")), None) or "t"
+        for name, path in (("斜体と下線", "i u"), ("書体", "face")):
+            sig = []
+            for r in el.xpath("./p:txBody/a:p/a:r[a:t]"):
+                if path == "face" and not "".join(r.xpath("./a:t/text()")).strip("_"):
+                    continue                 # _ だけ書体を替えるのは slidekit の自動の処理
+                rp = next(iter(r.xpath("./a:rPr")), None)
+                if path == "face":
+                    v = [next((f.get("typeface") for f in rp.xpath(f"./a:{t}")), None) if rp is not None else None for t in ("latin", "ea")]
+                else:
+                    v = [rp is not None and rp.get("i") in ("1", "true"), (rp.get("u") if rp is not None else None) or "none"]
+                if not sig or sig[-1] != v:
+                    sig.append(v)
+            out[name] = sig
+    if _tag(el) == "pic":
+        try:
+            out["画像"] = hashlib.sha256(shp.image.blob).hexdigest()[:12]
+        except Exception:
+            out["画像"] = None
+        crop = first("./p:blipFill/a:srcRect")
+        out["切り抜き"] = [int(crop.get(s) or 0) // 100 if crop is not None else 0 for s in "ltrb"]
+    return out
+
+
+def _slide_look(sl):
+    el = sl._element
+    bg = el.xpath("./p:cSld/p:bg")
+    kinds = [_tag(e) for e in bg[0].iter() if _tag(e) in ("solidFill", "gradFill", "blipFill", "pattFill", "bgRef")] if bg else []
+    return {"非表示": el.get("show") in ("0", "false"),
+            "背景": kinds + ([e.get("val") for e in bg[0].iter() if _tag(e) in ("srgbClr", "schemeClr")] if bg else []),
+            "画面切り替え": sorted({_tag(c) for t in el.iter() if _tag(t) == "transition" for c in t} | {"あり" for t in el.iter() if _tag(t) == "transition"}),
+            "アニメーション": sum(_tag(e) == "spTgt" for e in el.iter())}
+
+
+def _out_of_order(pairs):
+    """重なり順が変わった図形の名前。両方で順番が保たれている最長の並びに入らないもの。"""
+    seq = sorted(pairs, key=lambda t: t[0]["z"])
+    z = [q["z"] for _, q in seq]
+    if z == sorted(z):
+        return []
+    tails, idx, back = [], [], [-1] * len(z)
+    for i, v in enumerate(z):
+        k = bisect.bisect_left(tails, v)
+        tails[k:k + 1], idx[k:k + 1] = [v], [i]
+        back[i] = idx[k - 1] if k else -1
+    keep, i = set(), idx[-1]
+    while i >= 0:
+        keep.add(i)
+        i = back[i]
+    return [p["name"] for i, (p, _) in enumerate(seq) if i not in keep]
+
+
 def _walk(shapes, out):
     for shp in shapes:
         kind = str(shp.shape_type).split(".")[-1].split(" ")[0] if shp.shape_type is not None else "SHAPE"
         rec = {
             "name": shp.name, "id": shp.shape_id, "kind": kind,
             "x": _inch(shp.left), "y": _inch(shp.top), "w": _inch(shp.width), "h": _inch(shp.height),
-            "text": _text(shp), "runs": _runsig(shp), "fill": None, "line": None,
+            "text": _text(shp), "runs": _runsig(shp), "fill": None, "line": None, "look": _look(shp), "z": len(out),
         }
         try:
             rec["fill"] = _rgb(shp.fill)
@@ -163,7 +254,7 @@ def load(path):
             title = next((s["text"] for s in shapes if s["text"]), "")
         notes = sl.notes_slide.notes_text_frame.text if sl.has_notes_slide else ""
         slides.append({"index": i, "title": _plain(title).strip(), "key": re.sub(r"[ \v]", "", title or ""),
-                       "shapes": shapes, "notes": notes})
+                       "shapes": shapes, "notes": notes, "look": _slide_look(sl)})
     return slides
 
 
@@ -266,8 +357,8 @@ def diff_slide(a, b, tol, src_lines):
                 break
     for p, q in pairs:
         name = p["name"] if p["name"] == q["name"] else f"{p['name']}→{q['name']}"
+        t = _text_change(p["text"], q["text"])
         if not p["name"] == q["name"] == "PAGE":   # ページ番号（i / n）は枚数が変わると全スライドで変わる。finish() が付け直すので比べない
-            t = _text_change(p["text"], q["text"])
             if t:
                 ch.append({"type": t, "shape": name, "old": p["text"], "new": q["text"],
                            "src_lines": _src_lines(src_lines, p["text"])})
@@ -281,6 +372,18 @@ def diff_slide(a, b, tol, src_lines):
             ch.append({"type": "FILL", "shape": name, "old": p["fill"], "new": q["fill"]})
         if p["line"] != q["line"]:
             ch.append({"type": "LINE", "shape": name, "old": p["line"], "new": q["line"]})
+        for item in sorted(set(p["look"]) & set(q["look"])):      # 線や文字の有無が変わったときは LINE・TEXT で出る
+            if p["look"][item] != q["look"][item] and not (t == "TEXT" and item in ("文字揃え", "斜体と下線", "書体", "リンク先")
+                                                           and len(p["look"][item]) != len(q["look"][item])):
+                ch.append({"type": "LOOK", "shape": name, "item": item, "old": p["look"][item], "new": q["look"][item]})
+                if item == "画像" and q.get("_img"):
+                    ch[-1]["_img"] = q["_img"]
+    moved = _out_of_order([t for t in pairs if t[0]["name"] != "PAGE"])   # ページ番号は保存のときに最後に足される
+    if moved:
+        ch.append({"type": "ORDER", "shapes": moved})
+    for item, old in a["look"].items():
+        if old != b["look"][item]:
+            ch.append({"type": "SLIDE_LOOK", "item": item, "old": old, "new": b["look"][item]})
     for k in only_a:
         s = ka[k]
         ch.append({"type": "SHAPE_DELETED", "shape": s["name"], "kind": s["kind"], "text": s["text"],
@@ -391,6 +494,13 @@ def run_diff(args):
                 print(f"  {t} {c['shape']}: {c['old']} → {c['new']}")
             elif t in ("FILL", "LINE"):
                 print(f"  {t} {c['shape']}: {c['old']} → {c['new']}")
+            elif t == "LOOK":
+                img = f" 画像 {c['image']}" if c.get("image") else ""
+                print(f"  {t} {c['shape']}: {c['item']} {c['old']} → {c['new']}{img}")
+            elif t == "SLIDE_LOOK":
+                print(f"  {t}: {c['item']} {c['old']} → {c['new']}")
+            elif t == "ORDER":
+                print(f"  {t}: 重なり順が変わった {'、'.join(c['shapes'][:6])}{' ほか' if len(c['shapes']) > 6 else ''}")
             elif t == "FORMAT":
                 print(f"  {t} {c['shape']}: 「{_clip(c['text'])}」の大きさ・太字・色")
             elif t == "SHAPE_ADDED":
@@ -398,7 +508,8 @@ def run_diff(args):
                 print(f"  {t} {c['shape']}（{c['kind']}）位置 {c['at']} 「{_clip(c['text'])}」{img}")
             elif t == "SHAPE_DELETED":
                 print(f"  {t} {c['shape']}（{c['kind']}）「{_clip(c['text'])}」{src}")
-    print("\n件数: " + ("、".join(f"{k} {v}" for k, v in sorted(counts.items())) or "0"))
+    print("\n見ていないもの: グラフと SmartArt の中身、効果とアニメーションの細かい設定、スライドマスター、行間")
+    print("件数: " + ("、".join(f"{k} {v}" for k, v in sorted(counts.items())) or "0"))
     if use_allow:
         print(f"許したスライドの外の違い: {unexpected} 枚")
 

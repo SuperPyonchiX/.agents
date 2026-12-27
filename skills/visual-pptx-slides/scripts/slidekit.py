@@ -22,10 +22,12 @@
 依存: python-pptx (>=0.6.21), lxml。無ければ導入方法を表示して終了コード 2 で止まる。
 入力の不備（空の items、負の値、全部 0 の値、系列数の不一致）は ValueError で知らせる。
 """
+import hashlib
 import json
 import math
 import os
 import re
+import shutil
 import sys
 
 try:
@@ -202,8 +204,35 @@ class Deck:
                        color="muted", align="right", name="PAGE")
         d = os.path.dirname(os.path.abspath(path))
         os.makedirs(d, exist_ok=True)
+        _keep_edited(path)
         self.prs.save(path)
+        with open(path + ".sha256", "w", encoding="ascii") as f:
+            f.write(_sha256(path))
         return path
+
+
+def _sha256(path):
+    with open(path, "rb") as f:
+        return hashlib.sha256(f.read()).hexdigest()
+
+
+def _keep_edited(path):
+    """前にここで保存したままの pptx でなければ（PowerPoint で直した、記録が無い）、上書きする前に別名で残す。"""
+    if not os.path.exists(path):
+        return
+    try:
+        with open(path + ".sha256", encoding="ascii") as f:
+            if f.read().strip() == _sha256(path):
+                return
+    except OSError:
+        pass
+    root, ext = os.path.splitext(path)
+    n = 1
+    while os.path.exists(f"{root}.kept-{n}{ext}"):
+        n += 1
+    shutil.copy2(path, f"{root}.kept-{n}{ext}")
+    print(f"注意: {os.path.basename(path)} は build_deck.py が作ったままのものと確かめられない（手直しがあるかもしれない）。"
+          f"上書きの前に {root}.kept-{n}{ext} へ残した。diff_deck.py で比べる", flush=True)
 
 
 def _width_units(text):
@@ -774,7 +803,7 @@ class Slide:
     def bar_ranking(self, items, area=None, baseline=None, baseline_label=None, highlight=0,
                     highlight_text=None, label_w=3.4, fmt="{:g}", max_value=None):
         """P-RANK: 横棒ランキング。items = [(ラベル, 値, 色名)]（色名は省略可）。
-        baseline で中央値などの基準線を引く。highlight 番目を朱にする。"""
+        baseline で中央値などの基準線を引く。highlight 番目を赤茶にする（失敗・詰まりを指すとき。None で強調なし）。"""
         x, y, w, h = self._area(area)
         n = len(items)
         vals = _check_values([it[1] for it in items], "bar_ranking の値")

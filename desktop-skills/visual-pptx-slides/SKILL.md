@@ -61,14 +61,14 @@ for 周回 in 1..3:
 slides-work/<deck名>/
 ├── outline.md      # 構成案（承認されたら先頭に「承認済み」）
 ├── build_deck.py   # outline の「### n.」とブロックが 1 対 1
-├── out/deck.pptx   # 成果物（SVG も出すなら out/svg/）。更新時は更新前の写し deck.prev.pptx も置く
+├── out/deck.pptx   # 成果物（SVG も出すなら out/svg/）。更新時は更新前の写し deck.prev.pptx も置く。deck.pptx.sha256 は手直しに気づくための記録、deck.kept-N.pptx は上書き前に残した手直しの疑いのある版
 ├── diff.json       # 更新時だけ。diff_deck.py の結果
 ├── render/         # slide-NN.png と sheet.png
 ├── check.json      # check_deck.py の結果
 └── log.md          # 検証ループの記録
 ```
 
-再開時：ユーザーが前回の outline.md・build_deck.py を添付していれば作業フォルダに置き直す（手直し版の pptx も添付されていれば、それは更新として「既存デッキを更新する」へ進む）。添付が無ければ手順1から。置き直したら、outline.md に「承認済み」が無ければ手順1〜2、build_deck.py が outline.md より古ければ手順3、deck.pptx が build_deck.py より古ければ再生成、それ以外は手順4（log.md の周回を引き継ぐ）。
+再開時：ユーザーが前回の outline.md・build_deck.py を添付していれば作業フォルダに置き直す（手直し版の pptx も添付されていれば、それは更新として「既存デッキを更新する」へ進む）。添付が無ければ手順1から。置き直したら、outline.md に「承認済み」が無いか、最後の「更新」の行が「承認待ち」なら、一覧を見せて承認を取るところから（手順2・U3）。build_deck.py が outline.md より古いか、outline の「### n.」に対応するブロックが欠けていれば手順3、deck.pptx が build_deck.py より古ければ再生成、それ以外は手順4（log.md の周回を引き継ぐ）。
 
 ## 準備
 
@@ -104,7 +104,7 @@ slides-work/<deck名>/
 
 1. `references/design-principles.md` を読み、続けて `references/navy-style.md` の「図解の考え方」「図の型の早見表」を読む。
 2. `design-principles.md` の「デッキの流れ」を当てる。仕組みの説明なら3枚目までに型J（全体像）。
-3. 各スライドの図の型を決める。表（型H）やコード（型I）より先に、物の図（型 J〜S。`references/diagram-api.md`）を検討する。呼び出し順（設計書のシーケンス図、スレッド間のやり取り）は型S で描き、行ごとに確かめる項目や理由を右の注釈列に対応させる。型に無い図は基本要素（path など）で描く。仕組みの説明では、型に寄せる前に `references/mechanism-figures.md` の発想の手順で「その仕組みに合う形」を考える（早見表は手がかりで、決まりではない）。
+3. 各スライドの図の型を決める。表（型H）やコード（型I）より先に、物の図（型 J〜S。`references/diagram-api.md`）を検討する。依頼に「工程図」とあれば、全体像の型J とは別に型G（`usecase`）を1枚入れ、工程の分け方は一例だと報告に書く。呼び出し順（設計書のシーケンス図、スレッド間のやり取り）は型S で描き、行ごとに確かめる項目や理由を右の注釈列に対応させる。型に無い図は基本要素（path など）で描く。仕組みの説明では、型に寄せる前に `references/mechanism-figures.md` の発想の手順で「その仕組みに合う形」を考える（早見表は手がかりで、決まりではない）。
 4. `assets/templates/outline_navy.md` をコピーして埋める。**各スライドに「タイトル」「図の型と置く物」を必ず書く。** 要点帯は置くスライドだけ1文書き、置かないなら「なし」と書く。
 5. ユーザーに「タイトル読み」と「番号・図の型・タイトル・要点帯（置くものだけ）」の一覧を見せ、承認を求めて止まる。承認されたら outline.md の先頭に「承認済み」と書く。
 
@@ -126,7 +126,9 @@ slides-work/<deck名>/
   - `substitute`：文字のはみ出し・折り返しは画像で判定しない（文字幅が PowerPoint とずれる）。はみ出しは check_deck.py の結果を正とし、画像では配置・重なり・色・図の形を見る。
   - `none`：画像の和文は豆腐（□）になる。文字に関する目視は行わず、配置と色だけ見る。報告で「文字の見た目は未確認」と書く。
 - 目視は `references/visual-checklist.md` の A・V（見た目）と C（中身）、`navy-style.md` の「検査の観点」を当てる。`render/sheet.png` で全体を見たあと、**全スライドの PNG を1枚ずつ開く**。
-- 別の作業者に見た目を頼めるときは、`render/` の PNG と visual-checklist.md を渡し、不合格を `s5-V3: …` の形で列挙してもらう（直させない。迷ったら「判断保留」＝不合格扱い）。頼めないときは、他人のデッキをレビューする立場で自分で行う。
+- 見た目（A・V）のレビューはサブエージェントに渡す。渡すのは `render/` の PNG と visual-checklist.md のパスだけにし、不合格を `s5-V3: …` の形で列挙させる（直させない。迷ったら「判断保留」＝不合格扱い）。サブエージェントが使えない環境では、他人のデッキをレビューする立場で自分で行う。
+- 中身（C）は自分で当てる。画像を作れなかったときも省かず、`diff_deck.py --dump out/deck.pptx` の文字を outline.md と素材に突き合わせる。
+- SVG も納品するときは、SVG をブラウザで描いた画像でも V1・V2・V4 を見る（撮り方は `references/environments.md`）。
 - 直すのは指摘のあったスライドだけ。
 
 ### 5. 納品する
@@ -148,7 +150,7 @@ U1. 入口を決める ──▶ U2. 手直しを取り込む ──▶ U3. 変�
 ```
 
 1. **U1.** 添付された build_deck.py・outline.md・手直し版を作業フォルダに置き、その有無で入口を決める。build_deck.py が無く pptx しか無ければ、`diff_deck.py --dump` で中身を書き出して手順1から作り直す（見た目の手直しは引き継がないと先に伝える）。このスキルで作っていない pptx は扱わない（冒頭の「デスクトップ版について」の任せ先）。
-2. **U2.** 手直し版があれば、build_deck.py から作り直した基準と手直し版を `diff_deck.py` で比べ、違いを build_deck.py に反映して作り直す。違いが 0 件（か、捨てると決めた分だけ）になるまで最大3周。build_deck.py で表せない手直しはまとめて1回ユーザーに聞く。済んだら `out/deck.pptx` を `out/deck.prev.pptx` に写す（手直し版が無いときも、作り直した deck.pptx を写す）。
+2. **U2.** 手直し版があれば、build_deck.py から作り直した基準と手直し版を `diff_deck.py` で比べ、違いを build_deck.py に反映して作り直す。違いが 0 件（か、捨てると決めた分だけ）になるまで最大3周。build_deck.py で表せない手直しはまとめて1回ユーザーに聞く。済んだら `out/deck.pptx` を `out/deck.prev.pptx` に写す（手直し版が無いときも、作り直した deck.pptx を写す）。作り直しで「別名で残した」と出たら、その deck.kept-N.pptx を手直し版として比べる。
 3. **U3.** outline.md の変えるスライドを書き換え、「番号・変更・タイトル・要点帯（置くものだけ）」の一覧で承認を取る。依頼が文言や数値の差し替えだけで中身が決まっているときは、依頼をもって承認とする。
 4. 手順3〜4を、変えるスライドのブロックだけで行う。check_deck.py は全スライドに流す。
 5. **U4.** `diff_deck.py out/deck.prev.pptx out/deck.pptx --allow <変えた番号>` が終了コード 0 になることを確かめる（変えていないスライドが変わっていない）。
@@ -164,6 +166,9 @@ U1. 入口を決める ──▶ U2. 手直しを取り込む ──▶ U3. 変�
 ## ハマりどころ
 
 - 指摘 0 件のまま、線や囲みが文字に掛かった図を渡していた。OVERFLOW・OVERLAP が出たら座標か言葉を直す。図形名（`name=`）を `X:` で始めて検査から外すのは、わざと重ねる線と、文の一部に敷くマーカーだけ。
+
+- PowerPoint で手直しされた out/deck.pptx を、build_deck.py の作り直しで上書きしていた。いまは作ったままでない pptx を deck.kept-N.pptx に残す。その表示が出たら、比べ終わるまで消さない。
+- 「工程図を1枚」と頼まれて、担当レーンの全体像（型J）で済ませていた。工程図は型G。
 
 ## 参照ファイル
 
@@ -196,6 +201,6 @@ python <SKILL_DIR>/scripts/diff_deck.py --dump 受け取った.pptx [--out from_
 python <SKILL_DIR>/assets/examples/navy_diagram_deck.py   # 見本の生成（改修時の回帰確認にも使う。作業フォルダで実行）
 ```
 
-check_fonts.py：theme のフォントがこの環境で描けるかを調べる（0 = exact、1 = substitute、2 = none。fontconfig が無いときも 2）。和文フォントが1つも無ければ、先に ja_font.py が同梱の Noto Sans JP（`assets/fonts/`。JIS 第1・第2水準に絞った版、SIL OFL 1.1 は `assets/fonts/NotoSansJP-OFL.txt`、収録字は `NotoSansJP-Regular-subset.chars.txt`）を `~/.local/share/fonts/` に入れる。M365 が .ttf を受け付けないので base64 のテキスト（`NotoSansJP-Regular-subset.ttf.b64.txt`）で持つ。ja_font.py：0 = 和文フォントあり、1 = 同梱フォントに無い字がある、2 = 和文フォントなし。check_deck.py：文字のはみ出し・線や箱との重なり・くっつき・読みにくい改行・箱を通り抜ける線・余白やスライドの外・小さすぎる文字・タイトル2行・文字過多・theme 外の色と、シーケンス図（型S）の行ずれ・注釈列への食い込みを判定する（0 = ERROR なし、1 = ERROR あり、2 = 検査不能）。render.py：スライドごとの PNG と一覧、方式と sha256 を記録した render.json を作る。和文フォントが用意できなければ render.json の font_substitution が `no-ja-font` になり WARN を出す。描いた画像は文字の入った図形ごとに画素を数え、半分以上で文字が描かれていなければ終了コード 3（NO_TEXT。画像で文字を目視せず「画像の文字は描けず未確認」と報告する）、一部だけなら WARN の TEXT_FAINT（その図形を画像で確かめる）（0 = 成功、1 = 入力の pptx が無い・変換手段はあったがすべて失敗、2 = 変換手段なし・`--sheet` で Pillow なし・引数の誤り）。diff_deck.py：2つの pptx をスライド（タイトルで対応づけ）と図形（名前で対応づけ）ごとに比べ、文字・ノート・位置・大きさ・色・書式・図形とスライドの増減と並べ替えを出す。`--src` で変更前の文字が書かれた build_deck.py の行番号を、`--extract` で足された画像を書き出す。ページ番号は比べない（0 = 違いなし、1 = 違いあり、`--allow` を付けたときは許したスライドの外に違いがあれば 1、2 = 実行できない）。`--dump` は比べずに中身を Markdown にする（0 = 書き出した、2 = 読めない）。
+check_fonts.py：theme のフォントがこの環境で描けるかを調べる（0 = exact、1 = substitute、2 = none。fontconfig が無いときも 2）。和文フォントが1つも無ければ、先に ja_font.py が同梱の Noto Sans JP（`assets/fonts/`。JIS 第1・第2水準に絞った版、SIL OFL 1.1 は `assets/fonts/NotoSansJP-OFL.txt`、収録字は `NotoSansJP-Regular-subset.chars.txt`）を `~/.local/share/fonts/` に入れる。M365 が .ttf を受け付けないので base64 のテキスト（`NotoSansJP-Regular-subset.ttf.b64.txt`）で持つ。ja_font.py：0 = 和文フォントあり、1 = 同梱フォントに無い字がある、2 = 和文フォントなし。check_deck.py：文字のはみ出し・線や箱との重なり・くっつき・読みにくい改行・箱を通り抜ける線・余白やスライドの外・小さすぎる文字・タイトル2行・文字過多・theme 外の色と、シーケンス図（型S）の行ずれ・注釈列への食い込みを判定する（0 = ERROR なし、1 = ERROR あり、2 = 検査不能）。render.py：スライドごとの PNG と一覧、方式と sha256 を記録した render.json を作る。和文フォントが用意できなければ render.json の font_substitution が `no-ja-font` になり WARN を出す。描いた画像は文字の入った図形ごとに画素を数え、半分以上で文字が描かれていなければ終了コード 3（NO_TEXT。画像で文字を目視せず「画像の文字は描けず未確認」と報告する）、一部だけなら WARN の TEXT_FAINT（その図形を画像で確かめる）（0 = 成功、1 = 入力の pptx が無い・変換手段はあったがすべて失敗、2 = 変換手段なし・`--sheet` で Pillow なし・引数の誤り）。diff_deck.py：2つの pptx をスライド（タイトルで対応づけ）と図形（名前で対応づけ）ごとに比べ、文字・ノート・位置・大きさ・色・書式・画像・リンク・線・重なり順・背景・図形とスライドの増減と並べ替えを出す。`--src` で変更前の文字が書かれた build_deck.py の行番号を、`--extract` で足された画像を書き出す。ページ番号は比べない（0 = 違いなし、1 = 違いあり、`--allow` を付けたときは許したスライドの外に違いがあれば 1、2 = 実行できない）。`--dump` は比べずに中身を Markdown にする（0 = 書き出した、2 = 読めない）。
 
 `navy_parts.py` は枠（`setup` `cover` `frame` `finish` と型 A〜I の部品）、`diagram_core.py` は図（`Canvas` に描いて `to_pptx(slide)` / `to_svg()`）。`slidekit.py` は両者の土台（python-pptx の薄い包み・theme の読み込み・図形の命名）で、`frame()` の戻り値はその Slide。数値のグラフ（`bar_ranking` `column_compare` `gantt` `matrix`）だけはここの関数を直接呼ぶ（引数は各関数の docstring）。`textmetrics.py`（字幅表 `assets/fontmetrics.json` で折り返しを計算し、読みにくい改行を直す）と `layout_check.py`（重なりの判定）は内部で使う。どれも import して使い、直接は実行しない。

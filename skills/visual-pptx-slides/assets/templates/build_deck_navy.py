@@ -10,7 +10,7 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 # このスキルのフォルダ。環境変数 SLIDE_SKILL_DIR があればそれを使う
-SKILL_DIR = os.environ.get("SLIDE_SKILL_DIR", "〔スキルのディレクトリの絶対パス〕")
+SKILL_DIR = os.environ.get("SLIDE_SKILL_DIR", r"〔スキルのディレクトリの絶対パス〕")
 sys.path.insert(0, os.path.join(SKILL_DIR, "scripts"))
 from navy_parts import *  # noqa: E402,F401,F403
 from diagram_core import *  # noqa: E402,F401,F403  作図の土台（型 J〜S・物のアイコン。references/diagram-api.md）

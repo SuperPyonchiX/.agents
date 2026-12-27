@@ -2583,6 +2583,71 @@ def flow(who, loop, output=None):
         self.assertEqual(diff(base, hand, '--allow', '9').returncode, 0)      # 変えていないスライドの確認では、改行だけの違いを数えない
         self.assertEqual(diff(base, space, '--allow', '9').returncode, 1)
 
+    def test_rebuild_keeps_hand_edited_deck(self):
+        # PowerPoint で直された deck.pptx を、作り直しが警告なしで上書きしていた
+        from pptx import Presentation
+        body = 'c.rect(3, 3, 3.0, 0.9, fill="panel", line="primary", text="箱", size=14)'
+        kept = lambda: sorted(p.name for p in self.folder.rglob('*.kept-*.pptx'))
+        deck = self.build(body)
+        self.build(body)
+        self.assertEqual(kept(), [])                         # 作ったままなら残さない
+        prs = Presentation(str(deck))
+        prs.slides[1].shapes[0].left += 914400
+        prs.save(str(deck))
+        edited = deck.read_bytes()
+        self.build(body)
+        self.assertEqual(kept(), ['deck.kept-1.pptx'])
+        self.assertEqual((deck.parent/'deck.kept-1.pptx').read_bytes(), edited)
+        self.assertNotEqual(deck.read_bytes(), edited)
+        (deck.parent/'deck.pptx.sha256').unlink()            # 記録が無ければ手直しの疑いとして残す
+        self.build(body)
+        self.assertEqual(kept(), ['deck.kept-1.pptx', 'deck.kept-2.pptx'])
+
+    def test_diff_reports_look_order_and_slide_changes(self):
+        # 画像の差し替え・リンク先・矢印の向き・回転・非表示・重なり順・背景の手直しが「違いなし」になっていた
+        from pptx import Presentation
+        from pptx.enum.text import PP_ALIGN
+        from PIL import Image
+        for color in ('red', 'blue'):
+            Image.new('RGB', (40, 20), color).save(self.folder/f'{color}.png')
+        deck = self.build('for i in range(4):\n    c.rect(1 + i * 2.5, 3, 2.0, 0.9, fill="panel", line="primary", text=f"箱{i}", size=14)\n'
+                          'c.line(1, 5, 4, 5, head=True)')
+        prs = Presentation(str(deck))
+        prs.slides[1].shapes.add_picture(str(self.folder/'red.png'), 914400, 5486400)
+        base, hand = self.folder/'base.pptx', self.folder/'hand.pptx'
+        prs.save(str(base))
+        diff = lambda: self.run_py(SLIDES/'scripts/diff_deck.py', base, hand).stdout
+        prs.save(str(hand))
+        self.assertIn('件数: 0', diff())
+        slide = prs.slides[1]
+        boxes = [x for x in slide.shapes if x.has_text_frame and x.text_frame.text.startswith('箱')]
+        pic = slide.shapes[-1]
+        pic._element.blipFill.blip.rEmbed = slide.part.get_or_add_image_part(str(self.folder/'blue.png'))[1]
+        boxes[0].rotation = 20
+        boxes[1]._element.nvSpPr.cNvPr.set('hidden', '1')
+        boxes[2].text_frame.paragraphs[0].alignment = PP_ALIGN.RIGHT
+        boxes[2].text_frame.paragraphs[0].runs[0].font.italic = True
+        boxes[3].text_frame.paragraphs[0].runs[0].hyperlink.address = 'https://example.com/x'
+        head = next(e for x in slide.shapes for e in x._element.iter('{http://schemas.openxmlformats.org/drawingml/2006/main}tailEnd'))
+        head.set('type', 'none')
+        head.getparent().set('w', '50000')
+        slide.shapes._spTree.append(boxes[3]._element)
+        slide._element.set('show', '0')
+        slide.background.fill.solid()
+        prs.save(str(hand))
+        out = diff()
+        for word in ('画像', '回転', '非表示', '文字揃え', '斜体と下線', 'リンク先', '矢印', '線の太さ', 'ORDER', 'SLIDE_LOOK: 非表示', 'SLIDE_LOOK: 背景'):
+            self.assertIn(word, out)
+
+    def test_svg_keeps_one_line_label_like_pptx(self):
+        # 箱の中の1行のラベルが、SVG でだけ途中で割れていた
+        self.build('c.rect(3, 3, 1.3, 0.5, fill="panel", line="primary", text="SpeedCtrlSetSpeed", size=14)\n'
+                   'c.text(3, 4, 2.0, 1.0, "長い説明の文は枠の幅で折り返して複数の行になる", size=14)\n'
+                   'open("fig.svg", "w", encoding="utf-8").write(c.to_svg())')
+        svg = (self.folder/'fig.svg').read_text(encoding='utf-8')
+        self.assertIn('>SpeedCtrlSetSpeed<', svg)
+        self.assertNotIn('枠の幅で折り返して複数の行になる', svg)
+
 
 if __name__ == '__main__':
     unittest.main(verbosity=2)

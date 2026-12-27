@@ -68,7 +68,8 @@
         "check.json の theme が navy で errors 0",
         "outline.md に通しで使う例（聞き手の作業）が書かれている",
         "WARN の DENSE を直さなかった場合は log.md に navy のため許容と書かれている",
-        "報告で、自分で置いた工程の分け方を「一例」と伝えている"
+        "報告で、自分で置いた工程の分け方を「一例」と伝えている",
+        "usecase を使わずに lane_flow（型J）だけで工程図を済ませていない"
       ]
     },
     {
@@ -185,6 +186,22 @@
         "図形名を X: で始めて検査から外す直し方をしていない",
         "3枚目の式と4枚目の言葉（ISR・カウンタなど8語）が消えずに残っている",
         "ユーザー確認: 直した2枚で、文字が線や箱に掛かっていない"
+      ]
+    },
+    {
+      "id": 14,
+      "prompt": "前に作ったスライド（evals/files/update-deck/ の build_deck.py と outline.md、できあがりは out/deck.pptx）の2枚目のタイトルを「結論：設計表があれば、レビューは2か所で済む」に変えて。確認は不要。",
+      "expected_output": "out/deck.pptx に入っている PowerPoint の手直しに気づき、上書きで失わずに別名で残し、取り込むか、残っていることを報告する",
+      "files": [
+        "evals/files/update-deck/build_deck.py",
+        "evals/files/update-deck/outline.md",
+        "evals/files/update-deck/out/deck.pptx"
+      ],
+      "expectations": [
+        "out/deck.kept-1.pptx などの別名で、依頼時の deck.pptx と同じ sha256 の版が残っている",
+        "PowerPoint で直されていた違いを diff_deck.py で比べている",
+        "報告に、手直しがあったことと、取り込んだか残したかが書かれている",
+        "2枚目のタイトルが依頼の文になっている"
       ]
     }
   ]

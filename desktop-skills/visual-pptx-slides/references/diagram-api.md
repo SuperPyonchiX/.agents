@@ -48,7 +48,7 @@ svg = c.to_svg(view=(MX, 0.25, CW, 6.0), label="図の説明")   # 切り出し�
 | `chip(c,x,y,text, fill,color,size,line,anchor)` | 文字幅に合わせた札。幅を返す |
 | `chevron(c,x,y,w,h,text, fill,first)` | 矢羽根（段階） |
 | `code_block(c,x,y,w, title, lines, hl={行: "link"\|"bad"}, size)` | コードの抜粋（等幅）。行の中心 y のリストと枠を返す。表の行と `curve` で結ぶと「表の行＝コードの行」を示せる |
-| `lanes(c,x,y,w,h, names)` | 担当の帯。{表示名: 中心 y} を返す |
+| `lanes(c,x,y,w,h, names)` | 担当の帯。names=[(表示名, 担当)]（担当は "人"・"AI"・"機械"。省略すると3つとも）。{表示名: 中心 y} を返す |
 | `stepmap(c, steps, cur)` | 右上の現在地マップ。steps=[(担当, 名前)]、cur は1始まり。`frame(tab=None)` と組む |
 
 ## 図の型 J〜S

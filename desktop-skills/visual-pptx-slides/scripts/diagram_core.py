@@ -215,8 +215,13 @@ class Canvas:
                     f += f' marker-end="url(#h{self.col(o["line"])}{"o" if o["head"] == "open" else ""})"'
             return f
 
-        def txt(x, y, w, h, text, size, color, bold, align="center", valign="middle", mono=False):
-            lines = wrap(str(text) if mono else tidy(str(text), size, w - 0.08, bold).replace("\v", "\n"), w - 0.08, size)
+        def txt(x, y, w, h, text, size, color, bold, align="center", valign="middle", mono=False, boxed=True):
+            if mono:
+                lines = wrap(str(text), w - 0.08, size)
+            elif boxed and "\n" not in str(text):
+                lines = [str(text)]      # 箱の中の1行のラベルは PowerPoint と同じく折り返さない
+            else:
+                lines = textmetrics.wrap_lines(tidy(str(text), size, w - 0.08, bold), size, w - 0.08, bold)
             fs = size * S / 72
             lh = fs * 1.2
             total = lh * len(lines)
@@ -255,13 +260,13 @@ class Canvas:
                 out.append(txt(min(xs), min(ys), max(xs) - min(xs), max(ys) - min(ys), o["text"], o["size"], o["color"], o["bold"]))
             elif k == "text":
                 out.append(txt(o["x"] + o["indent"], o["y"], o["w"] - o["indent"], o["h"], o["text"], o["size"], o["color"], o["bold"], o["align"],
-                               o["valign"], o.get("mono", False)))
+                               o["valign"], o.get("mono", False), boxed=False))
         out.append("</svg>")
         return "".join(out)
 
 
 def wrap(text, w, size):
-    """SVG 用の折り返し（PowerPoint は自分で折り返す）。明示の改行を優先し、幅を超えたら文字単位で折る。"""
+    """SVG の等幅の文字（コード）用の折り返し（PowerPoint は自分で折り返す）。明示の改行を優先し、幅を超えたら文字単位で折る。"""
     lines = []
     lim = max(w * 72 / size / 1.06, 1)
     for para in str(text).split("\n"):
