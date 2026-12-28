@@ -3,9 +3,9 @@
 ## 目次
 
 - [全体の形](#全体の形)
-- [枠（groups）と箱（nodes）](#枠（groups）と箱（nodes）)
-- [線（edges）](#線（edges）)
-- [並び順（order）](#並び順（order）)
+- [枠（groups）と箱（nodes）](#枠groupsと箱nodes)
+- [線（edges）](#線edges)
+- [並び順（order）](#並び順order)
 - [例](#例)
 
 
