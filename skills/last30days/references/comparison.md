@@ -4,7 +4,7 @@
 
 - [With host web search](#with-host-web-search)
 - [Without host web search](#without-host-web-search)
-- [If QUERY_TYPE = COMPARISON](#if-querytype--comparison)
+- [If QUERY_TYPE = COMPARISON](#if-query_type--comparison)
 
 
 Read for explicit comparison intent before engine execution and synthesis. The root output laws define the comparison exceptions.
