@@ -60,7 +60,7 @@
 | ライセンス | MIT。著作権表示を含む上流の全文を `skills/japanese-prose-polish/LICENSE` に同梱 |
 | LICENSEの取得コミット | `a1e343696e43aa50e7218891f3319ab22cde3464` |
 | LICENSE取得日 | 2026-10-03。既存本文の初回取得時コミットは未記録であり、この値で代用しない |
-| 改変 | あり。改名、description短縮、業務文書モード、保護対象、ルール21を追加済み。2026-10-26 に21パターンの例文を `references/patterns.md` へ移し、SKILL.md には索引表を置いた。2026-10-27 にユーザーの指摘を `feedback.md`（git 管理外）に記録する節と `references/feedback-format.md` を追加した。2026-12-17 に上流コミット `35d5924`（30ルール版）から、上流18〜20（ぼかし・重複・受け身のねじれ）と21〜27（過剰な演出）を手元の22〜31として、二重チェックの3段化・誤検知ガード・人間の証拠とあわせて取り込んだ（例文は業務文書向けに一部改変） |
+| 改変 | あり。改名、description短縮、業務文書モード、保護対象、ルール21を追加済み。2026-10-26 に21パターンの例文を `references/patterns.md` へ移し、SKILL.md には索引表を置いた。2026-10-27 にユーザーの指摘を `feedback.md`（git 管理外）に記録する節と `references/feedback-format.md` を追加した。2026-12-17 に上流コミット `35d5924`（30ルール版）から、上流18〜20（ぼかし・重複・受け身のねじれ）と21〜27（過剰な演出）を手元の22〜31として、二重チェックの3段化・誤検知ガード・人間の証拠とあわせて取り込んだ（例文は業務文書向けに一部改変）。2026-12-28 に `references/patterns.md` の目次リンク5件を見出しアンカーに合わせた |
 
 2026-10-03に上流の本文・著作者表示を照合し、欠落していたLICENSEを原文のまま補った。原文SHA-256は `f75eb14ec27966cd36603902343e942aa1d125e7ef78cfb786ba71b29938b7dc`。
 再取得は上記コミットのLICENSEを取得する。本文を更新する場合は、業務文書モードと引用・テンプレート・事実の保護規定を維持して差分を適用する。
@@ -83,6 +83,7 @@
 - 外部 VLM（`--vlm`）を既定で使わないようにした。ユーザーがその動画を外部へ送ってよいと会話で明示したときだけ付ける（`SKILL.md` §0、`references/setup.md`）。上流は VLM の設定を勧め、設定があれば付ける流れ
 - `references/setup.md` から、上流の `install_skill.sh` と `~/.claude/skills` へジャンクションを張る手順を除いた。このリポジトリでは `~/.claude/skills` 自体が `~/.agents/skills` へのリンクなので、入れ子のリンクができる
 - 子 agent へ分担させる1か所に、使えない環境での代わり方（自分で順に見る）を添えた（AGENTS.md の移植性の規約）
+- `references/audio.md`・`references/taxonomy.md` の目次リンク3件を、GitHub・GitLab の見出しアンカーに合わせた（2026-12-28。見出しと本文は変えていない）
 - 追加: `evals/evals.json`（4件。上流には無い）
 
 **更新するとき**: 上流を clone し、`skills/rea-video/` をコピーし直してから上の改変を当て直す。`grep -ri chatcut skills/rea-video` が0件、`grep -n "本リポジトリでの追記" skills/rea-video -r` が3件になることを確かめる。
@@ -106,6 +107,7 @@
 - SKILL.md の先頭に「本リポジトリでの追記」の節を足した（上の既定、許可を自分から設定しないこと、フックを入れないこと、補助スクリプトの使い方）
 - リンクの雛形 `[name](url)` などを `[name](<url>)` の形にした（`SKILL.md`・`references/` の5ファイル）。検証スクリプトが実在しないパスと見なすため。意味は変わらない
 - 除外: `assets/`（デモ用の画像と音声 14MB）、`agents/openai.yaml`（Codex の表示用メタデータ）、`.skillignore`、上流が開発用として `.skillignore` に挙げている `scripts/` の10ファイル（`build-skill.sh` `compare.sh` `evaluate_search_quality.py` `reddit_canary.py` `setup-keychain.sh` `setup-pass.sh` `test_device_auth.py` `test-v1-vs-v2.sh` `verify_v3.py` `x_lane_parity.py`）
+- `references/comparison.md` の目次リンク1件を、GitHub・GitLab の見出しアンカーに合わせた（2026-12-28）
 - 追加: `evals/evals.json`（4件。上流には無い）
 
 **更新するとき**: 上流を clone し、上の範囲をコピーし直してから改変を当て直す。`grep -rn "agents-repo" skills/last30days/scripts` で印を付けた改変箇所（`env.py` 3か所、`providers.py`・`pipeline.py`・`rust_accel.py` 各1か所）が揃っていることを確かめる。
