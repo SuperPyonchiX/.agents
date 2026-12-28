@@ -1309,6 +1309,103 @@ class PdfTests(TemporaryCase):
         self.assertIsInstance(r.stdout, str)
 
 
+class DrawioPreviewTests(TemporaryCase):
+    """アップロード版の draw.io スキル（draw.io を使わない確認用の画像と verify.py）"""
+    SCRIPTS = ROOT/'desktop-skills/drawio-diagram/scripts'
+    BOX = 'rounded=1;whiteSpace=wrap;html=1;fontSize=14;'
+
+    def drawio(self, name, cells):
+        body = ''.join(cells)
+        return self.file(name, '<mxfile><diagram name="p"><mxGraphModel><root><mxCell id="0"/><mxCell id="1" parent="0"/>'
+                               + body + '</root></mxGraphModel></diagram></mxfile>')
+
+    @staticmethod
+    def box(cid, label, x, y, style=BOX, w=140, h=60):
+        return (f'<mxCell id="{cid}" value="{label}" style="{style}" vertex="1" parent="1">'
+                f'<mxGeometry x="{x}" y="{y}" width="{w}" height="{h}" as="geometry"/></mxCell>')
+
+    @staticmethod
+    def edge(cid, a, b, style, label=''):
+        return (f'<mxCell id="{cid}" value="{label}" style="edgeStyle=orthogonalEdgeStyle;html=1;labelBackgroundColor=none;fontSize=12;{style}" '
+                f'edge="1" parent="1" source="{a}" target="{b}"><mxGeometry relative="1" as="geometry"/></mxCell>')
+
+    def run_script(self, name, *args):
+        r = subprocess.run([sys.executable, str(self.SCRIPTS/name), *map(str, args)], capture_output=True, text=True,
+                           encoding='utf-8', env=dict(os.environ, PYTHONIOENCODING='utf-8'))
+        return r.returncode, r.stdout + r.stderr
+
+    def groups(self, src):
+        code, log = self.run_script('render_preview.py', src, '-o', self.folder/'p')
+        self.assertEqual(code, 0, log)
+        import xml.etree.ElementTree as ET
+        ns = '{http://www.w3.org/2000/svg}'
+        root = ET.parse(self.folder/'p-1.svg').getroot()
+        return {g.get('data-cell-id'): g for g in root.iter(ns + 'g') if g.get('data-cell-id')}, ns, log
+
+    def text_box(self, group, ns):
+        img = next(group.iter(ns + 'image'))
+        return tuple(float(img.get(k)) for k in ('x', 'y', 'width', 'height'))
+
+    def test_shared_files_are_the_same_as_the_cli_version(self):
+        for rel in ('scripts/check_drawio.py', 'scripts/check_layout.py', 'scripts/layout_from_spec.py',
+                    'scripts/layout_sequence.py', 'references/composition.md', 'references/drawio-xml.md',
+                    'references/spec-format.md', 'references/spec-sequence.md'):
+            self.assertEqual((self.SCRIPTS.parent/rel).read_bytes(), (DRAWIO/rel).read_bytes(), rel)
+
+    def test_labels_sit_beside_the_line(self):
+        src = self.drawio('a.drawio', [
+            self.box('a', '送信', 0, 0), self.box('b', '受信', 300, 0), self.box('c', '記録', 0, 200),
+            self.edge('h', 'a', 'b', 'exitX=1;exitY=0.5;entryX=0;entryY=0.5;verticalAlign=bottom;spacingBottom=2;', '要求'),
+            self.edge('v', 'a', 'c', 'exitX=0.5;exitY=1;entryX=0.5;entryY=0;align=left;spacingLeft=6;', '保存')])
+        g, ns, _ = self.groups(src)
+        x, y, w, h = self.text_box(g['h'], ns)
+        self.assertLessEqual(y + h, 30)            # 横線（y=30）の上
+        self.assertAlmostEqual(x + w / 2, 220, delta=2)
+        self.assertGreaterEqual(self.text_box(g['v'], ns)[0], 74)   # 縦線（x=70）の右
+
+    def test_frame_title_is_top_left(self):
+        src = self.drawio('f.drawio', [self.box(
+            'f', '制御基板', 0, 0, self.BOX + 'container=1;verticalAlign=top;align=left;spacingTop=6;spacingLeft=12;', 400, 200)])
+        g, ns, _ = self.groups(src)
+        x, y, _, h = self.text_box(g['f'], ns)
+        self.assertAlmostEqual(x, 14, delta=1)
+        self.assertLess(y + h, 40)
+
+    def test_route_guess_is_reported_only_when_ports_are_missing(self):
+        boxes = [self.box('a', 'A', 0, 0), self.box('b', 'B', 300, 200)]
+        port = 'exitX=1;exitY=0.5;entryX=0;entryY=0.5;'
+        g, ns, log = self.groups(self.drawio('z.drawio', boxes + [self.edge('e', 'a', 'b', port)]))
+        self.assertNotIn('推測', log)
+        self.assertIn('L 220.0 30.0 L 220.0 230.0', next(g['e'].iter(ns + 'path')).get('d'))
+        self.assertIn('推測', self.groups(self.drawio('y.drawio', boxes + [self.edge('e', 'a', 'b', '')]))[2])
+
+    def test_verify_reports_errors_and_changes(self):
+        port = 'exitX=1;exitY=0.5;entryX=0;entryY=0.5;'
+        old = [self.box('a', 'A', 20, 20), self.box('b', 'B', 460, 20), self.edge('e', 'a', 'b', port)]
+        base = self.drawio('old.drawio', old)
+        bad = self.drawio('bad.drawio', old + [self.box('c', 'C', 240, 20)])
+        code, log = self.run_script('verify.py', bad, '--base', base)
+        self.assertEqual(code, 1, log)
+        self.assertIn('THROUGH', log)
+        self.assertFalse((self.folder/'bad-1.png').exists())
+        good = self.drawio('good.drawio', old + [self.box('c', 'C', 240, 140)])
+        code, log = self.run_script('verify.py', good, '--base', base)
+        self.assertIn(code, (0, 4), log)   # 4 は PNG を描く道具（Pillow など）が無い環境
+        self.assertIn('足した: c「C」', log)
+        self.assertIn('変えた: なし', log)
+
+    @unittest.skipUnless(importlib.util.find_spec('PIL'), 'Pillow が無い')
+    def test_png_draws_text_shapes_and_dashes(self):
+        src = self.drawio('s.drawio', [
+            self.box('d', '記憶域', 0, 0, 'shape=cylinder3;boundedLbl=1;size=12;' + self.BOX, 120, 80),
+            self.box('x', '外部', 200, 0, 'whiteSpace=wrap;html=1;dashed=1;strokeColor=#666666;fillColor=#f5f5f5;'),
+            self.box('m', 'サーバー', 400, 0, 'shape=mxgraph.networks.server;html=1;verticalLabelPosition=bottom;verticalAlign=top;', 60, 70)])
+        code, log = self.run_script('verify.py', src)
+        self.assertEqual(code, 0, log)
+        self.assertIn('四角で代用', log)
+        self.assertTrue((self.folder/'s-1.png').exists())
+
+
 class DrawioTests(TemporaryCase):
     def generate(self, spec):
         src = self.file('d.spec.json', json.dumps(spec, ensure_ascii=False))

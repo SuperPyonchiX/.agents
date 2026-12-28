@@ -40,37 +40,51 @@ SIZES = {
     "state": (140, 60), "initial": (30, 30), "final": (30, 30), "choice": (40, 40),
     "class": (160, 60), "entity": (160, 60),
 }
+# 既定の見た目。値は references/drawio-xml.md の「既定の見た目」と同じにする
+LINE = "#404040"
+FRAME_STYLE = ("rounded=1;arcSize=6;absoluteArcSize=1;whiteSpace=wrap;html=1;verticalAlign=top;align=left;spacingTop=6;"
+               "spacingLeft=12;fontSize=14;fontStyle=1;container=1;collapsible=0;fillColor=#f7f9fc;strokeColor=#a9b8cc;")
+LANE_STYLE = ("html=1;fontSize=14;fontStyle=1;fillColor=#eef2f7;swimlaneFillColor=#ffffff;strokeColor=#a9b8cc;collapsible=0;")
+EDGE_STYLE = (f"edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=classic;strokeColor={LINE};strokeWidth=1.5;fontSize=12;"
+              "labelBackgroundColor=#ffffff;jumpStyle=arc;jumpSize=10;")
 STYLES = {
-    "process": "rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;",
-    "decision": "rhombus;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;",
-    "start": "ellipse;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;",
-    "end": "ellipse;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;",
-    "document": "shape=document;whiteSpace=wrap;html=1;boundedLbl=1;fillColor=#dae8fc;strokeColor=#6c8ebf;",
-    "database": "shape=cylinder3;whiteSpace=wrap;html=1;boundedLbl=1;size=12;fillColor=#dae8fc;strokeColor=#6c8ebf;",
-    "external": "rounded=0;whiteSpace=wrap;html=1;dashed=1;fillColor=#f5f5f5;strokeColor=#666666;",
-    "actor": "shape=umlActor;verticalLabelPosition=bottom;verticalAlign=top;html=1;",
-    "note": "shape=note;whiteSpace=wrap;html=1;size=14;fillColor=#fff2cc;strokeColor=#d6b656;",
-    "text": "text;html=1;align=center;verticalAlign=middle;",
-    "state": "rounded=1;arcSize=40;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;",
-    "initial": "ellipse;html=1;fillColor=#000000;strokeColor=#000000;",
-    "final": "ellipse;shape=endState;html=1;fillColor=#000000;strokeColor=#000000;",
+    "process": "rounded=1;arcSize=16;absoluteArcSize=1;whiteSpace=wrap;html=1;fontSize=14;fillColor=#dae8fc;strokeColor=#6c8ebf;",
+    "decision": "rhombus;whiteSpace=wrap;html=1;fontSize=14;fillColor=#fff2cc;strokeColor=#d6b656;",
+    "start": "ellipse;whiteSpace=wrap;html=1;fontSize=14;fillColor=#d5e8d4;strokeColor=#82b366;",
+    "end": "ellipse;whiteSpace=wrap;html=1;fontSize=14;fillColor=#d5e8d4;strokeColor=#82b366;",
+    "document": "shape=document;whiteSpace=wrap;html=1;boundedLbl=1;fontSize=14;fillColor=#dae8fc;strokeColor=#6c8ebf;",
+    "database": "shape=cylinder3;whiteSpace=wrap;html=1;boundedLbl=1;size=12;fontSize=14;fillColor=#dae8fc;strokeColor=#6c8ebf;",
+    "external": "rounded=0;whiteSpace=wrap;html=1;dashed=1;fontSize=14;fillColor=#f5f5f5;strokeColor=#666666;",
+    "actor": f"shape=umlActor;verticalLabelPosition=bottom;verticalAlign=top;html=1;fontSize=14;strokeColor={LINE};",
+    "note": "shape=note;whiteSpace=wrap;html=1;size=14;fontSize=12;fillColor=#fff2cc;strokeColor=#d6b656;",
+    "text": "text;html=1;align=center;verticalAlign=middle;fontSize=12;",
+    "state": "rounded=1;arcSize=40;whiteSpace=wrap;html=1;fontSize=14;fillColor=#dae8fc;strokeColor=#6c8ebf;",
+    "initial": f"ellipse;html=1;fillColor={LINE};strokeColor={LINE};",
+    "final": f"ellipse;shape=endState;html=1;fillColor={LINE};strokeColor={LINE};",
     "choice": "rhombus;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;",
     "class": ("swimlane;fontStyle=1;align=center;verticalAlign=top;childLayout=stackLayout;horizontal=1;"
               "startSize=26;horizontalStack=0;resizeParent=1;resizeParentMax=0;resizeLast=0;collapsible=0;"
               "marginBottom=0;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;"),
     "entity": ("swimlane;fontStyle=1;align=center;verticalAlign=top;childLayout=stackLayout;horizontal=1;"
                "startSize=26;horizontalStack=0;resizeParent=1;resizeParentMax=0;resizeLast=0;collapsible=0;"
-               "marginBottom=0;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;"),
+               "marginBottom=0;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;"),
 }
 ROUND = ("decision", "start", "end", "database", "actor", "initial", "final", "choice")
-FIXED = ("actor", "text", "initial", "final", "choice")
-BRANCH = ("decision", "choice")   # 線が頂点から出る分岐の形   # ラベルの長さで幅を広げない形
+FIXED = ("actor", "text", "initial", "final", "choice")   # ラベルの長さで幅を広げない形
+BRANCH = ("decision", "choice")   # 線が頂点から出る分岐の形
 LIST = ("class", "entity")   # 見出しの下に行を積む箱（クラス図・ER図）
 ROW_H, SEP_H = 26, 8
 ROW_STYLE = ("text;strokeColor=none;fillColor=none;align=left;verticalAlign=top;spacingLeft=4;spacingRight=4;"
              "overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;whiteSpace=wrap;html=1;")
 SEP_STYLE = ("line;strokeWidth=1;fillColor=none;align=left;verticalAlign=middle;spacingTop=-1;spacingLeft=3;"
              "spacingRight=3;rotatable=0;labelPosition=right;points=[];portConstraint=eastwest;strokeColor=inherit;")
+# どのページでも使える class（styles に同じ名前を書けばそちらが勝つ）
+CLASSES = {
+    "main": "fillColor=#d5e8d4;strokeColor=#82b366;strokeWidth=2;fontStyle=1;",
+    "ng": "fillColor=#f8cecc;strokeColor=#b85450;",
+    "ext": "fillColor=#f5f5f5;strokeColor=#666666;dashed=1;",
+}
+EDGE_CLASSES = {"main": "strokeWidth=2.5;", "ng": "strokeColor=#b85450;fontColor=#b85450;dashed=1;", "ext": "strokeColor=#808080;dashed=1;"}
 # 線の種類（クラス図）。compose / aggregate は from が全体（ひし形の側）
 EDGE_KINDS = {
     "inherit": "endArrow=block;endFill=0;endSize=12;",
@@ -93,14 +107,15 @@ def edge_label_width(text):
     return text_width(text, 13, 7)
 
 
-COL_GAP, ROW_GAP = 100, 70
+COL_GAP, ROW_GAP = 60, 60   # 列・行の間隔の下限。ラベル付きの線や何本もの線が通る間だけ広げる（Layout.set_gaps）
 LANE_HEAD, BOX_HEAD, PAD = 40, 30, 30
-HEAD_GAP = 20       # 見出し帯と中身の間に足す余白（見出し帯のすぐ下を線が通れるように）
+HEAD_GAP = 20       # 枠の見出しの文字と中身の間（中の箱は枠の上端から BOX_HEAD + HEAD_GAP の所から始まる）
 MARGIN = 14          # 経路が箱から離れる距離
 STUB = 12            # 出入口からまっすぐ出す長さ
 BEND, OVERLAP_COST = 120.0, 5000.0
 PARALLEL_GAP, PARALLEL_COST = 12.0, 800.0   # この間隔未満で並走する線（重ならないが二重線に見える）
-CROSS_COST = 250.0   # 他の線との交差1か所あたり。交差が合流に見えるのを避けるため、多少の遠回りを選ばせる
+SIDE_COST = 60.0     # 流れに沿わない辺から出入りする経路は、これだけ得なときに選ぶ
+CROSS_COST = 400.0   # 他の線との交差1か所あたり。交差が合流に見えるのを避けるため、多少の遠回りを選ばせる
 NEAR = ("right_of", "left_of", "below", "above")
 JOG = 16.0           # 線の途中の段差とみなす長さ（check_layout.py の JOG と同じ）
 NEAR_GAP = 80        # near の既定の間隔（線とラベルが通れる幅）
@@ -157,6 +172,8 @@ class Layout:
         self.size = {}
         self.rel = {}      # 親の左上からの相対座標
         self.abs = {}
+        self.fixed_gap = page.get("gap")   # [列間, 行間]。書いてあれば全部これにする
+        self.gaps = {}     # (並びの親, 軸, 何番目と次の間か) -> 間隔
 
     def item(self, iid):
         return self.groups.get(iid) or self.nodes.get(iid)
@@ -296,6 +313,10 @@ class Layout:
                     it = self.item(cid)
                     if "pos" in it:
                         used.setdefault((lane["id"], it["pos"][main_ax]), set()).add(it["pos"][1 - main_ax])
+            kids = [c for lane in self.lanes for c in self.children[lane["id"]] if not self.is_free(c)]
+            if kids and all("pos" not in self.item(c) for c in kids):
+                for cid, col in self.lane_columns(rank).items():
+                    self.item(cid)["pos"] = [col, 0] if lr else [0, col]
             for lane in self.lanes:
                 for cid in self.children[lane["id"]]:
                     it = self.item(cid)
@@ -343,9 +364,101 @@ class Layout:
                 taken.add(pos)
                 self.item(k)["pos"] = list(pos)
 
+    def lane_columns(self, rank):
+        """レーンの作業を置く列を決める。同じレーンの次の作業は隣の列、別のレーンの次の作業は真下・真上（同じ列）に
+        置く。こうすると列の数が減って図が横に伸びず、レーンをまたぐ線がまっすぐになる"""
+        lane_of = {c: i for i, lane in enumerate(self.lanes) for c in self.children[lane["id"]]}
+        preds = {c: [] for c in lane_of}
+        for e in self.edges:
+            if e["from"] in lane_of and e["to"] in lane_of and e["from"] != e["to"] \
+                    and (e["from"], e["to"]) not in self.back:
+                preds[e["to"]].append(e["from"])
+        col, taken = {}, set()   # taken: 箱か、まっすぐ渡る線がある (レーン, 列)
+        for v in sorted(lane_of, key=lambda c: rank.get(c, 0)):
+            lv = lane_of[v]
+            c = max([col[u] + (lane_of[u] == lv) for u in preds[v] if u in col] or [0])
+            while True:
+                between = {(k, c) for u in preds[v] if col.get(u) == c
+                           for k in range(min(lane_of[u], lv) + 1, max(lane_of[u], lv))}
+                if (lv, c) not in taken and not between & taken:
+                    break
+                c += 1
+            col[v] = c
+            taken |= {(lv, c)} | between
+        return col
+
+    # --- 間隔
+    def gap(self, parent, axis, i):
+        if self.fixed_gap:
+            return float(self.fixed_gap[axis])
+        return self.gaps.get((parent, axis, i), (COL_GAP, ROW_GAP)[axis])
+
+    def gap_sum(self, parent, axis, start, count):
+        return sum(self.gap(parent, axis, i) for i in range(start, start + count))
+
+    def grid_key(self, iid, axis):
+        """その要素の並びをどこで数えるか。横長（縦長）のレーンでは、列（行）を全レーンで共有する"""
+        parent = self.item(iid).get("in")
+        if parent and self.groups[parent].get("kind") == "lane" and axis == (1 if self.vlanes else 0):
+            return "#lanes"
+        return parent
+
+    def set_gaps(self):
+        """列・行の間隔を、そこを通る線のラベルの幅と、線の本数から決める。何も通らない間は詰める"""
+        lanes = {}
+        for e in self.edges:
+            a, b = self.siblings(e["from"], e["to"])
+            if a is None:
+                continue
+            pa, pb = self.item(a).get("pos"), self.item(b).get("pos")
+            if pa is None or pb is None:
+                continue
+            same_parent = self.item(a).get("in") == self.item(b).get("in")
+            for axis in (0, 1):
+                key = self.grid_key(a, axis)
+                if key != self.grid_key(b, axis) or pa[axis] == pb[axis]:
+                    continue
+                lo, hi = sorted((pa[axis], pb[axis]))
+                straight = same_parent and pa[1 - axis] == pb[1 - axis]
+                if hi - lo == 1 and e.get("label"):
+                    text = max(edge_label_width(t) for t in e["label"].split("<br>"))
+                    lines = e["label"].count("<br>") + 1
+                    # 横の線の上に置く文字は幅の分、縦の線の右に置く文字は高さの分だけあける
+                    need = text + 40 if axis == 0 else 16 * lines + 40
+                    if not straight:   # 曲がる線は、箱の中心から曲がり角までの区間にも文字を置ける
+                        need -= 50 if axis == 0 else 20
+                    self.gaps[(key, axis, lo)] = max(self.gaps.get((key, axis, lo), 0), need, (COL_GAP, ROW_GAP)[axis])
+                if not straight:   # この間を直交する向きに通る線
+                    for i in (lo, hi - 1):
+                        lanes.setdefault((key, axis, i), set()).add((e["from"], e["to"]))
+        for k, users in lanes.items():
+            base = self.gaps.get(k, (COL_GAP, ROW_GAP)[k[1]])
+            self.gaps[k] = max(base, 36 + 12 * (len(users) - 1))
+
+    def siblings(self, a, b):
+        """a と b を、同じ並びの中の2つの要素まで親へたどる。片方がもう片方の中なら (None, None)"""
+        def chain(i):
+            out = [i]
+            while self.item(out[-1]).get("in"):
+                out.append(self.item(out[-1])["in"])
+            return out
+        ca, cb = chain(a), chain(b)
+        for i, x in enumerate(ca):
+            for y in cb:
+                if x == y:
+                    return None, None
+                px, py = self.item(x).get("in"), self.item(y).get("in")
+                if px == py and not (px is None and self.lanes):
+                    return x, y
+                if px in self.groups and py in self.groups and px != py and \
+                        self.groups[px].get("kind") == "lane" and self.groups[py].get("kind") == "lane":
+                    return x, y
+        return None, None
+
     # --- 大きさと座標
     def grid(self, kids, col_w=None, row_h=None):
         """kids を pos で並べ、(列幅, 行高, 内容幅, 内容高) を返す。span を考慮する"""
+        kx, ky = (self.grid_key(kids[0], 0), self.grid_key(kids[0], 1)) if kids else (None, None)
         cw, rh = {}, {}
         spans = []
         for k in kids:
@@ -369,11 +482,11 @@ class Layout:
             for j in range(r, r + sr):
                 rh.setdefault(j, 0)
             if sc > 1:
-                have = sum(cw[i] for i in range(c, c + sc)) + COL_GAP * (sc - 1)
+                have = sum(cw[i] for i in range(c, c + sc)) + self.gap_sum(kx, 0, c, sc - 1)
                 if have < w:
                     cw[c + sc - 1] += w - have
             if sr > 1:
-                have = sum(rh[j] for j in range(r, r + sr)) + ROW_GAP * (sr - 1)
+                have = sum(rh[j] for j in range(r, r + sr)) + self.gap_sum(ky, 1, r, sr - 1)
                 if have < h:
                     rh[r + sr - 1] += h - have
         ncol = max(cw) + 1 if cw else 0
@@ -382,26 +495,27 @@ class Layout:
             cw.setdefault(i, 0)
         for j in range(nrow):
             rh.setdefault(j, 0)
-        width = sum(cw.values()) + COL_GAP * max(0, ncol - 1)
-        height = sum(rh.values()) + ROW_GAP * max(0, nrow - 1)
+        width = sum(cw.values()) + self.gap_sum(kx, 0, 0, max(0, ncol - 1))
+        height = sum(rh.values()) + self.gap_sum(ky, 1, 0, max(0, nrow - 1))
         return cw, rh, width, height
 
     def place(self, kids, cw, rh, ox, oy):
+        kx, ky = (self.grid_key(kids[0], 0), self.grid_key(kids[0], 1)) if kids else (None, None)
         xs, ys = {}, {}
         x = ox
         for i in sorted(cw):
             xs[i] = x
-            x += cw[i] + COL_GAP
+            x += cw[i] + self.gap(kx, 0, i)
         y = oy
         for j in sorted(rh):
             ys[j] = y
-            y += rh[j] + ROW_GAP
+            y += rh[j] + self.gap(ky, 1, j)
         for k in kids:
             c, r = self.item(k)["pos"]
             sc, sr = self.item(k).get("span", [1, 1])
             w, h = self.size[k]
-            cell_w = sum(cw[i] for i in range(c, c + sc)) + COL_GAP * (sc - 1)
-            cell_h = sum(rh[j] for j in range(r, r + sr)) + ROW_GAP * (sr - 1)
+            cell_w = sum(cw[i] for i in range(c, c + sc)) + self.gap_sum(kx, 0, c, sc - 1)
+            cell_h = sum(rh[j] for j in range(r, r + sr)) + self.gap_sum(ky, 1, r, sr - 1)
             if k in self.groups:   # 枠はセルいっぱいに広げず、左上に置く
                 self.rel[k] = (xs[c], ys[r])
             else:
@@ -416,16 +530,43 @@ class Layout:
         h = ROW_H + ROW_H * len(fields) + (SEP_H + ROW_H * len(methods) if methods else 0)
         return w, max(h, ROW_H + SEP_H)
 
+    def lane_box_width(self):
+        """レーンの中の作業の箱の幅。図が横に伸びるので、いちばん長いラベルが入る幅（110〜140px）にそろえる"""
+        need = [max(text_width(t) for t in n.get("label", "").split("<br>")) + 24 for n in self.nodes.values()
+                if self.groups.get(n.get("in"), {}).get("kind") == "lane" and n.get("shape", "process") == "process"]
+        fit = [w for w in need if w <= 140]
+        return min(140, max(110, -(-max(fit, default=110) // 10) * 10))
+
+    def even_width(self, gid):
+        """同じ枠の直下にある同じ形の箱は、いちばん長いラベルに合わせて幅をそろえる（200px まで。それより長い箱はそのまま）。
+        at / near で置く箱は、位置が箱の幅を見込んで書かれているのでそろえない"""
+        if self.groups.get(gid, {}).get("kind") == "lane":   # レーンの中は lane_box_width でそろえてある
+            return
+        for shape in ("process", "state", "external"):
+            same = [k for k in self.children[gid] if k in self.nodes and not self.is_free(k)
+                    and self.nodes[k].get("shape", "process") == shape and "size" not in self.nodes[k] and self.size[k][0] <= 200]
+            if len(same) > 1:
+                w = -(-max(self.size[k][0] for k in same) // 10) * 10
+                for k in same:
+                    self.size[k] = (w, self.size[k][1])
+
     def measure(self, gid):
+        lane_w = self.lane_box_width() if self.lanes else None
         for k in self.children[gid]:
             if k in self.groups:
                 self.measure(k)
             else:
                 shape = self.nodes[k].get("shape", "process")
                 w, h = self.nodes[k].get("size", SIZES.get(shape, SIZES["process"]))
+                if lane_w and "size" not in self.nodes[k] and w == 140 and \
+                        self.groups.get(self.nodes[k].get("in"), {}).get("kind") == "lane":
+                    w = max(lane_w, 120) if shape == "decision" else lane_w
                 fixed = "size" in self.nodes[k]
                 text = self.nodes[k].get("label", "").split("<br>")
-                need = max(text_width(s) for s in text) + (60 if shape == "decision" else 24)
+                # ひし形は、文字の幅 / 箱の幅 + 文字の高さ / 箱の高さ が 1 を超えると辺から文字が出る
+                room = 0.95 - 17 * len(text) / h
+                need = max(text_width(s) for s in text)
+                need = int(need / max(room, 0.4)) + 4 if shape == "decision" else need + 24
                 if shape in LIST:
                     w, h = self.list_size(self.nodes[k], w)
                 elif shape not in FIXED and need > w and not fixed:
@@ -433,6 +574,7 @@ class Layout:
                     if shape == "decision":
                         h = max(h, int(w * 0.5))
                 self.size[k] = (w, h)
+        self.even_width(gid)
         if gid is None:
             return
         kids = self.children[gid]
@@ -445,27 +587,30 @@ class Layout:
             self.stretch(kids, cw, rh)
             self.groups[gid]["_grid"] = (cw, rh)
         mw, mh = self.groups[gid].get("size", (0, 0))
-        self.size[gid] = (max(w + PAD * 2, mw), max(h + BOX_HEAD + HEAD_GAP + PAD * 2, mh))
+        self.size[gid] = (max(w + PAD * 2, mw), max(h + BOX_HEAD + HEAD_GAP + PAD, mh))
 
     def stretch(self, kids, cw, rh):
         """同じ列の枠は列幅に、同じ行の枠は行高にそろえ、中身を中央に寄せる"""
+        kx, ky = (self.grid_key(kids[0], 0), self.grid_key(kids[0], 1)) if kids else (None, None)
         for k in kids:
             if k not in self.groups or self.item(k).get("kind") == "lane":
                 continue
             c, r = self.item(k)["pos"]
             sc, sr = self.item(k).get("span", [1, 1])
             w, h = self.size[k]
-            nw = sum(cw[i] for i in range(c, c + sc)) + COL_GAP * (sc - 1)
-            nh = sum(rh[j] for j in range(r, r + sr)) + ROW_GAP * (sr - 1)
+            nw = sum(cw[i] for i in range(c, c + sc)) + self.gap_sum(kx, 0, c, sc - 1)
+            nh = sum(rh[j] for j in range(r, r + sr)) + self.gap_sum(ky, 1, r, sr - 1)
             nw, nh = max(w, nw), max(h, nh)
             self.groups[k]["_offset"] = ((nw - w) / 2, (nh - h) / 2)
             self.size[k] = (nw, nh)
 
     def layout(self):
         self.auto_pos()
+        self.set_gaps()
         self.place_all()
         if self.reorder():
-            self.size, self.rel, self.abs = {}, {}, {}
+            self.size, self.rel, self.abs, self.gaps = {}, {}, {}, {}
+            self.set_gaps()
             for g in self.groups.values():
                 g.pop("_offset", None)
                 g.pop("_grid", None)
@@ -538,8 +683,14 @@ class Layout:
             self.stretch(kids, cw, rh)
         self.place(kids, cw, rh, ox, oy)
 
+    def lane_pad(self):
+        lane_of = {c: lane["id"] for lane in self.lanes for c in self.children[lane["id"]]}
+        crossing = any(e.get("label") and lane_of.get(e["from"]) != lane_of.get(e["to"]) for e in self.edges)
+        return PAD + 10 if crossing else PAD
+
     def place_all(self):
         self.measure(None)
+        lane_pad = self.lane_pad()
         if self.lanes:
             lane_kids = {l["id"]: self.children[l["id"]] for l in self.lanes}
             main = 1 if self.vlanes else 0   # レーンをまたいでそろえる軸（横長なら列、縦長なら行）
@@ -559,8 +710,8 @@ class Layout:
                     cw, rh, w, h = self.grid(kids, None if self.vlanes else shared, shared if self.vlanes else None)
                     grids[lid] = ("grid", (cw, rh), w, h)
             if self.vlanes:
-                ox, oy = PAD, LANE_HEAD + HEAD_GAP + PAD
-                height = max(max(g[3] for g in grids.values()), 60) + LANE_HEAD + HEAD_GAP + PAD * 2
+                ox, oy = PAD, LANE_HEAD + PAD
+                height = max(max(g[3] for g in grids.values()), 60) + LANE_HEAD + PAD * 2
                 pos = 0
                 for lane in self.lanes:
                     kind, data, w, _ = grids[lane["id"]]
@@ -570,12 +721,12 @@ class Layout:
                     pos += lane_w
                 end = (0, height + ROW_GAP)
             else:
-                ox, oy = LANE_HEAD + PAD + HEAD_GAP, PAD
-                width = max(g[2] for g in grids.values()) + LANE_HEAD + PAD * 2 + HEAD_GAP
+                ox, oy = LANE_HEAD + PAD, lane_pad
+                width = max(g[2] for g in grids.values()) + LANE_HEAD + PAD * 2
                 pos = 0
                 for lane in self.lanes:
                     _, _, _, h = grids[lane["id"]]
-                    lane_h = max(h, 60) + PAD * 2
+                    lane_h = max(h, 60) + lane_pad * 2
                     self.size[lane["id"]] = (width, lane_h)
                     self.rel[lane["id"]] = (0, pos)
                     pos += lane_h
@@ -598,10 +749,10 @@ class Layout:
             if "_grid" in g:
                 cw, rh = g["_grid"]
                 ox, oy = g.get("_offset", (0, 0))
-                self.place(self.children[gid], cw, rh, PAD + ox, BOX_HEAD + HEAD_GAP + PAD + oy)
+                self.place(self.children[gid], cw, rh, PAD + ox, BOX_HEAD + HEAD_GAP + oy)
             elif "_free" in g:
                 for k, (x, y) in g["_free"].items():
-                    self.rel[k] = (PAD + x, BOX_HEAD + HEAD_GAP + PAD + y)
+                    self.rel[k] = (PAD + x, BOX_HEAD + HEAD_GAP + y)
 
         # 座標と大きさを整数にそろえる。端数が残ると、出入口の位置（比率）と経由点（整数で書き出す）が
         # 0.5px ずれ、線がわずかに斜めに描かれる
@@ -665,8 +816,8 @@ class Router:
                 if any(k in custom for k in ("align=", "fontSize=", "spacing", "labelPosition=")):
                     band = (x, y - 2, w, BOX_HEAD + 2 + MARGIN)
                 else:
-                    tw = max(text_width(t) for t in g["label"].split("<br>")) + 2 * MARGIN
-                    band = (x + (w - tw) / 2, y - 2, tw, BOX_HEAD + 2 + MARGIN)
+                    tw = max(text_width(t) for t in g["label"].split("<br>")) + 12 + MARGIN
+                    band = (x, y - 2, tw, BOX_HEAD + 2 + MARGIN)
             else:
                 continue
             self.obstacles.append((gid + "#head", band))
@@ -755,7 +906,8 @@ class Router:
                     cost += PARALLEL_COST
         return cost
 
-    def search(self, s, t, src, dst):
+    def search(self, s, t, src, dst, out=None, into=None):
+        """s から t への最小費用の経路。out は s に着くまでの向き、into は t から先の向き（曲がりを正しく数えるため）"""
         xs = sorted(self.base_xs | {s[0], t[0]} | self.mids(self.base_xs | {s[0], t[0]}))
         ys = sorted(self.base_ys | {s[1], t[1]} | self.mids(self.base_ys | {s[1], t[1]}))
         xi = {x: i for i, x in enumerate(xs)}
@@ -765,12 +917,21 @@ class Router:
         start = (xi[s[0]], yi[s[1]])
         goal = (xi[t[0]], yi[t[1]])
         # A*。残りの距離（マンハッタン距離）は費用の下限なので、最小費用の経路は変わらない
-        pq = [(abs(s[0] - t[0]) + abs(s[1] - t[1]), 0.0, start, None)]
-        best = {(start, None): 0.0}
+        steps = ((1, 0), (-1, 0), (0, 1), (0, -1))
+        d0 = steps.index(out) if out in steps else None
+        d1 = steps.index(into) if into in steps else None
+
+        def turn(a, b):   # 曲がりの費用。来た道を戻る（出入口の直線に重なる）のは避ける
+            if a is None or b is None or a == b:
+                return 0.0
+            return OVERLAP_COST if a ^ 1 == b else BEND
+
+        pq = [(abs(s[0] - t[0]) + abs(s[1] - t[1]), 0.0, start, d0, False)]
+        best = {(start, d0): 0.0}
         prev = {}
         while pq:
-            _, c, (i, j), d = heapq.heappop(pq)
-            if (i, j) == goal:
+            _, c, (i, j), d, done = heapq.heappop(pq)
+            if done:
                 pts = [(xs[i], ys[j])]
                 key = ((i, j), d)
                 while key in prev:
@@ -779,22 +940,23 @@ class Router:
                 return simplify(pts[::-1]), c
             if c > best.get(((i, j), d), float("inf")):
                 continue
-            for nd, (di, dj) in enumerate(((1, 0), (-1, 0), (0, 1), (0, -1))):
+            if (i, j) == goal:
+                heapq.heappush(pq, (c + turn(d, d1), c + turn(d, d1), (i, j), d, True))
+                continue
+            for nd, (di, dj) in enumerate(steps):
                 ni, nj = i + di, j + dj
                 if not (0 <= ni < len(xs) and 0 <= nj < len(ys)):
                     continue
                 a, b = (xs[i], ys[j]), (xs[ni], ys[nj])
                 if self.blocked(a[0], a[1], b[0], b[1]):
                     continue
-                cost = c + abs(a[0] - b[0]) + abs(a[1] - b[1])
-                if d is not None and d != nd:
-                    cost += BEND
+                cost = c + abs(a[0] - b[0]) + abs(a[1] - b[1]) + turn(d, nd)
                 cost += self.seg_cost(a, b, src, dst)
                 key = ((ni, nj), nd)
                 if cost < best.get(key, float("inf")):
                     best[key] = cost
                     prev[key] = ((i, j), d)
-                    heapq.heappush(pq, (cost + abs(b[0] - t[0]) + abs(b[1] - t[1]), cost, (ni, nj), nd))
+                    heapq.heappush(pq, (cost + abs(b[0] - t[0]) + abs(b[1] - t[1]), cost, (ni, nj), nd, False))
         return None, float("inf")
 
     def dejog(self, pts, info, e):
@@ -841,12 +1003,12 @@ class Router:
                         out.add(side)
         return out
 
-    def search_via(self, s, t, via, src, dst):
+    def search_via(self, s, t, via, src, dst, out=None, into=None):
         """経由点を順に通る経路。経由点ごとに区切って探索し、つなぐ"""
         stops = [s] + [(float(x), float(y)) for x, y in via] + [t]
         pts, total = [], 0.0
-        for a, b in zip(stops, stops[1:]):
-            leg, cost = self.search(a, b, src, dst)
+        for k, (a, b) in enumerate(zip(stops, stops[1:])):
+            leg, cost = self.search(a, b, src, dst, out if k == 0 else None, into if k == len(stops) - 2 else None)
             if leg is None:
                 return None, float("inf")
             pts += leg if not pts else leg[1:]
@@ -893,16 +1055,35 @@ class Router:
     def route_one(self, e, sides=None, fracs=(0.5, 0.5)):
         src, dst = e["from"], e["to"]
         # 両端の箱も避ける（出入口の直線部分は余白より長いので、探索の始点・終点は箱の外）
+        best = self.best_of(e, [sides] if sides else self.candidates(e), fracs)
+        if sides or src == dst or e.get("via"):
+            return best
+        # ふつうの向き（流れに沿った辺の組）だけだと大回りや交差になるときは、残りの辺の組も試す
+        (sx, sy, sw, sh), (tx, ty, tw, th) = self.lay.rect(src), self.lay.rect(dst)
+        direct = abs(sx + sw / 2 - tx - tw / 2) + abs(sy + sh / 2 - ty - th / 2)
+        if best[0] is not None and best[1] <= direct + BEND + 20:
+            return best
+        tried = set(self.candidates(e))
+        fs, ts = e.get("from_side"), e.get("to_side")
+        rest = [(a, b) for a in SIDES for b in SIDES
+                if (a, b) not in tried and (not fs or a == fs) and (not ts or b == ts)]
+        other = self.best_of(e, rest, fracs) if rest else (None, float("inf"), None)
+        return other if other[1] + SIDE_COST < best[1] else best
+
+    def best_of(self, e, pairs, fracs):
+        """出口・入口の辺の組を順に試し、最も費用の小さい経路を返す"""
+        src, dst = e["from"], e["to"]
         best = (None, float("inf"), None)
         tries = []
-        for ss, ts in ([sides] if sides else self.candidates(e)):
+        for ss, ts in pairs:
             tries.append((ss, ts, fracs))
             if fracs == (0.5, 0.5):
                 tries += [(ss, ts, fr) for fr in self.straight_fracs(e, ss, ts)]
         for ss, ts, fr in tries:
             sp, sstub, sf = self.port(src, ss, fr[0])
             tp, tstub, tf = self.port(dst, ts, fr[1])
-            pts, cost = self.search_via(sstub, tstub, e.get("via", []), src, dst)
+            into = (-OUT[ts][0], -OUT[ts][1])
+            pts, cost = self.search_via(sstub, tstub, e.get("via", []), src, dst, OUT[ss], into)
             if pts is None or (fr is not fracs and len(pts) > 2):   # まっすぐ結ぶ候補は、曲がるなら使わない
                 continue
             for nid, side in ((src, ss), (dst, ts)):   # 帳票の下辺は波形で、線が波の下の空白で止まる
@@ -946,15 +1127,23 @@ class Router:
         return out
 
     def route_all(self):
-        order = sorted(self.lay.edges, key=lambda e: (e["from"], e["to"]) in getattr(self.lay, "back", set()))
-        chosen = {}
+        # まっすぐ結べる線、短い線から順に引く。長い戻り線が先だと、主の流れの線がよけて曲がる
+        back = getattr(self.lay, "back", set())
+
+        def priority(e):
+            (sx, sy, sw, sh), (tx, ty, tw, th) = self.lay.rect(e["from"]), self.lay.rect(e["to"])
+            dx, dy = abs(sx + sw / 2 - tx - tw / 2), abs(sy + sh / 2 - ty - th / 2)
+            return (e["from"], e["to"]) in back, min(dx, dy) > 1, dx + dy
+        order = sorted(self.lay.edges, key=priority)
+        chosen, first = {}, {}
         for e in order:
             pts, cost, info = self.route_one(e)
             if pts is None:
                 chosen[id(e)] = None
                 continue
             chosen[id(e)] = info
-            self.routed.append((e["from"], e["to"], simplify(pts)))
+            first[id(e)] = simplify(pts)
+            self.routed.append((e["from"], e["to"], first[id(e)]))
         # 同じ辺に複数の線が付く四角い箱は、出入口をずらして引き直す
         uses = {}
         for e in order:
@@ -982,10 +1171,18 @@ class Router:
                 other = e["to"] if end == 0 else e["from"]
                 ox, oy, ow, oh = self.lay.rect(other)
                 key = oy + oh / 2 if side in ("left", "right") else ox + ow / 2
-                others.append((key, id(e), end))
+                others.append((*turn_rank(first[id(e)][::-1] if end else first[id(e)], side), key, id(e), end))
             others.sort()
-            for k, (_, eid, end) in enumerate(others):
-                frac[(eid, end)] = (k + 1) / (len(others) + 1)
+            bx, by, bw, bh = self.lay.rect(nid)
+            mid = by + bh / 2 if side in ("left", "right") else bx + bw / 2
+            on = [k for k, (_, _, key, _, _) in enumerate(others) if abs(key - mid) < 1]
+            for k, (_, _, _, eid, end) in enumerate(others):
+                if len(on) == 1:   # 真向かいの箱へ行く線は辺の中央からまっすぐ出し、残りをその両側に分ける
+                    c = on[0]
+                    frac[(eid, end)] = 0.5 if k == c else (0.5 * (k + 1) / (c + 1) if k < c else
+                                                           0.5 + 0.5 * (k - c) / (len(others) - c))
+                else:
+                    frac[(eid, end)] = (k + 1) / (len(others) + 1)
         self.routed = []
         result = {}
         failed = []
@@ -1009,17 +1206,27 @@ class Router:
         return result, failed
 
 
+def turn_rank(pts, side):
+    """箱の辺から出た線 pts が最初にどちらへ曲がるかで、辺の上での並び順を決める。戻り値は (組, 組の中の順)。
+    左右の辺なら上へ曲がる線を上に、下へ曲がる線を下に置き、下へ曲がる線どうしは遠くで曲がるほうを上にする
+    （近くで曲がる線の縦の部分を、遠くへ行く線の横の部分が横切らない）。上下の辺も左右に読み替えて同じ"""
+    along = 0 if side in ("left", "right") else 1   # 辺から離れる向きの軸
+    for (a, b) in zip(pts, pts[1:]):
+        step = b[1 - along] - a[1 - along]
+        if abs(step) > 0.01:
+            far = abs(a[along] - pts[0][along])
+            return (0, far) if step < 0 else (2, -far)
+    return 1, 0
+
+
 def crosses(a, b, p, q):
-    """直交する2本の線分が、どちらの端点でもない所で交わるか"""
+    """これから引く線分 ab（経路探索の1歩）が、引き終えた線分 pq を横切るか。探索の格子点の上で交わると
+    1歩ごとの端点に当たるので、ab の側は片方の端を含めて数える（端を両方除くと、格子点の上の交差を見逃す）"""
     if a[1] == b[1] and p[0] == q[0]:
-        h, v = (a, b), (p, q)
-    elif a[0] == b[0] and p[1] == q[1]:
-        h, v = (p, q), (a, b)
-    else:
-        return False
-    x, y = v[0][0], h[0][1]
-    return (min(h[0][0], h[1][0]) < x < max(h[0][0], h[1][0]) and
-            min(v[0][1], v[1][1]) < y < max(v[0][1], v[1][1]))
+        return min(a[0], b[0]) <= p[0] < max(a[0], b[0]) and min(p[1], q[1]) < a[1] < max(p[1], q[1])
+    if a[0] == b[0] and p[1] == q[1]:
+        return min(a[1], b[1]) <= p[1] < max(a[1], b[1]) and min(p[0], q[0]) < a[0] < max(p[0], q[0])
+    return False
 
 
 def simplify(pts):
@@ -1038,6 +1245,23 @@ def simplify(pts):
     return out
 
 
+def box_sides(r):
+    x, y, w, h = r
+    return [((x, y), (x + w, y)), ((x, y + h), (x + w, y + h)), ((x, y), (x, y + h)), ((x + w, y), (x + w, y + h))]
+
+
+def point_at(pts, rel):
+    """線の上の、相対位置 rel（-1〜1）の点"""
+    lens = [abs(a[0] - b[0]) + abs(a[1] - b[1]) for a, b in zip(pts, pts[1:])]
+    rest = (rel + 1) / 2 * sum(lens)
+    for (a, b), n in zip(zip(pts, pts[1:]), lens):
+        if rest <= n or n == 0:
+            f = rest / n if n else 0
+            return a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f
+        rest -= n
+    return pts[-1]
+
+
 def seg_hits_box(a, b, box):
     x, y, w, h = box
     if abs(a[1] - b[1]) < 0.01:
@@ -1045,35 +1269,56 @@ def seg_hits_box(a, b, box):
     return x < a[0] < x + w and min(a[1], b[1]) < y + h and max(a[1], b[1]) > y
 
 
-def label_pos(pts, text, others, rects, borders):
-    """ラベルの置き場所を選ぶ。戻り値は (線全体の中での相対位置 -1〜1, 横へのずらし量 dx, dy)。
-    線分上の3か所と、その両脇を候補にし、他の線・箱・枠の境界に重ならないものを選ぶ"""
-    lens = [abs(a[0] - b[0]) + abs(a[1] - b[1]) for a, b in zip(pts, pts[1:])]
-    total = sum(lens) or 1
-    lw, lh = edge_label_width(text) + 10, 20
-    best = None
+# ラベルの置き方。draw.io の文字のそろえで線の脇に出すので、人が箱を動かしてもラベルが線に付いてくる
+LABEL_SIDES = {
+    "above": "verticalAlign=bottom;spacingBottom=2;", "below": "verticalAlign=top;spacingTop=2;",
+    "right": "align=left;spacingLeft=6;", "left": "align=right;spacingRight=6;", "on": "",
+}
+
+
+def label_box(px, py, lw, lh, side):
+    """線上の点 (px, py) に side の置き方で付けたラベルの外接矩形"""
+    return {"above": (px - lw / 2, py - lh - 2, lw, lh), "below": (px - lw / 2, py + 2, lw, lh),
+            "right": (px + 6, py - lh / 2, lw, lh), "left": (px - 6 - lw, py - lh / 2, lw, lh),
+            "on": (px - lw / 2, py - lh / 2, lw, lh)}[side]
+
+
+def label_pos(pts, text, others, rects, borders, branch=False):
+    """ラベルの置き場所を選ぶ。戻り値は (線全体の中での相対位置 -1〜1, 置き方)。
+    横の線は線の上、縦の線は線の右を先に試し、他の線・箱・枠の辺に重なるときだけ反対側か線の上に置く。
+    分岐から出る線（branch）は、どの分岐の条件か分かるように出口の近くに置く"""
     own = list(zip(pts, pts[1:]))
+    lens = [abs(a[0] - b[0]) + abs(a[1] - b[1]) for a, b in own]
+    total = sum(lens) or 1
+    rows = text.split("<br>")
+    lw, lh = max(edge_label_width(t) for t in rows), 17 * len(rows)
+    best = None
     for k, (a, b) in enumerate(own):
         horiz = abs(a[1] - b[1]) < 0.01
-        for frac in (0.5, 0.3, 0.7):
+        size = lw if horiz else lh
+        spots = {0.5, 0.35, 0.65}
+        if lens[k]:   # 線分の両端から 12px 離した所（端の矢印や曲がり角に文字がかからない所）
+            spots |= {(size / 2 + 12) / lens[k], 1 - (size / 2 + 12) / lens[k]}
+            if branch and k < 2:   # 出口の近くが箱や別の線でふさがっているとき、少しずつ離した所も見る
+                spots |= {(size / 2 + 12 + 20 * n) / lens[k] for n in range(1, 8)}
+        for frac in sorted(f for f in spots if 0 < f < 1):
             px, py = a[0] + (b[0] - a[0]) * frac, a[1] + (b[1] - a[1]) * frac
-            sides = [(0, 0)] + ([(0, -(lh / 2 + 4)), (0, lh / 2 + 4)] if horiz else
-                                [(-(lw / 2 + 6), 0), (lw / 2 + 6, 0)])
-            for dx, dy in sides:
-                box = (px + dx - lw / 2, py + dy - lh / 2, lw, lh)
-                hits = sum(seg_hits_box(p, q, box) for seg in others for p, q in zip(seg, seg[1:]))
-                hits += sum(1 for r in rects if not (box[0] + lw <= r[0] or r[0] + r[2] <= box[0] or
-                                                     box[1] + lh <= r[1] or r[1] + r[3] <= box[1]))
-                pad = (box[0] - 8, box[1] - 8, lw + 16, lh + 16)   # 枠の辺に接して見えないよう余裕をとる
-                hits += sum(seg_hits_box(p, q, pad) for p, q in borders)
-                if dx or dy:   # 脇に置くなら、自分の他の線分とも重ねない
-                    hits += sum(seg_hits_box(p, q, box) for j, (p, q) in enumerate(own) if j != k)
-                short = lens[k] < (lw if horiz else lh) + 2 * STUB + 12   # ラベルが矢印や出入口にかかる
-                score = (hits, short, 0 if not (dx or dy) else 1, abs(frac - 0.5), -lens[k] - 40 * k)
+            for rank, side in enumerate(("above", "below", "on") if horiz else ("right", "left", "on")):
+                box = label_box(px, py, lw, lh, side)
+                grow = (box[0] - 3, box[1] - 3, lw + 6, lh + 6)
+                hits = sum(seg_hits_box(p, q, grow) for seg in others for p, q in zip(seg, seg[1:]))
+                hits += sum(1 for r in rects if not (grow[0] + grow[2] <= r[0] or r[0] + r[2] <= grow[0] or
+                                                     grow[1] + grow[3] <= r[1] or r[1] + r[3] <= grow[1]))
+                hits += sum(seg_hits_box(p, q, grow) for p, q in borders)   # 枠の辺にまたがると、どちらの文字か分からない
+                hits += sum(seg_hits_box(p, q, box) for j, (p, q) in enumerate(own) if j != k)
+                room = min(frac, 1 - frac) * lens[k] - size / 2   # 文字の端から線分の端まで
+                tight = room < 9 if side != "on" else room < 14
+                along = sum(lens[:k]) + lens[k] * frac
+                far = along if branch else abs(along - total / 2) * 0.5 - min(lens[k], 200)
+                score = (hits, tight, rank, far)
                 if best is None or score < best[0]:
-                    at = sum(lens[:k]) + lens[k] * frac
-                    best = (score, round(2 * at / total - 1, 3), dx, dy)
-    return best[1], best[2], best[3]
+                    best = (score, round(2 * along / total - 1, 3), side)
+    return best[1], best[2]
 
 
 # ---------------------------------------------------------------- 書き出し
@@ -1103,8 +1348,8 @@ def merge_style(base, *extra):
 
 
 def user_style(page, it):
-    """要素の class（ページの styles を参照）と style を順に重ねた文字列"""
-    classes = page.get("styles", {})
+    """要素の class（ページの styles と、どのページでも使える CLASSES を参照）と style を順に重ねた文字列"""
+    classes = {**CLASSES, **(EDGE_CLASSES if "from" in it else {}), **page.get("styles", {})}
     names = it.get("class", [])
     names = [names] if isinstance(names, str) else names
     for n in names:
@@ -1113,34 +1358,62 @@ def user_style(page, it):
     return ";".join([classes[n] for n in names] + [it.get("style", "")])
 
 
+PAGE_MARGIN = 20
+A4 = (1169, 827)
+
+
+def fit_page(lay, routes, label_boxes):
+    """図の左上を用紙の余白の位置へ寄せる移動量と、図が収まる用紙の大きさを返す"""
+    rects = [lay.rect(i) for i in list(lay.nodes) + list(lay.groups)] + label_boxes
+    for i, n in lay.nodes.items():   # 人型は名前が形の下に出る
+        if n.get("shape") == "actor" and n.get("label"):
+            x, y, w, h = lay.rect(i)
+            tw = max(text_width(t) for t in n["label"].split("<br>"))
+            rects.append((x + (w - tw) / 2, y + h, tw, 22))
+    points = [p for r in routes.values() if r for p in r[0]]
+    x0 = min([r[0] for r in rects] + [p[0] for p in points])
+    y0 = min([r[1] for r in rects] + [p[1] for p in points])
+    w = max([r[0] + r[2] for r in rects] + [p[0] for p in points]) - x0 + PAGE_MARGIN * 2
+    h = max([r[1] + r[3] for r in rects] + [p[1] for p in points]) - y0 + PAGE_MARGIN * 2
+    page_w, page_h = A4 if w >= h * 0.9 else A4[::-1]
+    up = lambda v: int(-(-v // 10) * 10)   # noqa: E731
+    return (round(PAGE_MARGIN - x0), round(PAGE_MARGIN - y0)), (max(page_w, up(w)), max(page_h, up(h)))
+
+
 def page_xml(page, idx):
-    global COL_GAP, ROW_GAP
     if page.get("layout") == "sequence":
         body, warns = sequence_xml(page, idx)
         for w in warns:
             print(f"WARN   [{page.get('name', idx)}] {w}")
         return body, []
-    longest = max([edge_label_width(e.get("label", "")) for e in page.get("edges", [])] + [0])
-    COL_GAP = min(240, max(100, longest + 70))
-    ROW_GAP = 70 if longest <= 52 else 90
-    if "gap" in page:
-        COL_GAP, ROW_GAP = (float(v) for v in page["gap"])
     lay = Layout(page)
     lay.layout()
     router = Router(lay)
     routes, failed = router.route_all()
+    borders = [seg for gid in lay.groups for seg in box_sides(lay.rect(gid))]
+    labels, boxes = {}, []
+    rects = [lay.rect(n) for n in lay.nodes]
+    for e in lay.edges:
+        r = routes.get(id(e))
+        if r and e.get("label"):
+            pts = r[0]
+            others = [q for _, _, q in router.routed if q is not pts]
+            # 分岐から出る線と、同じ箱から条件付きで分かれる線は、出口の近くにラベルを置く
+            branch = lay.nodes.get(e["from"], {}).get("shape") in BRANCH or \
+                sum(1 for x in lay.edges if x["from"] == e["from"] and x.get("label")) > 1
+            at, side = label_pos(pts, e["label"], others, rects + boxes, borders, branch)
+            labels[id(e)] = (at, side)
+            x, y = point_at(pts, at)
+            rows = e["label"].split("<br>")
+            boxes.append(label_box(x, y, max(edge_label_width(t) for t in rows), 17 * len(rows), side))
+    (dx, dy), (page_w, page_h) = fit_page(lay, routes, boxes)
     out = []
     name = page.get("name", f"ページ{idx}")
     out.append(f'  <diagram id="page{idx}" name={quoteattr(name)}>')
-    out.append('    <mxGraphModel dx="1200" dy="800" grid="1" gridSize="10" guides="1" page="1" '
-               'pageWidth="1169" pageHeight="827"><root>')
+    out.append(f'    <mxGraphModel dx="1200" dy="800" grid="1" gridSize="10" guides="1" page="1" '
+               f'pageWidth="{page_w}" pageHeight="{page_h}"><root>')
     out.append('      <mxCell id="0"/><mxCell id="1" parent="0"/>')
     emitted = set()
-    borders = []
-    for gid in lay.groups:
-        x, y, w, h = lay.rect(gid)
-        borders += [((x, y), (x + w, y)), ((x, y + h), (x + w, y + h)),
-                    ((x, y), (x, y + h)), ((x + w, y), (x + w, y + h))]
 
     def emit(iid):
         if iid in emitted:
@@ -1152,12 +1425,13 @@ def page_xml(page, idx):
         x, y = lay.rel[iid]
         w, h = lay.size[iid]
         parent = it.get("in") or "1"
+        if parent == "1":
+            x, y = x + dx, y + dy
         if iid in lay.groups:
             if it.get("kind") == "lane":
-                style = (f"swimlane;horizontal={1 if lay.vlanes else 0};startSize={LANE_HEAD};html=1;"
-                         "fillColor=#f5f5f5;swimlaneFillColor=#ffffff;collapsible=0;")
+                style = f"swimlane;horizontal={1 if lay.vlanes else 0};startSize={LANE_HEAD};{LANE_STYLE}"
             else:
-                style = f"swimlane;startSize={BOX_HEAD};html=1;rounded=1;horizontal=1;collapsible=0;"
+                style = FRAME_STYLE
         else:
             style = STYLES.get(it.get("shape", "process"), STYLES["process"])
             if not it.get("label") and it.get("shape") in FIXED:
@@ -1188,7 +1462,7 @@ def page_xml(page, idx):
         eid = e.get("id") or f"e_{e['from']}_{e['to']}" + (f"_{n}" if any(
             x is not e and x["from"] == e["from"] and x["to"] == e["to"] for x in lay.edges) else "")
         # 交差する箇所は後に描く線が弧で跳び越す（交差と合流を見分けられるように）
-        style = "edgeStyle=none;rounded=0;html=1;endArrow=classic;labelBackgroundColor=#ffffff;jumpStyle=arc;jumpSize=10;"
+        style = EDGE_STYLE
         if e.get("dashed"):
             style += "dashed=1;"
         if e.get("both"):
@@ -1212,15 +1486,11 @@ def page_xml(page, idx):
             per = ["shape=" in user_style(page, lay.item(e[k])) for k in ("from", "to")]
             style += (f"exitX={sf[0]:.6g};exitY={sf[1]:.6g};exitDx=0;exitDy=0;exitPerimeter={int(per[0])};"
                       f"entryX={tf[0]:.6g};entryY={tf[1]:.6g};entryDx=0;entryDy=0;entryPerimeter={int(per[1])};")
-            inner = "".join(f'<mxPoint x="{fmt(x)}" y="{fmt(y)}"/>' for x, y in pts[1:-1])
-            lx, ldx, ldy = 0, 0, 0
-            if e.get("label"):
-                others = [q for f2, t2, q in router.routed if q is not pts]
-                rects = [lay.rect(n) for n in lay.nodes]
-                lx, ldx, ldy = label_pos(pts, e["label"], others, rects, borders)
-            offset = f'<mxPoint x="{fmt(ldx)}" y="{fmt(ldy)}" as="offset"/>' if (ldx or ldy) else ""
-            geo = (f'<mxGeometry x="{lx}" relative="1" as="geometry">'
-                   + (f'<Array as="points">{inner}</Array>' if inner else "") + offset + '</mxGeometry>')
+            inner = "".join(f'<mxPoint x="{fmt(x + dx)}" y="{fmt(y + dy)}"/>' for x, y in pts[1:-1])
+            at, side = labels.get(id(e), (0, "on"))
+            style = merge_style(style, LABEL_SIDES[side], user_style(page, e))
+            geo = (f'<mxGeometry x="{at}" relative="1" as="geometry">'
+                   + (f'<Array as="points">{inner}</Array>' if inner else "") + '</mxGeometry>')
         out.append(f'      <mxCell id={quoteattr(eid)} value={quoteattr(e.get("label", ""))} '
                    f'style={quoteattr(style)} edge="1" parent="1" source={quoteattr(e["from"])} '
                    f'target={quoteattr(e["to"])}>{geo}</mxCell>')

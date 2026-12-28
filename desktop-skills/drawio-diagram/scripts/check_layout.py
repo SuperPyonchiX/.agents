@@ -8,7 +8,8 @@ check_drawio.py は XML の構造しか見ない。線の経路は draw.io が�
 検査項目（すべて ERROR）:
   THROUGH  線が、自分の source / target でもその入れ物でもない箱の内側を通っている
   INSIDE   線が、自分の source / target の四角い箱の内側を通っている（矢印が箱の中で止まる、箱の中を横断する）
-  TOUCH    線が、そういう箱の縁に沿って走るか、4px 以内まで寄っている（枠線と重なって見分けられない）
+  TOUCH    線が、そういう箱の縁に沿って走るか、4px 以内まで寄っている（枠線と重なって見分けられない）。
+           自分の source / target の縁に沿って 12px 以上走っているときも出す（右辺どうしをつなぐ線で起きる）
   OVERLAP  source も target も異なる2本の線が、同じ直線上で 20px 以上重なっている
   HEADER   線が、スイムレーンの見出し帯（左端の名前の帯）か、囲み枠の見出しの文字の上を横切っている。
            囲み枠は swimlane と、見出しを上に置く普通のコンテナ（container=1・verticalAlign=top）の両方
@@ -16,7 +17,9 @@ check_drawio.py は XML の構造しか見ない。線の経路は draw.io が�
   PARALLEL 2本の線が 12px 未満の間隔で 20px 以上並走している（重なってはいないが二重線に見える。同じ箱に入る線も対象）
   JOG      線の途中に 16px 未満の短い折れ（段差）がある。つながる箱の中心がわずかにずれているときに出る
   LABEL    線のラベル同士が重なっている、線のラベルが別の線の上に乗っている、
-           線のラベルが無関係の箱に重なっている、または自分の線の端（矢印の先端・出口）にかかっている
+           線のラベルが無関係の箱に重なっている、または自分の線の端（矢印の先端・出口）にかかっている。
+           線のラベルが枠の辺にまたがっている。図形の外（下など）に出したラベルを、線が横切るか別の箱が隠している
+  OVERFLOW 箱の文字が箱に収まっていない（SVG に描かれた文字の高さと、箱の高さを比べる。ひし形・楕円は形の内側で見る）
 
 指摘には、測った量（重なりの幅×高さ、重なる長さ、並走の間隔）と、直すために動かす量
 （「箱を上へ 18px か下へ 42px」）を付ける。動かす量は spec.json の座標にそのまま足し引きできる。
@@ -26,6 +29,16 @@ check_drawio.py は XML の構造しか見ない。線の経路は draw.io が�
   CORNER   線の端が、接続先の四角い箱の角から 8px 以内に付いている（どの辺から出入りしているか分かりにくい）
   PORT     同じ箱の同じ辺に出入りする2本の線の端が、辺に沿って 12px 未満（辺が 48px 未満なら 8px 未満）に
            寄っている。1点から分かれる・1点に合流する線（端が同じ点）は対象外
+  見栄え（線や箱は壊れていないが、整って見えない所）:
+  ALIGN    横に並ぶ箱の上下、縦に並ぶ箱の左右が、12px 以内でわずかにずれている
+  GAP      同じ行・同じ列に並ぶ3つ以上の箱の間隔がそろっていない（ラベル付きの線が通る間は比べない）
+  MARGIN   枠の中身が片側に寄っている、枠の下側だけ余っている
+  BEND     まっすぐ引ける2つの箱の間で、線が曲がっている（まっすぐになる出口・入口の値を付ける）
+  CROSS    線どうしが交差している
+  SHARED   線のラベルが、別の線と重なっている区間に置かれている（どちらの線のラベルか分からない）
+  FAR      線のラベルが自分の線から離れすぎている、または文字の端に線がかかっている
+  SMALL    A4 1枚に貼ったとき、いちばん小さい文字が 6.5pt に満たない
+  PAGE     図が用紙の枠からはみ出している（PDF・印刷で切れるか、ページが割れる）
 
 シーケンス図のライフラインは見出しだけを箱とみなし（縦の破線は見ない）、フラグメントの枠・ガード・区切り線は
 検査の対象外にする。クラス図・ER図の行を積む箱は、中の行を見ずに1つの箱として扱う。
@@ -62,6 +75,14 @@ CORNER = 8.0        # 線の端が箱の角からこの距離以内なら CORNER
 PORT_GAP = 12.0     # 同じ辺に出入りする線の端の間隔がこれ未満なら PORT（辺が PORT_SHORT 未満なら PORT_GAP_SHORT）
 PORT_SHORT, PORT_GAP_SHORT = 48.0, 8.0
 END_NEAR = 12.0     # 線の端が箱の辺からこの距離以内なら、その辺に付いているとみなす（矢印の分だけ離れて終わる）
+NEAR_MISS = 12.0    # 並ぶ箱のずれがこれ以下なら、そろえ損ねとみなす（これより大きければ意図した段違い）
+GAP_DIFF, GAP_RATIO = 16.0, 1.6   # 間隔の差がこの px を超え、比がこれ未満なら、そろえ損ねとみなす（比が大きいのは意図した区切り）
+MARGIN_DIFF = 20.0
+LABEL_FAR = 16.0    # ラベルと自分の線のすき間がこれを超えたら離れすぎ
+A4_LONG, A4_SHORT = 728.0, 482.0   # A4 の本文に使える長さ（pt。257mm と 170mm）
+MIN_PT = 6.5
+WARN_LIMIT = 4      # 見栄えの警告は種類ごとにこの件数まで出し、残りは件数だけ書く
+ROUND_SHAPES = ("rhombus", "ellipse", "cylinder", "umlActor", "triangle", "hexagon", "cloud", "doubleEllipse")
 
 
 def fmt_moves(moves):
@@ -108,17 +129,13 @@ def end_side(pt, rect):
     """線の端 pt が箱のどの辺に付いているか。(辺の名前, 辺に沿った位置, 辺の長さ) か None"""
     x, y, w, h = rect
     px, py = pt
-    if x - END_NEAR <= px <= x + w + END_NEAR:
-        if abs(py - y) <= END_NEAR:
-            return "上", px - x, w
-        if abs(py - (y + h)) <= END_NEAR:
-            return "下", px - x, w
-    if y - END_NEAR <= py <= y + h + END_NEAR:
-        if abs(px - x) <= END_NEAR:
-            return "左", py - y, h
-        if abs(px - (x + w)) <= END_NEAR:
-            return "右", py - y, h
-    return None
+    found = []
+    for name, pos, length, away in (("上", px - x, w, y - py), ("下", px - x, w, py - y - h),
+                                    ("左", py - y, h, x - px), ("右", py - y, h, px - x - w)):
+        # away: 辺から外へ離れた量（矢印の分）。内側の点は、別の辺の角の近くに付いている
+        if -1 <= pos <= length + 1 and -2 <= away <= END_NEAR:
+            found.append((abs(away), name, pos, length))
+    return min(found)[1:] if found else None
 
 
 def cells_of(model):
@@ -134,6 +151,12 @@ def cells_of(model):
     return out
 
 
+def on_line(cells, c):
+    """線の子にした部品（番号の丸など）か。位置は線の中点からのずれなので、座標の足し算では出せない"""
+    parent = cells.get(c.get("parent"))
+    return c.get("vertex") == "1" and parent is not None and parent.get("edge") == "1"
+
+
 def abs_rects(cells):
     rects = {}
 
@@ -144,7 +167,7 @@ def abs_rects(cells):
         if c is None or c.get("vertex") != "1" or depth > 50:
             return None
         g = c.find("mxGeometry")
-        if g is None:
+        if g is None or on_line(cells, c):
             return None
         x, y = float(g.get("x", 0)), float(g.get("y", 0))
         w, h = float(g.get("width", 0)), float(g.get("height", 0))
@@ -213,20 +236,44 @@ def svg_groups(svg_path):
     return groups
 
 
+def own_parts(group):
+    """その部品だけの要素。中の箱や線の子は、親の g の内側に入れ子で出るので除く"""
+    for e in group:
+        if not e.get("data-cell-id"):
+            yield e
+            yield from own_parts(e)
+
+
+def drawn_box(e):
+    """図形1つの外接矩形。四角・楕円・直線だけのパス（ひし形・台形など）を見る。回転しているものは対象外"""
+    if e.get("transform"):
+        return None
+    tag = e.tag.rsplit("}", 1)[-1]
+    try:
+        if tag == "rect":
+            return tuple(float(e.get(k)) for k in ("x", "y", "width", "height"))
+        if tag == "ellipse":
+            cx, cy, rx, ry = (float(e.get(k)) for k in ("cx", "cy", "rx", "ry"))
+            return cx - rx, cy - ry, 2 * rx, 2 * ry
+        if tag == "path" and e.get("fill") != "none":
+            pts = path_points(e.get("d", ""))
+            xs, ys = [p[0] for p in pts], [p[1] for p in pts]
+            return (min(xs), min(ys), max(xs) - min(xs), max(ys) - min(ys)) if pts else None
+    except (TypeError, ValueError):
+        pass
+    return None
+
+
 def find_offset(groups, rects):
+    """SVG と .drawio の座標のずれ。大きさの合う図形で多数決を取る"""
     votes = {}
     for cid, (x, y, w, h) in rects.items():
-        g = groups.get(cid)
-        if g is None:
-            continue
-        for r in g.iter(f"{SVG}rect"):
-            try:
-                if abs(float(r.get("width")) - w) < 0.6 and abs(float(r.get("height")) - h) < 0.6:
-                    key = (round(float(r.get("x")) - x), round(float(r.get("y")) - y))
-                    votes[key] = votes.get(key, 0) + 1
-                    break
-            except (TypeError, ValueError):
-                continue
+        for e in own_parts(groups[cid]) if cid in groups else ():
+            box = drawn_box(e)
+            if box and abs(box[2] - w) < 0.6 and abs(box[3] - h) < 0.6:
+                key = (round(box[0] - x), round(box[1] - y))
+                votes[key] = votes.get(key, 0) + 1
+                break
     return max(votes, key=votes.get) if votes else None
 
 
@@ -253,10 +300,21 @@ def clip(p, q, rect, inset=INSET):
     return t1 - t0 > 1e-6
 
 
+def along_side(p, q, rect, least=12.0):
+    """線分 pq が、箱の辺の上を least 以上走っているか"""
+    for a in (0, 1):   # 0: 横の線分と上下の辺、1: 縦の線分と左右の辺
+        o = 1 - a
+        if abs(p[o] - q[o]) < 0.5 and min(abs(p[o] - rect[o]), abs(p[o] - rect[o] - rect[o + 2])) < 2.0:
+            lo, hi = max(min(p[a], q[a]), rect[a]), min(max(p[a], q[a]), rect[a] + rect[a + 2])
+            if hi - lo >= least:
+                return True
+    return False
+
+
 def label_box(group):
     """ラベルの外接矩形。draw.io の SVG はラベル文字の代替画像を <switch> の中に置く"""
-    for sw in group.iter(f"{SVG}switch"):
-        for img in sw.iter(f"{SVG}image"):
+    for sw in own_parts(group):
+        for img in sw.iter(f"{SVG}image") if sw.tag == f"{SVG}switch" else ():
             try:
                 return (float(img.get("x")), float(img.get("y")),
                         float(img.get("width")), float(img.get("height")))
@@ -311,6 +369,314 @@ def near_parallel(a, b):
     return hi - lo if 0.5 < gap < PARALLEL_GAP else 0.0
 
 
+# ---------------------------------------------------------------- 文字の収まり・見栄え
+
+def outside_label(st):
+    """ラベルを図形の外（上下左右）に出す図形か"""
+    return st.get("verticalLabelPosition") in ("top", "bottom") or st.get("labelPosition") in ("left", "right")
+
+
+def longest_word(value, font_size):
+    """折り返せない語（半角の連なり）のうち最も長いものの幅。全角は1字ずつ折り返せる"""
+    text = re.sub(r"<[^>]+>|&[a-z]+;|&#\d+;", " ", value or "")
+    words = re.findall(r"[!-~]+", text)
+    return max((len(w) for w in words), default=0) * 7.0 * font_size / 12.0
+
+
+def overflow(cell, r, lb):
+    """箱の中の文字が箱に収まらないときの説明。収まっていれば None"""
+    st = style_map(cell.get("style") or "")
+    if outside_label(st) or "text" in st:
+        return None
+    w, h = r[2], r[3]
+    fs = float(st.get("fontSize") or 12)
+    shape = st.get("shape", "")
+    tw, th = min(text_width(cell.get("value"), fs) * 12.0 / 13.0, w), lb[3]
+    if "rhombus" in st or shape == "rhombus":
+        use = tw / w + th / h
+        if use > 1.05:
+            return f"ひし形の辺から文字が出ている。幅か高さを {use:.1f} 倍にするか、文字を短くする"
+        return None
+    if "ellipse" in st and shape in ("", "ellipse", "doubleEllipse"):
+        use = (tw / w) ** 2 + (th / h) ** 2
+        if use > 1.1:
+            return f"楕円から文字が出ている。幅を {w * use ** 0.5:.0f}px 以上にする"
+        return None
+    room = h
+    if shape.startswith("cylinder"):
+        room = h - 2 * float(st.get("size") or 15)
+    elif shape == "document":
+        room = h * (1 - float(st.get("size") or 0.3)) + 4
+    if th > room + 1:
+        return f"文字の高さ {th:.0f}px が、文字を置ける高さ {room:.0f}px を超えている。箱を {th - room + 10:.0f}px 高くするか、文字を減らす"
+    word = longest_word(cell.get("value"), fs) if st.get("whiteSpace") == "wrap" else max(lb[2], 0)
+    if word > w - 4:
+        return f"折り返せない文字の幅 {word:.0f}px が箱の幅 {w:.0f}px を超えている。箱を {word - w + 20:.0f}px 広げる"
+    return None
+
+
+def cross_point(a, b, p, q):
+    """2本の線分が、どちらの端でもない所で交わるか"""
+    def side(o, s, t):
+        return (s[0] - o[0]) * (t[1] - o[1]) - (s[1] - o[1]) * (t[0] - o[0])
+    d1, d2, d3, d4 = side(p, q, a), side(p, q, b), side(a, b, p), side(a, b, q)
+    return d1 * d2 < -1 and d3 * d4 < -1
+
+
+def straddles(lb, r, slack=2.0):
+    """ラベルが枠の辺にまたがっているか（完全に内側か完全に外側なら False）"""
+    inner = (r[0] - slack <= lb[0] and lb[0] + lb[2] <= r[0] + r[2] + slack and
+             r[1] - slack <= lb[1] and lb[1] + lb[3] <= r[1] + r[3] + slack)
+    return not inner and box_overlap(lb, r, slack / 2)
+
+
+def straight_ports(cells, rects, containers, edges, cid):
+    """曲がっている線を、2つの箱の向かい合う辺の間でまっすぐ引き直せるなら、その出口・入口の style を返す。
+    1点に合流する線（汎化の木など）、別の箱や線にふさがれる線は、引き直せないものとして None を返す"""
+    c, segs = edges[cid]
+    src, dst = c.get("source"), c.get("target")
+    if src == dst or src not in rects or dst not in rects:
+        return None
+    pts = merge_straight([segs[0][0]] + [t for _, t in segs]) if segs else []
+    if len(pts) < 3 or src in ancestors(cells, dst) or dst in ancestors(cells, src):
+        return None
+    others = [(o, oc, osegs) for o, (oc, osegs) in edges.items() if o != cid and osegs]
+    for _, oc, osegs in others:   # 端の点をほかの線と分け合っているなら、わざとまとめた線
+        ends = (osegs[0][0], osegs[-1][1])
+        if any(abs(p[0] - q[0]) + abs(p[1] - q[1]) < 1.5 for p in (pts[0], pts[-1]) for q in ends):
+            return None
+    ra, rb = rects[src], rects[dst]
+    skip = {src, dst} | ancestors(cells, src) | ancestors(cells, dst)
+    skip |= {k for k in rects if src in ancestors(cells, k) or dst in ancestors(cells, k)}
+
+    def centre_only(k):
+        """辺の中央にしかつなげない形か（丸い形と、絵の形）"""
+        st = cells[k].get("style") or ""
+        return any(n in st for n in ROUND_SHAPES) or "shape=mxgraph." in st or outside_label(style_map(st))
+
+    for axis in (0, 1):   # 0: 縦の線（x をそろえる）、1: 横の線（y をそろえる）
+        o = 1 - axis
+        # 箱の角の近くにしか引けないなら、まっすぐでも見にくいので対象にしない
+        ma, mb = (min(max(0.2 * r[axis + 2], 10), 30) for r in (ra, rb))
+        lo = max(ra[axis] + ma, rb[axis] + mb)
+        hi = min(ra[axis] + ra[axis + 2] - ma, rb[axis] + rb[axis + 2] - mb)
+        first, second = (ra, rb) if ra[o] < rb[o] else (rb, ra)
+        a0, a1 = first[o] + first[o + 2], second[o]
+        if hi < lo or a1 - a0 < 20:
+            continue
+        ca, cb = ra[axis] + ra[axis + 2] / 2, rb[axis] + rb[axis + 2] / 2
+        fixed = [v for k, v in ((src, ca), (dst, cb)) if centre_only(k)]
+        spots = fixed[:1] if fixed else [ca, cb, (lo + hi) / 2]
+        if len(fixed) == 2 and abs(ca - cb) > 1:
+            continue
+        for at in spots:
+            if not lo <= at <= hi:
+                continue
+            line = ((at, a0), (at, a1)) if axis == 0 else ((a0, at), (a1, at))
+            if any(clip(*line, r, -TOUCH_MARGIN) for k, r in rects.items() if k not in skip and k not in containers):
+                continue
+            if any(cross_point(*line, s, t) or near_parallel(line, (s, t)) >= 1 or collinear_overlap(line, (s, t)) >= 1
+                   for _, _, osegs in others for s, t in osegs):
+                continue
+            down = ra[o] < rb[o]
+            fa, fb = (at - ra[axis]) / ra[axis + 2], (at - rb[axis]) / rb[axis + 2]
+            keys = ("X", "Y") if axis == 0 else ("Y", "X")
+            hint = (f"exit{keys[0]}={fa:.4g};exit{keys[1]}={1 if down else 0};"
+                    f"entry{keys[0]}={fb:.4g};entry{keys[1]}={0 if down else 1};")
+            side = ("bottom", "top") if axis == 0 else ("right", "left")
+            for k, facing in ((src, side[0] if down else side[1]), (dst, side[1] if down else side[0])):
+                st = style_map(cells[k].get("style") or "")
+                if facing in (st.get("verticalLabelPosition"), st.get("labelPosition")):
+                    return hint, k   # ラベルが線の通り道に出ている
+            return hint, None
+    return None
+
+
+def rows_of(items, axis):
+    """中心がそろっている箱の並び。axis=0 なら横の行、1 なら縦の列。戻り値は並び順の id のリスト"""
+    out, used = [], set()
+    ids = list(items)
+    for a in ids:
+        if a in used:
+            continue
+        ca = items[a][1 - axis] + items[a][3 - axis] / 2
+        line = [b for b in ids if abs(items[b][1 - axis] + items[b][3 - axis] / 2 - ca) <= 1.0]
+        if len(line) > 1:
+            used |= set(line)
+            out.append(sorted(line, key=lambda b: items[b][axis]))
+    return out
+
+
+def look_warnings(cells, rects, containers, edges, labels, off, model):
+    """整って見えない所の一覧。[(種類, 文)]"""
+    out = []
+    style = {k: style_map(cells[k].get("style") or "") for k in rects}
+
+    def plain(k):
+        """並びを見る箱か（文字だけ・番号の丸・付箋・図形の外にラベルを出す小物は除く）"""
+        st = style[k]
+        small = rects[k][2] < 40 and rects[k][3] < 40
+        return not ("text" in st or small or st.get("shape") in ("note", "note2") or "seqDecor" in st
+                    or "umlLifeline" in st.get("shape", ""))
+
+    leaf = {k: r for k, r in rects.items() if k not in containers and plain(k)}
+    lanes = {k for k in containers if k in style and "swimlane" in style[k] and style[k].get("horizontal") == "0"}
+
+    # ALIGN: 隣り合う箱のわずかなずれ
+    ids = list(leaf)
+    for i, a in enumerate(ids):
+        for b in ids[i + 1:]:
+            ra, rb = leaf[a], leaf[b]
+            for axis, word, dirs in ((0, "横", ("上", "下")), (1, "縦", ("左", "右"))):
+                o = 1 - axis
+                shared = min(ra[o] + ra[o + 2], rb[o] + rb[o + 2]) - max(ra[o], rb[o])
+                gap = max(ra[axis], rb[axis]) - min(ra[axis] + ra[axis + 2], rb[axis] + rb[axis + 2])
+                if shared < 0.5 * min(ra[o + 2], rb[o + 2]) or not 0 <= gap <= 200:
+                    continue
+                diffs = [rb[o] - ra[o], rb[o] + rb[o + 2] - ra[o] - ra[o + 2],
+                         rb[o] + rb[o + 2] / 2 - ra[o] - ra[o + 2] / 2]
+                if min(abs(d) for d in diffs) > 0.6 and abs(diffs[2]) <= NEAR_MISS:
+                    d = diffs[2]
+                    out.append(("ALIGN", f"{word}に並ぶ箱「{a}」と「{b}」が {abs(d):.0f}px ずれている。"
+                                         f"「{b}」を{dirs[0] if d > 0 else dirs[1]}へ {abs(d):.0f}px 動かす"))
+
+    # GAP: 同じ親の中の行・列の間隔
+    boxes = {}
+    for k, r in rects.items():
+        if k in lanes or not (k in containers or plain(k)):
+            continue
+        boxes.setdefault(cells[k].get("parent"), {})[k] = r
+    for parent, items in boxes.items():
+        for axis, word in ((0, "横"), (1, "縦")):
+            if parent in lanes:
+                continue
+            for line in rows_of(items, axis):
+                gaps = []
+                for a, b in zip(line, line[1:]):
+                    lo, hi = items[a][axis] + items[a][axis + 2], items[b][axis]
+                    if hi - lo < 1:
+                        continue
+                    busy = any(lo - 4 <= lb[axis] + lb[axis + 2] / 2 <= hi + 4 and
+                               items[a][1 - axis] - 30 <= lb[1 - axis] + lb[3 - axis] / 2
+                               <= items[a][1 - axis] + items[a][3 - axis] + 30 for lb in labels.values())
+                    if not busy:
+                        gaps.append((hi - lo, a, b))
+                if len(gaps) >= 2:
+                    mn = min(gaps)
+                    mx = max(g for g in gaps if g[0] < GAP_RATIO * mn[0])
+                    if mx[0] - mn[0] > GAP_DIFF:
+                        out.append(("GAP", f"{word}の間隔がそろっていない（「{mn[1]}」–「{mn[2]}」{mn[0]:.0f}px、"
+                                           f"「{mx[1]}」–「{mx[2]}」{mx[0]:.0f}px）"))
+
+    # MARGIN: 枠の中身の寄り
+    for g in containers:
+        if g not in rects or g in lanes or "seqDecor" in style[g]:
+            continue
+        kids = [rects[k] for k, c in cells.items() if c.get("parent") == g and k in rects]
+        kids += [lb for lb in labels.values() if rects[g][0] < lb[0] and lb[0] + lb[2] < rects[g][0] + rects[g][2]
+                 and rects[g][1] < lb[1] and lb[1] + lb[3] < rects[g][1] + rects[g][3]]
+        if not kids:
+            continue
+        x, y, w, h = rects[g]
+        left = min(k[0] for k in kids) - x
+        right = x + w - max(k[0] + k[2] for k in kids)
+        bottom = y + h - max(k[1] + k[3] for k in kids)
+        if abs(left - right) > MARGIN_DIFF:
+            out.append(("MARGIN", f"枠「{g}」の左右の余白が違う（左 {left:.0f}px・右 {right:.0f}px）。中身を"
+                                  f"{'左' if left > right else '右'}へ {abs(left - right) / 2:.0f}px 動かすか、枠の幅を {abs(left - right):.0f}px 詰める"))
+        if bottom > max(min(left, right), 20) + MARGIN_DIFF:
+            out.append(("MARGIN", f"枠「{g}」の下側が {bottom:.0f}px 空いている。枠の高さを {bottom - max(min(left, right, 30), 20):.0f}px 詰める"))
+
+    # BEND: まっすぐ引ける線
+    for cid in edges:
+        found = straight_ports(cells, rects, containers, edges, cid)
+        if found:
+            move = f"「{found[1]}」のラベルを反対側（verticalLabelPosition=top;verticalAlign=bottom; など）へ移し、" if found[1] else ""
+            out.append(("BEND", f"線「{cid}」はまっすぐ引ける。{move}出入口を {found[0]} にする"))
+
+    # CROSS / SHARED
+    ids = list(edges)
+    for i, e1 in enumerate(ids):
+        for e2 in ids[i + 1:]:
+            (c1, s1), (c2, s2) = edges[e1], edges[e2]
+            if any(cross_point(a, b, p, q) for a, b in s1 for p, q in s2):
+                out.append(("CROSS", f"線「{e1}」と「{e2}」が交差している。箱の並びか出入口を変えて減らせないか見る"))
+            if not (c1.get("source") == c2.get("source") or c1.get("target") == c2.get("target")):
+                continue
+            for me, mine, theirs, other in ((e1, s1, s2, c2), (e2, s2, s1, c1)):
+                lb = labels.get(me)
+                if not lb or (other.get("value") or "") == (edges[me][0].get("value") or ""):
+                    continue
+                cx, cy = lb[0] + lb[2] / 2, lb[1] + lb[3] / 2
+                for a, b in mine:
+                    for p, q in theirs:
+                        if collinear_overlap((a, b), (p, q)) < MIN_OVERLAP:
+                            continue
+                        ax = 0 if abs(a[1] - b[1]) < 0.5 else 1
+                        lo = max(min(a[ax], b[ax]), min(p[ax], q[ax]))
+                        hi = min(max(a[ax], b[ax]), max(p[ax], q[ax]))
+                        if lo <= (cx, cy)[ax] <= hi and abs((cx, cy)[1 - ax] - a[1 - ax]) < lb[3 - ax] / 2 + LABEL_FAR:
+                            out.append(("SHARED", f"線「{me}」のラベルが、別の線と重なっている区間にある。"
+                                                  "線が分かれた後の区間へ動かす（mxGeometry の x を変える）"))
+                            break
+                    else:
+                        continue
+                    break
+
+    # FAR: ラベルと自分の線の間
+    for cid, lb in labels.items():
+        if cid not in edges:   # 線の子（番号と説明）は 2行の説明を線の上に積むので、離れ方を見ない
+            continue
+        segs = [(s, t) for s, t in edges[cid][1] if abs(s[0] - t[0]) + abs(s[1] - t[1]) > 1]
+        near, cut = None, False
+        for s, t in segs:
+            dx = max(min(s[0], t[0]) - (lb[0] + lb[2]), lb[0] - max(s[0], t[0]), 0)
+            dy = max(min(s[1], t[1]) - (lb[1] + lb[3]), lb[1] - max(s[1], t[1]), 0)
+            d = (dx * dx + dy * dy) ** 0.5
+            near = d if near is None else min(near, d)
+            if d == 0 and abs(s[1] - t[1]) < 0.5:   # 横の線が文字の中を通る。中央なら線の上のラベル、端なら線が文字に触れている
+                off_c = abs(lb[1] + lb[3] / 2 - s[1])
+                cut |= lb[3] * 0.25 < off_c < lb[3] / 2 - 0.5
+        if near is not None and near > LABEL_FAR:
+            out.append(("FAR", f"線「{cid}」のラベルが線から {near:.0f}px 離れている。どの線のラベルか分かる所まで寄せる"))
+        elif cut:
+            out.append(("FAR", f"線「{cid}」のラベルの端に線がかかっている。横の線なら verticalAlign=bottom;spacingBottom=2 で線の上に置く"))
+
+    # SMALL / PAGE: 図全体の大きさ
+    allr = list(rects.values()) + list(labels.values()) + \
+        [(min(s[0], t[0]), min(s[1], t[1]), abs(s[0] - t[0]), abs(s[1] - t[1])) for _, segs in edges.values() for s, t in segs]
+    x0, y0 = min(r[0] for r in allr), min(r[1] for r in allr)
+    x1, y1 = max(r[0] + r[2] for r in allr), max(r[1] + r[3] for r in allr)
+    w, h = max(x1 - x0, 1), max(y1 - y0, 1)
+    sizes = [float(style_map(c.get("style") or "").get("fontSize") or 12) for c in cells.values()
+             if (c.get("value") or "").strip()]
+    scale = min(max(min(A4_SHORT / w, A4_LONG / h), min(A4_LONG / w, A4_SHORT / h)), 0.75)
+    if sizes and min(sizes) * scale < MIN_PT:
+        out.append(("SMALL", f"図が {w:.0f}×{h:.0f}px あり、A4 1枚に貼ると {min(sizes):g}px の文字が {min(sizes) * scale:.1f}pt になる。"
+                             "箱のラベルを2行に折る、間隔を詰める、の順に縮め、入らなければページを分ける"))
+    if model.get("page") != "0" and model.get("pageWidth") and model.get("pageHeight"):
+        pw, ph = float(model.get("pageWidth")), float(model.get("pageHeight"))
+        x0, x1, y0, y1 = x0 - off[0], x1 - off[0], y0 - off[1], y1 - off[1]
+        if x0 < 0 or y0 < 0:
+            out.append(("PAGE", f"図が用紙の{'左' if x0 < 0 else ''}{'上' if y0 < 0 else ''}にはみ出している。全体を"
+                                f"{f'右へ {-x0 + 20:.0f}px ' if x0 < 0 else ''}{f'下へ {-y0 + 20:.0f}px ' if y0 < 0 else ''}動かす"))
+        elif x1 > pw or y1 > ph:
+            out.append(("PAGE", f"図が用紙（{pw:.0f}×{ph:.0f}）からはみ出している。mxGraphModel を "
+                                f'pageWidth="{max(pw, -(-(x1 + 20) // 10) * 10):.0f}" pageHeight="{max(ph, -(-(y1 + 20) // 10) * 10):.0f}" にする'))
+    return out
+
+
+def limit_warnings(warns):
+    """種類ごとに WARN_LIMIT 件まで残し、超えた分は件数だけにする"""
+    out, count = [], {}
+    for kind, text in warns:
+        count[kind] = count.get(kind, 0) + 1
+        if count[kind] <= WARN_LIMIT:
+            out.append(f"{kind:<8} {text}")
+    out += [f"{k:<8} ほか {n - WARN_LIMIT} 件" for k, n in count.items() if n > WARN_LIMIT]
+    return out
+
+
 def main():
     p = argparse.ArgumentParser()
     p.add_argument("drawio")
@@ -331,9 +697,14 @@ def main():
     rects = abs_rects(cells)
     off = find_offset(groups, rects)
     if off is None:
-        print("ERROR  SVG と .drawio の座標を対応づけられない（ページ違い、または矩形の箱が1つも無い）")
+        print("ERROR  SVG と .drawio の座標を対応づけられない（ページ違い、または大きさを読み取れる箱が1つも無い）")
         return 2
     rects = {k: (x + off[0], y + off[1], w, h) for k, (x, y, w, h) in rects.items()}
+    riders = {}   # 線の子は、SVG に描かれた位置を使う
+    for cid, c in cells.items():
+        box = next(filter(None, map(drawn_box, own_parts(groups[cid]))), None) if on_line(cells, c) and cid in groups else None
+        if box:
+            riders[cid] = rects[cid] = box
     # クラス図・ER図の箱（行を積む swimlane）は1つの箱として扱い、中の行は見ない
     lists = {cid for cid, c in cells.items() if "stackLayout" in (c.get("style") or "")}
     rects = {k: r for k, r in rects.items() if cells[k].get("parent") not in lists}
@@ -345,6 +716,7 @@ def main():
             st = dict(kv.partition("=")[::2] for kv in cells[cid].get("style", "").split(";") if kv)
             x, y, w, _ = rects[cid]
             rects[cid] = (x, y, w, float(st.get("size") or 40))
+    raw_rects = rects
     rects = {k: r for k, r in rects.items() if "seqDecor=1" not in (cells[k].get("style") or "")}
     containers = {c.get("parent") for c in cells.values()} - lists - lifelines
 
@@ -352,20 +724,22 @@ def main():
     for cid, c in cells.items():
         if c.get("edge") != "1" or cid not in groups:
             continue
-        path = next((e for e in groups[cid].iter(f"{SVG}path") if e.get("fill") == "none"), None)
+        path = next((e for e in own_parts(groups[cid]) if e.tag == f"{SVG}path" and e.get("fill") == "none"), None)
         if path is None:
             continue
         pts = path_points(path.get("d", ""))
         edges[cid] = (c, [(pts[i], pts[i + 1]) for i in range(len(pts) - 1)])
 
-    round_shapes = ("rhombus", "ellipse", "cylinder", "umlActor", "triangle", "hexagon", "cloud", "doubleEllipse")
     problems = []
     for cid, (c, segs) in edges.items():
         for end in (c.get("source"), c.get("target")):
             st = (cells.get(end).get("style") or "") if cells.get(end) is not None else ""
-            if end in rects and end not in containers and not any(s in st for s in round_shapes):
+            if end in rects and end not in containers and not any(s in st for s in ROUND_SHAPES):
                 if any(clip(s, t, rects[end]) for s, t in segs):
                     problems.append(f"INSIDE   線「{cid}」が接続先の箱「{end}」の内側を通っている")
+                elif any(along_side(s, t, rects[end]) for s, t in segs):
+                    problems.append(f"TOUCH    線「{cid}」が接続先の箱「{end}」の縁に沿って走っている。出入口を別の辺にするか、"
+                                    "同じ側の辺どうしなら edgeStyle=entityRelationEdgeStyle;segment=40; にして箱から離す")
         ends = {c.get("source"), c.get("target")}
         skip = set(ends)
         for e in ends:
@@ -427,8 +801,7 @@ def main():
         if lane:   # スイムレーンの左の見出し帯は帯全体
             hb = (x, y, band, h)
         else:   # 見出しが上の枠は、見出しの文字の上だけ（帯の文字の無い所を線が横切るのは構わない）
-            # 中の箱の g は枠の g の内側に入れ子で出るので、見出しが空の枠では中の箱のラベルを拾ってしまう
-            if not (c.get("value") or "").strip():
+            if not (c.get("value") or "").strip():   # 見出しが空の枠には、よける文字が無い
                 continue
             title = label_box(groups[vid]) if vid in groups else None
             if title and title[2] >= 0.8 * w:
@@ -492,6 +865,47 @@ def main():
                 problems.append(f"LABEL    線「{cid}」のラベルが箱「{vid}」に {ox:.0f}×{oy:.0f}px 重なっている。"
                                 f"箱「{vid}」を{fmt_moves(box_moves(lb, r))} 動かすと外れる")
 
+    frames = {cid: r for cid, r in raw_rects.items() if "umlFrame" in (cells[cid].get("style") or "")}
+    frames.update({cid: rects[cid] for cid in containers if cid in rects})
+    for cid, lb in labels.items():
+        for fid, r in frames.items():
+            if straddles(lb, r):
+                problems.append(f"LABEL    線「{cid}」のラベルが枠「{fid}」の辺にまたがっている。"
+                                "線が枠の外（か中）を通る区間へ動かすか、枠を広げる")
+
+    for cid, lb in riders.items():
+        own = cells[cid].get("parent")
+        for vid, r in rects.items():
+            if vid in containers or vid == cid or cells[vid].get("parent") == own or (vid in riders and vid < cid):
+                continue   # 同じ線の子どうしは check_drawio.py が見る
+            if box_overlap(lb, r):
+                ox, oy = overlap_size(lb, r)
+                problems.append(f"LABEL    線「{own}」に付けた「{cid}」が「{vid}」に {ox:.0f}×{oy:.0f}px 重なっている。"
+                                "offset を変えるか、両端の箱の間を広げる")
+        for fid, r in frames.items():
+            if straddles(lb, r):
+                problems.append(f"LABEL    線「{own}」に付けた「{cid}」が枠「{fid}」の辺にまたがっている。"
+                                "offset の x か y を変えて、枠の外（か中）に収める")
+
+    for vid, r in rects.items():
+        c = cells[vid]
+        if vid in containers or vid in lifelines or vid in lists or vid not in groups or not (c.get("value") or "").strip():
+            continue
+        lb = label_box(groups[vid])
+        if not lb:
+            continue
+        why = overflow(c, r, lb)
+        if why:
+            problems.append(f"OVERFLOW 箱「{vid}」: {why}")
+        if not outside_label(style_map(c.get("style") or "")):
+            continue
+        for cid, (_, segs) in edges.items():
+            if any(clip(s, t, lb, 1.0) for s, t in segs):
+                problems.append(f"LABEL    線「{cid}」が、図形「{vid}」の外に出したラベルを横切っている。ラベルの無い辺から出し入れする")
+        for other, r2 in rects.items():
+            if other != vid and other not in containers and box_overlap(lb, r2):
+                problems.append(f"LABEL    図形「{vid}」の外に出したラベルが箱「{other}」に重なっている")
+
     warns = []
     ports = {}   # (箱, 辺) -> [(線, 辺に沿った位置, 端の座標, 辺の長さ)]
     for cid, (c, segs) in edges.items():
@@ -501,13 +915,14 @@ def main():
             if end not in rects or end in containers or end in lifelines:
                 continue
             st = cells[end].get("style") or ""
-            if any(sh in st for sh in round_shapes):
+            if any(sh in st for sh in ROUND_SHAPES):
                 continue
             side = end_side(pt, rects[end])
             if not side:
                 continue
             name, pos, length = side
-            if length > 2 * CORNER and (pos < CORNER or pos > length - CORNER):
+            bar = min(rects[end][2:]) <= 2 * CORNER   # 活性区間のような細い棒は、上端・下端に線が付くのが正しい
+            if not bar and length > 2 * CORNER and (pos < CORNER or pos > length - CORNER):
                 warns.append(f"CORNER   線「{cid}」の端が箱「{end}」の角から {min(pos, length - pos):.0f}px の所に付いている。"
                              f"辺の中ほど（角から {CORNER:.0f}px 以上内側）へ寄せる")
             ports.setdefault((end, name), []).append((cid, pos, pt, length))
@@ -521,6 +936,13 @@ def main():
                 if gap < need:
                     warns.append(f"PORT     線「{e1}」と「{e2}」が箱「{vid}」の{name}の辺で {gap:.0f}px しか離れていない。"
                                  f"{need:.0f}px 以上離すか、1点に合流させる")
+
+    labels = {**labels, **riders}
+    if not lifelines:
+        warns += limit_warnings(look_warnings(cells, rects, containers, edges, labels, off, model))
+    else:   # シーケンス図は位置をスクリプトが決めるので、並びは見ない
+        warns += limit_warnings([w for w in look_warnings(cells, rects, containers, edges, labels, off, model)
+                                 if w[0] in ("SMALL", "PAGE")])
 
     for m in problems:
         print(f"ERROR  [{page}] {m}")

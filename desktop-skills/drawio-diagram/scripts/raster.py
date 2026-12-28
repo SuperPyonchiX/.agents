@@ -7,7 +7,8 @@
   和文フォントを ~/.local/share/fonts に入れた版でも同じ。どの描画手段だったかは未特定）。
   外部の変換器がどのフォントを使うかは fontconfig や変換器の内部実装しだいで、こちらから確かめようがない。
   Pillow ならフォントのファイルを直接渡して描けるので、fontconfig にも変換器にも左右されない。
-  render_preview.py が書く SVG は rect・ellipse・path（M/L/Z）・text・rotate だけなので、それだけを描く。
+  render_preview.py が書く SVG は rect・ellipse・path（M/L/C/Z）・text・rotate だけなので、それだけを描く。
+  Pillow の図形は輪郭がぎざぎざになるので、2倍の大きさで描いて縮める。
 
 画素検査（text_ink）:
   SVG の <text> ごとに PNG 上の外接矩形を求め、その中で背景色と大きく違う画素（インク）の割合を数える。
@@ -23,6 +24,7 @@ import zlib
 
 SVG_NS = "{http://www.w3.org/2000/svg}"
 INK_DIFF = 90        # 背景との色の差（RGB の各成分の差の最大値）がこれを超える画素をインクとみなす
+MAX_PIXELS = 80_000_000   # 2倍で描くと画素数がこれを超える図は、等倍で描く（メモリの節約）
 INK_MIN_RATIO = 0.02  # 外接矩形の中のインクの割合がこれ未満なら「文字が描かれていない」
 
 
@@ -111,7 +113,10 @@ def draw_png(svg, png_path, scale, font_file):
     from PIL import Image, ImageDraw, ImageFont
 
     root, (minx, miny, vw, vh) = parse(svg)
-    W, H = max(1, int(round(vw * scale))), max(1, int(round(vh * scale)))
+    out = max(1, int(round(vw * scale))), max(1, int(round(vh * scale)))
+    fine = 2 if out[0] * out[1] * 4 <= MAX_PIXELS else 1
+    scale *= fine
+    W, H = out[0] * fine, out[1] * fine
     img = Image.new("RGB", (W, H), (255, 255, 255))
     d = ImageDraw.Draw(img)
     fonts = {}
@@ -128,17 +133,46 @@ def draw_png(svg, png_path, scale, font_file):
     def line_w(el):
         return max(1, int(round(_num(el.get("stroke-width"), 1) * scale)))
 
-    def dashed_polyline(pts, fill, width, dash):
-        on, off = dash
+    def polyline(pts, fill, width, dash):
+        """折れ線。dash があれば、折れ点をまたいで同じ刻みの破線にする"""
+        if not dash:
+            d.line(pts, fill=fill, width=width, joint="curve")
+            return
+        on, off = (float(v) * scale for v in dash.replace(",", " ").split()[:2])
+        drawing, left = True, on
         for (x1, y1), (x2, y2) in zip(pts, pts[1:]):
-            seg = math.hypot(x2 - x1, y2 - y1)
-            t = 0.0
-            while t < seg:
-                t2 = min(seg, t + on)
-                a, b = t / seg, t2 / seg
-                d.line([(x1 + (x2 - x1) * a, y1 + (y2 - y1) * a), (x1 + (x2 - x1) * b, y1 + (y2 - y1) * b)],
-                       fill=fill, width=width)
-                t = t2 + off
+            seg, t = math.hypot(x2 - x1, y2 - y1), 0.0
+            while seg - t > 1e-6:
+                step = min(left, seg - t)
+                if drawing:
+                    a, b = t / seg, (t + step) / seg
+                    d.line([(x1 + (x2 - x1) * a, y1 + (y2 - y1) * a), (x1 + (x2 - x1) * b, y1 + (y2 - y1) * b)],
+                           fill=fill, width=width)
+                t, left = t + step, left - step
+                if left <= 1e-6:
+                    drawing = not drawing
+                    left = on if drawing else off
+
+    def flatten(data):
+        """path の d を、(点の並び, 閉じているか) にする。C は折れ線で近似する"""
+        toks = re.findall(r"[MLCZ]|-?[\d.]+", data)
+        pts, closed, i = [], False, 0
+        while i < len(toks):
+            t = toks[i]
+            n = {"M": 2, "L": 2, "C": 6}.get(t, 0)
+            v = [float(x) for x in toks[i + 1:i + 1 + n]]
+            if t == "Z":
+                closed = True
+            elif n == 2:
+                pts.append(P(*v))
+            elif n == 6:
+                p0, p1, p2, p3 = pts[-1], P(*v[:2]), P(*v[2:4]), P(*v[4:])
+                for k in range(1, 17):
+                    u = k / 16
+                    c = ((1 - u) ** 3, 3 * u * (1 - u) ** 2, 3 * u * u * (1 - u), u ** 3)
+                    pts.append(tuple(sum(q[a] * w for q, w in zip((p0, p1, p2, p3), c)) for a in (0, 1)))
+            i += n + 1
+        return pts, closed
 
     for el, chain in _walk(root):
         tag = _tag(el)
@@ -149,6 +183,15 @@ def draw_png(svg, png_path, scale, font_file):
             x, y, w, h = (_num(el.get(k)) for k in ("x", "y", "width", "height"))
             box = [P(x, y), P(x + w, y + h)]
             r = _num(el.get("rx")) * scale
+            dash = el.get("stroke-dasharray") if stroke else None
+            if dash:
+                d.rounded_rectangle(box, radius=r, fill=fill)
+                (x0, y0), (x1, y1) = box
+                arcs = [(x1 - r, y0 + r, -90), (x1 - r, y1 - r, 0), (x0 + r, y1 - r, 90), (x0 + r, y0 + r, 180)]
+                ring = [(cx + r * math.cos(math.radians(a + k * 15)), cy + r * math.sin(math.radians(a + k * 15)))
+                        for cx, cy, a in arcs for k in range(7 if r else 1)]
+                polyline(ring + ring[:1], stroke, line_w(el), dash)
+                continue
             kw = {"fill": fill, "outline": stroke, "width": line_w(el) if stroke else 0}
             if r:
                 d.rounded_rectangle(box, radius=r, **kw)
@@ -159,31 +202,19 @@ def draw_png(svg, png_path, scale, font_file):
             d.ellipse([P(cx - rx, cy - ry), P(cx + rx, cy + ry)], fill=fill, outline=stroke,
                       width=line_w(el) if stroke else 0)
         elif tag == "path":
-            toks = re.findall(r"[MLZ]|-?[\d.]+", el.get("d") or "")
-            pts, closed, i = [], False, 0
-            while i < len(toks):
-                t = toks[i]
-                if t in ("M", "L"):
-                    pts.append(P(float(toks[i + 1]), float(toks[i + 2])))
-                    i += 3
-                elif t == "Z":
-                    closed = True
-                    i += 1
-                else:
-                    i += 1
+            pts, closed = flatten(el.get("d") or "")
+            rot = _rotation(chain)
+            if rot:
+                (ox, oy), ca, sa = P(rot[1], rot[2]), math.cos(math.radians(rot[0])), math.sin(math.radians(rot[0]))
+                pts = [(ox + (px - ox) * ca - (py - oy) * sa, oy + (px - ox) * sa + (py - oy) * ca) for px, py in pts]
             if len(pts) < 2:
                 continue
             if closed:
-                d.polygon(pts, fill=fill, outline=stroke)
-                if stroke and line_w(el) > 1:
-                    d.line(pts + [pts[0]], fill=stroke, width=line_w(el))
-            elif stroke:
-                dash = el.get("stroke-dasharray")
-                if dash:
-                    on, off = (float(v) * scale for v in dash.split()[:2])
-                    dashed_polyline(pts, stroke, line_w(el), (on, off))
-                else:
-                    d.line(pts, fill=stroke, width=line_w(el), joint="curve")
+                pts.append(pts[0])
+                if fill:
+                    d.polygon(pts, fill=fill)
+            if stroke:
+                polyline(pts, stroke, line_w(el), el.get("stroke-dasharray"))
         elif tag == "text" and (el.text or "").strip():
             s = el.text
             f = font(_num(el.get("font-size"), 12))
@@ -191,18 +222,22 @@ def draw_png(svg, png_path, scale, font_file):
             x, y = P(_num(el.get("x")), _num(el.get("y")))
             anchor = {"middle": "ms", "end": "rs"}.get(el.get("text-anchor"), "ls")
             bold = el.get("font-weight") == "bold"
+            thick = max(1, round(f.size * 0.025)) if bold else 0   # 太字の書体は持たないので、輪郭を足して太らせる
             rot = _rotation(chain)
             if rot:
                 # 回した文字は別の画像に描いて回し、貼り付ける
                 tw = int(d.textlength(s, font=f)) + 8
                 th = int(f.size * 1.6) + 8
                 tmp = Image.new("RGBA", (tw, th), (0, 0, 0, 0))
-                ImageDraw.Draw(tmp).text((tw / 2, th * 0.7), s, font=f, fill=col + (255,), anchor="ms")
+                ImageDraw.Draw(tmp).text((tw / 2, th * 0.7), s, font=f, fill=col + (255,), anchor="ms",
+                                         stroke_width=thick, stroke_fill=col + (255,))
                 tmp = tmp.rotate(-rot[0], expand=True)
                 img.paste(tmp, (int(x - tmp.width / 2), int(y - tmp.height / 2)), tmp)
             else:
                 d.text((x, y), s, font=f, fill=col, anchor=anchor,
-                       stroke_width=1 if bold else 0, stroke_fill=col)
+                       stroke_width=thick, stroke_fill=col)
+    if fine > 1:
+        img = img.resize(out, Image.LANCZOS)
     img.save(png_path)
 
 

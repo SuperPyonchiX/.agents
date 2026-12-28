@@ -72,8 +72,11 @@ def rect(cell):
     g = cell.find("mxGeometry")
     if g is None:
         return None
+    # 線の子（番号や、draw.io で足したラベル）の位置は、線の中点からのずれ（offset）で決まる
+    at = g.find("mxPoint[@as='offset']") if g.get("relative") == "1" else None
+    at = g if at is None else at
     try:
-        return (float(g.get("x", 0)), float(g.get("y", 0)),
+        return (float(at.get("x", 0)), float(at.get("y", 0)),
                 float(g.get("width", 0)), float(g.get("height", 0)))
     except ValueError:
         return None
@@ -128,7 +131,7 @@ def check_model(page, model):
         r = rect(c)
         if r is None:
             errors.append(f"[{page}] vertex「{cid}」に mxGeometry が無い")
-        elif r[2] <= 0 or r[3] <= 0:
+        elif (r[2] <= 0 or r[3] <= 0) and "edgeLabel" not in c.get("style", ""):
             errors.append(f"[{page}] vertex「{cid}」の幅か高さが 0 以下")
         style = c.get("style", "")
         if not (c.get("value") or "").strip() and cid not in parents \

@@ -3,15 +3,14 @@
 ## 目次
 
 - [骨格](#骨格)
-- [図形（vertex）](#図形（vertex）)
-- [まとまり（コンテナ・スイムレーン）](#まとまり（コンテナ・スイムレーン）)
-- [線（edge）](#線（edge）)
+- [既定の見た目（部品の表）](#既定の見た目部品の表)
+- [物の形](#物の形)
+- [枠](#枠)
+- [線とラベル](#線とラベル)
 - [突き抜け・重なりの直し方](#突き抜け・重なりの直し方)
-- [配置の規則](#配置の規則)
 - [日本語](#日本語)
 
-
-生成された `.drawio` の中身を読むとき、完成後にユーザーから手直しを頼まれたときに読む（アップロード版は spec.json から生成するのが基本）。draw.io は非圧縮の XML をそのまま開けるので、圧縮しない。
+D1 で `.drawio` を直接記述するとき（既定）と、D2・D3 で `.drawio` を直すときに読む。箱をどこに置くかは `composition.md` で決めてから書く。draw.io は非圧縮の XML をそのまま開けるので、圧縮しない。
 
 ## 骨格
 
@@ -23,6 +22,9 @@
         <mxCell id="0"/>
         <mxCell id="1" parent="0"/>
         <!-- ここに vertex と edge を並べる。parent は通常 "1" -->
+        <mxCell id="ecu" value="ECU" style="rounded=1;arcSize=16;absoluteArcSize=1;whiteSpace=wrap;html=1;fontSize=14;fillColor=#dae8fc;strokeColor=#6c8ebf;" vertex="1" parent="1">
+          <mxGeometry x="240" y="120" width="140" height="60" as="geometry"/>
+        </mxCell>
       </root>
     </mxGraphModel>
   </diagram>
@@ -32,103 +34,144 @@
 
 - `id="0"` と `id="1"` の2セルは必須。消さない
 - id は意味のある英数字にする（`ecu`、`can_bus`、`e_ecu_can`）。直すときに探しやすい
-- pageWidth / pageHeight は A4 横（1169×827）を既定にする
+- 座標は 10 の倍数、箱の幅は 20 の倍数にする（中心も 10 の倍数に乗り、後から人がそろえやすい）
+- 図の左上を (20, 20) あたりから始める。pageWidth / pageHeight は A4 横（1169×827）が既定で、図がはみ出すときは図の大きさ＋20 に広げる
 
-## 図形（vertex）
+## 既定の見た目（部品の表）
+
+依頼に見た目の指定が無ければ、**この表の style をそのまま使う**（自分で別の色・線の太さ・文字の大きさを選ばない）。
+
+| 部品 | 大きさ | style |
+|---|---|---|
+| 箱（処理・ブロック） | 幅は文字に合わせる（`composition.md` 2節）×60 | `rounded=1;arcSize=16;absoluteArcSize=1;whiteSpace=wrap;html=1;fontSize=14;fillColor=#dae8fc;strokeColor=#6c8ebf;` |
+| 主役の箱（1枚に1つ） | 箱と同じ | 箱の色を `fillColor=#d5e8d4;strokeColor=#82b366;` に変え、`strokeWidth=2;` を足す |
+| 補足つきの箱 | 高さ 70 | 箱と同じ style で、ラベルを `<b style="font-size: 16px">名前</b><br><font style="font-size: 12px">補足</font>` にする |
+| 外部・対象外 | 箱と同じ | `rounded=0;whiteSpace=wrap;html=1;dashed=1;fontSize=14;fillColor=#f5f5f5;strokeColor=#666666;` |
+| 異常・注意 | 箱と同じ | 箱の色を `fillColor=#f8cecc;strokeColor=#b85450;` に変える |
+| 判断 | 140×80 | `rhombus;whiteSpace=wrap;html=1;fontSize=14;fillColor=#fff2cc;strokeColor=#d6b656;` |
+| 開始・終了 | 110×50 | `ellipse;whiteSpace=wrap;html=1;fontSize=14;fillColor=#d5e8d4;strokeColor=#82b366;` |
+| 状態 | 箱と同じ | `rounded=1;arcSize=40;whiteSpace=wrap;html=1;fontSize=14;fillColor=#dae8fc;strokeColor=#6c8ebf;` |
+| 開始点（状態遷移） | 20×20 | `ellipse;html=1;fillColor=#404040;strokeColor=#404040;noLabel=1;` |
+| 幹線（バス） | 高さ 30 | `rounded=1;arcSize=50;whiteSpace=wrap;html=1;fontSize=14;fontStyle=1;fontColor=#ffffff;fillColor=#4a6fa5;strokeColor=none;` |
+| 番号 | 28×28 | `ellipse;whiteSpace=wrap;html=1;aspect=fixed;fontSize=14;fontStyle=1;fontColor=#ffffff;fillColor=#404040;strokeColor=none;`（失敗の手順は `fillColor=#b85450`） |
+| 番号の説明 | 番号の右に 8 あけ、上下の中心をそろえる（置き方は「線とラベル」） | `text;html=1;align=left;verticalAlign=middle;fontSize=14;`（失敗の手順は `fontColor=#b85450;`。2行は `<br>` で折り、動作の語を `<b>` で囲む） |
+| 説明の文字 | 文字に合わせる | `text;html=1;align=left;verticalAlign=middle;fontSize=12;` |
+| 論理ゲート（FTA） | 60×70 | `shape=mxgraph.electrical.logic_gates.logic_gate;operation=or;numInputs=1;direction=north;whiteSpace=wrap;html=1;fontSize=14;fillColor=#fff2cc;strokeColor=#404040;strokeWidth=1.5;`（AND は `operation=and`）。図形を回しているので、上の線は `entryX=1;entryY=0.5;`、下の線は `exitX=0;exitY=0.5;` につなぐ |
+| 注記 | 160×60 | `shape=note;whiteSpace=wrap;html=1;size=14;fontSize=12;fillColor=#fff2cc;strokeColor=#d6b656;` |
+
+ラベルの中の `<` `>` `"` は、XML では `&lt;` `&gt;` `&quot;` と書く。文字の大きさは、箱・枠の見出し・番号の説明が 14、線のラベル・補足・注記が 12、補足つきの箱の名前だけ 16。
+
+色は意味で使い分ける。青＝通常、緑＝主役（フロー図では開始・終了）、灰の破線＝外部・対象外、赤＝異常・失敗、黄＝判断・注記。役割や種類で塗り分けるときは、青・緑・灰（`fillColor=#f5f5f5;strokeColor=#666666;`）の順に使う（色だけを変え、枠線は太くしない）。
+
+## 物の形
+
+実物のあるものは形で描くと、読まなくても何か分かる。箱の style の代わりに下の `shape=` を使い、ラベルは図形の下に出す。
+
+`shape=<形>;html=1;verticalLabelPosition=bottom;verticalAlign=top;fontSize=14;fillColor=#dae8fc;strokeColor=#6c8ebf;`
+
+| 物 | 形（大きさ） | 線をつなげる辺 |
+|---|---|---|
+| サーバー / 記憶装置 | `mxgraph.networks.server`（60×70）/ `mxgraph.networks.storage`（60×60） | 上下左右 |
+| PC / ノートPC / 画面 / タブレット / スマホ | `mxgraph.networks.terminal`（80×60）/ `mxgraph.networks.laptop`（80×60）/ `mxgraph.networks.monitor`（70×60）/ `mxgraph.networks.tablet`（60×70）/ `mxgraph.networks.mobile`（40×60） | 上下左右（ノートPC は上下だけ） |
+| カメラ | `mxgraph.signs.tech.video_camera`（60×50） | 上下左右 |
+| 人 / 複数の人 | `actor`（50×60）/ `mxgraph.networks.users`（80×60） | 左右と下 |
+| 車 | `mxgraph.signs.transportation.car_3`（70×70） | 左右と上 |
+| ルーター / スイッチ / ハブ / ファイアウォール | `mxgraph.networks.router`（60×60）/ `mxgraph.networks.switch`（60×60）/ `mxgraph.networks.hub`（80×30）/ `mxgraph.networks.firewall`（60×60） | 上下左右 |
+| 鍵（施錠 / 解錠） | `mxgraph.networks.secured` / `mxgraph.networks.unsecure`（40×50） | 上下左右 |
+| メモリカード / 設定（歯車） / メッセージ（封筒） | `mxgraph.gcp2.memory_card`（60×60）/ `mxgraph.gcp2.gear`（50×50）/ `message`（60×40） | 上下左右（歯車は下を除く） |
+
+ラベルは図形の下に出るので、線は左右か上の辺の中央につなぐ。**下へ線を出すときは、ラベルを上に出す**（`verticalLabelPosition=top;verticalAlign=bottom;` に変える）。表に無い辺につなぐと、線の端が絵から離れて浮く。
+
+ラベルを中に書ける形は、箱と同じ書き方で `verticalLabelPosition` を付けない。
+
+| 物 | style の先頭（色・文字は箱と同じ） |
+|---|---|
+| データベース・記憶域（メモリ・フラッシュ） | `shape=cylinder3;whiteSpace=wrap;html=1;boundedLbl=1;size=12;`（120×80） |
+| キュー・バッファ | 上の style に `direction=south;anchorPointDirection=0;` を足す（140×60。横倒しの筒になる） |
+| 書類・ファイル / 書類の束 | `shape=document;whiteSpace=wrap;html=1;boundedLbl=1;`（140×70）/ `shape=mxgraph.flowchart.multi-document;whiteSpace=wrap;html=1;` |
+| クラウド・社外のサービス | `shape=mxgraph.networks.cloud;whiteSpace=wrap;html=1;spacingTop=24;`（幅は文字＋60、高さ 100。下の線は中央に、左右の線は `exitY=0.7`・`entryY=0.7` につなぎ、相手の中心を雲の上端から 70 の高さに合わせる） |
+| 装置の筐体（PLC・制御盤・専用機） | `shape=cube;whiteSpace=wrap;html=1;boundedLbl=1;backgroundOutline=1;darkOpacity=0.05;darkOpacity2=0.1;size=12;`（幅は箱と同じ決め方、高さ 80） |
+
+- 使うのは構成図・概念図で、依頼の要素がその物そのもののときだけ。ソフト・機能・処理・状態は箱のまま。同じ段に物の形と箱を混ぜるなら、上下の中心をそろえる
+- ラベルの出る側にある箱との間は、ラベルの高さ 20 を足してあける
+- この表に無い `mxgraph.…` の名前を推測で書かない。名前が違うと、ただの四角になる
+
+## 枠
+
+囲み枠（システムの境界・層・まとまり）は次のコンテナにする。中の図形は `parent` を枠の id にし、**座標は枠の左上からの相対値**で書く。
 
 ```xml
-<mxCell id="ecu" value="ECU" style="rounded=1;whiteSpace=wrap;html=1;" vertex="1" parent="1">
-  <mxGeometry x="240" y="120" width="140" height="60" as="geometry"/>
+<mxCell id="grp_ecu" value="ECU 内部" style="rounded=1;arcSize=6;absoluteArcSize=1;whiteSpace=wrap;html=1;verticalAlign=top;align=left;spacingTop=6;spacingLeft=12;fontSize=14;fontStyle=1;container=1;collapsible=0;fillColor=#f7f9fc;strokeColor=#a9b8cc;" vertex="1" parent="1">
+  <mxGeometry x="200" y="80" width="400" height="140" as="geometry"/>
+</mxCell>
+<mxCell id="app" value="アプリ層" style="rounded=1;arcSize=16;absoluteArcSize=1;whiteSpace=wrap;html=1;fontSize=14;fillColor=#dae8fc;strokeColor=#6c8ebf;" vertex="1" parent="grp_ecu">
+  <mxGeometry x="30" y="50" width="140" height="60" as="geometry"/>
 </mxCell>
 ```
 
-| 用途 | style |
-|---|---|
-| 処理・ブロック | `rounded=1;whiteSpace=wrap;html=1;` |
-| 外部システム | `rounded=0;whiteSpace=wrap;html=1;dashed=1;` |
-| データベース・記憶域 | `shape=cylinder3;whiteSpace=wrap;html=1;boundedLbl=1;size=12;` |
-| 判断（フロー図） | `rhombus;whiteSpace=wrap;html=1;` |
-| 開始・終了 | `ellipse;whiteSpace=wrap;html=1;` |
-| 人・アクター | `shape=umlActor;verticalLabelPosition=bottom;verticalAlign=top;html=1;` |
-| 文書 | `shape=document;whiteSpace=wrap;html=1;boundedLbl=1;` |
-| 注記 | `shape=note;whiteSpace=wrap;html=1;size=14;fillColor=#fff2cc;strokeColor=#d6b656;` |
-| 見出し文字だけ | `text;html=1;align=left;verticalAlign=middle;fontSize=16;fontStyle=1;` |
-
-色は意味で使い分け、1枚で3系統までにする。
-
-| 意味 | fillColor / strokeColor |
-|---|---|
-| 通常 | `#dae8fc` / `#6c8ebf` |
-| 対象範囲・強調 | `#d5e8d4` / `#82b366` |
-| 外部・対象外 | `#f5f5f5` / `#666666` |
-| 注意・変更点 | `#f8cecc` / `#b85450` |
-
-## まとまり（コンテナ・スイムレーン）
-
-囲み枠（システムの境界・層・まとまり）は、**角丸の四角のコンテナ**を既定にし、見出しは枠の中の上に置く。中の図形は `parent` をコンテナの id にし、**座標はコンテナ左上からの相対値**で書く。
-
-```xml
-<mxCell id="grp_ecu" value="ECU 内部" style="rounded=1;arcSize=4;whiteSpace=wrap;html=1;verticalAlign=top;spacingTop=8;fontStyle=1;container=1;collapsible=0;" vertex="1" parent="1">
-  <mxGeometry x="200" y="80" width="360" height="220" as="geometry"/>
-</mxCell>
-<mxCell id="app" value="アプリ層" style="rounded=1;whiteSpace=wrap;html=1;" vertex="1" parent="grp_ecu">
-  <mxGeometry x="20" y="60" width="140" height="50" as="geometry"/>
-</mxCell>
-```
-
-- `container=1` で、中の図形が枠と一緒に動く。`collapsible=0` で、左上の折りたたみボタン（⊟）を消す
-- 中の図形の `y` は 40 以上にする（見出しの1行と余白。`check_drawio.py` が見出しへのかぶりを ERROR にする）
-- 線は枠そのもの（`source` / `target` を枠の id）にもつなげる。枠の外の箱と枠の往復は、出口・入口をずらす（`exitY=0.3` と `exitY=0.7` など）
+- `container=1` で、中の図形が枠と一緒に動く。`collapsible=0` で、左上の折りたたみボタンを消す
+- 中の図形の `y` は 50 から（40 未満は `check_drawio.py` が見出しへのかぶりとして ERROR にする）。左右と下の余白は 30
+- 主役の枠は `fillColor=#eef7ec;strokeColor=#82b366;strokeWidth=2;` にする。枠の中に枠を入れるときは、内側の枠を `fillColor=#ffffff;` にする
+- 線は枠そのもの（`source` / `target` を枠の id）にもつなげる
 - 見出しに帯の区切り線が欲しいときだけ `swimlane;startSize=30;horizontal=1;collapsible=0;` を使い、中の図形の `y` は `startSize + 20` 以上にする
 
-業務フローのスイムレーンは、レーンごとに `swimlane;horizontal=0;startSize=40;collapsible=0;` のコンテナを**縦に積む**（y をずらし、x と幅はそろえる。ラベルが左に縦書きで出る）。「上から A・B・C」と言われたら、この向きにする。レーン間の線は上下に渡し、見出し帯（左端の帯）を横切らせない
+クラス図の箱は `swimlane;fontStyle=1;align=center;verticalAlign=top;childLayout=stackLayout;horizontal=1;startSize=30;horizontalStack=0;resizeParent=1;collapsible=0;html=1;fontSize=14;fillColor=#dae8fc;strokeColor=#6c8ebf;` のコンテナにし、行を `text;html=1;align=left;verticalAlign=middle;spacingLeft=8;fontSize=12;strokeColor=none;fillColor=none;`（高さ 26、幅は箱と同じ、`y` は 30 から 26 ずつ）で積む。属性と操作の間には `line;strokeWidth=1;html=1;strokeColor=#6c8ebf;fillColor=none;noLabel=1;`（高さ 8）を挟む。幅は「いちばん長い行の半角の字数×7＋24」を 20 の倍数に切り上げ、全部のクラスで同じにする。抽象クラスは名前を `<i>` で囲む。ER図の表も同じ形で、区切り線は入れない。キーの行は `PK 会員ID`・`FK 本ID` と書き、キーでない行は `spacingLeft=27` で字下げする。
 
-- 作業の箱は、**その作業をする人のレーン**の子にする（`parent` をレーンの id に）。レーンをまたぐ箱は作らない
-- レーンの中の座標は、左の見出し帯（`startSize` の幅）より右から始める。`x` は `startSize + 20` 以上（`check_drawio.py` が見出し帯へのかぶりを ERROR にする）
-- 横向きの枠（`horizontal=1`、見出しが上）では、中の箱の `y` を `startSize + 20` 以上にする
-
-層構造（アプリ層・RTE・BSW など）は、層ごとの横長の枠を縦に積み、中の箱は層の子にする。層を飛ばす線（アプリ層から MCAL へ直接など）は、依頼に無ければ引かない。
-
-## 線（edge）
+## 線とラベル
 
 ```xml
-<mxCell id="e_sensor_ecu" value="CAN" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="sensor" target="ecu">
+<mxCell id="e_sensor_ecu" value="CAN" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#404040;strokeWidth=1.5;fontSize=12;labelBackgroundColor=none;exitX=1;exitY=0.5;entryX=0;entryY=0.5;verticalAlign=bottom;spacingBottom=2;" edge="1" parent="1" source="sensor" target="ecu">
   <mxGeometry relative="1" as="geometry"/>
 </mxCell>
 ```
 
-- **ラベル付きの線には必ず `labelBackgroundColor=#ffffff;` を付ける。** 付けないと線とラベルが重なる（`check_drawio.py` が ERROR にする）
 - source / target は必ず指定する。座標だけで線を引くと、人が箱を動かしたときに線が付いてこない
-- **出口と入口を明示する。** 省くと自動の経路が同じ列の箱を縦に突き抜けることがある。1つの箱から右側の複数の箱へ分岐するなら全部に `exitX=1;exitY=0.5;entryX=0;entryY=0.5;` を付ける（右辺の中央から出て分岐点でそろい、各箱の左辺の中央に入る）。下へ出すなら `exitX=0.5;exitY=1;`
+- **出口と入口を明示する。** 省くと自動の経路が同じ列の箱を縦に突き抜けることがある。右へ出すなら `exitX=1;exitY=0.5;entryX=0;entryY=0.5;`、下へ出すなら `exitX=0.5;exitY=1;entryX=0.5;entryY=0;`
 - 向き: 片方向は既定のまま、双方向は `startArrow=classic;`、矢印なしは `endArrow=none;`
-- 非同期・任意の流れは `dashed=1;`
-- 線が箱を横切るときは、箱の並びを直す。`waypoints` での迂回は最後の手段
+- 種類: 主の流れは `strokeWidth=2.5;`、失敗・異常は `strokeColor=#b85450;fontColor=#b85450;dashed=1;`、任意・参照・対応づけ・無線は `dashed=1;`、幹線の枝は `endArrow=none;strokeColor=#4a6fa5;strokeWidth=2;`
+
+**ラベルは線に重ねず、横線は上、縦線は右に置く。** 文字のそろえで置くと、人が箱を動かしてもラベルが付いてくる。
+
+| 置き場所 | style に足すもの |
+|---|---|
+| 横線の上（既定） | `labelBackgroundColor=none;verticalAlign=bottom;spacingBottom=2;` |
+| 縦線の右（既定） | `labelBackgroundColor=none;align=left;spacingLeft=6;` |
+| 横線の下（往復の下の線） | `labelBackgroundColor=none;verticalAlign=top;spacingTop=2;` |
+| 縦線の左 | `labelBackgroundColor=none;align=right;spacingRight=6;` |
+| 線の上に重ねる（上のどれも置けないとき） | `labelBackgroundColor=#ffffff;` |
+
+- `labelBackgroundColor` はどの場合も書く（無いと `check_drawio.py` が ERROR にする）
+- ラベルを線に沿って動かすには `<mxGeometry x="-0.6" relative="1" as="geometry"/>`（-1 が出口、0 が中央、1 が入口）。**分岐から出る線は -0.6 前後にして、出口の近くに置く**
+- **番号の丸と説明は線の子にする**（`parent` に線の id）。箱を動かしても線に付いてくる。位置は線の中点からのずれで書く:
+
+  ```xml
+  <mxCell id="n1" value="1" style="（部品の表の「番号」）" vertex="1" connectable="0" parent="e_sensor_ecu">
+    <mxGeometry width="28" height="28" relative="1" as="geometry"><mxPoint x="-88" y="-39" as="offset"/></mxGeometry>
+  </mxCell>
+  ```
+
+  説明の幅は、いちばん長い行の全角1字 14px・半角1字 8px で出す。横線の上: 丸は `x` = −（説明の幅＋36）÷2・`y` = −39、説明は `x` = 丸の `x`＋36・`y` = −45・高さ 40。説明が1行なら、どちらも `y` = −36・高さ 28。縦線の右: 丸は `x` = 10・`y` = −14、説明は `x` = 46・`y` = −20（1行なら −14）。線が枠をまたぐときは、枠の外（か中）の区間の中央へ `x` をずらす
+- 右辺から出して右辺に入れるような線は、隣の箱から 10 しか離れない。`jettySize=20;`（離す量）を足す
+- クラス図の関係: 汎化 `endArrow=block;endFill=0;endSize=12;`、実現はそれに `dashed=1;`、集約 `startArrow=diamondThin;startFill=0;startSize=14;endArrow=none;`、コンポジションは `startFill=1`、依存 `endArrow=open;endFill=0;dashed=1;`。多重度は線のラベルを `x="0.7"` に置く
+- ER図の関係: 1対多は `startArrow=ERmandOne;endArrow=ERmany;startFill=0;endFill=0;startSize=10;endSize=10;`（1の側を source にする）。下限まで分かるときは `ERoneToMany`（1以上）・`ERzeroToMany`（0以上）・`ERzeroToOne`（0か1）に替える
 
 ## 突き抜け・重なりの直し方
 
 指摘に「箱を上へ 18px か下へ 42px」のような動かす量が付いていたら、その量を箱の `mxGeometry` の `x`・`y` にそのまま足し引きする（目分量で動かさない）。
 
-`check_layout.py` が THROUGH（線が箱を突き抜ける）や OVERLAP（別々の線が重なる）を出したら、次の順に試す。上ほど効きやすく、壊しにくい。
+THROUGH（線が箱を突き抜ける）・OVERLAP（別々の線が重なる）・CROSS（交差）は、次の順に試す。上ほど効きやすく、壊しにくい。
 
-1. **出口と入口を明示する**（上の「線」の節）。自動の経路が箱の間を縫うのをやめさせる
+1. **出口と入口を明示する**（上の「線とラベル」）
 2. **箱の並びを変える**。つながる箱どうしを同じ行か同じ列に置く。間に無関係の箱があれば、行か列をずらす
-3. **戻りの線（ループ）は図の外周を回す**。戻り先の上辺か下辺に入るよう `entryY=0` か `entryY=1` を指定し、`exitY` も同じ側にする。こうすると経路が他の箱の外側を通る
+3. **戻りの線（ループ）は図の外周を回す**。戻り先の上辺か下辺に入るよう `entryY=0` か `entryY=1` を指定し、`exitY` も同じ側にする
 4. **分岐した線どうしが重なるなら、出口の位置をずらす**（`exitY=0.25` と `exitY=0.75` など）
-5. **ラベルが別の線に乗る（LABEL）なら、ラベルの無い側に寄せるか、ラベルを減らす。** 同じ意味のラベルが何本もの線に付く（「ログ」×6 など）なら、ラベルは付けず、受け側の箱の名前で意味を伝える。往復の2本（注文と約定など）は出口・入口を上下にずらして平行に離す（`exitY=0.3` と `exitY=0.7`）
+5. **ラベルが別の線に乗る（LABEL）なら、反対側に置くか、`x` で線に沿ってずらす。** 同じ意味のラベルが何本もの線に付く（「ログ」×6 など）なら、ラベルは付けず、受け側の箱の名前で意味を伝える。往復の2本は出口・入口を上下にずらして平行に離す（`exitY=0.35` と `exitY=0.65`）
 6. それでも直らないときだけ waypoint（`<Array as="points"><mxPoint x=".." y=".."/></Array>`）で経由点を置く。経由点は箱の無い通路（箱と箱の間隔の中央）に置く
 
-## 配置の規則
-
-- 座標はすべて 10 の倍数（グリッドに乗せる）
-- 標準サイズは 140×60。同じ役割の箱は同じサイズにそろえる
-- 箱と箱の間隔は横 80、縦 60 以上。ラベル付きの線が通る間は 120 以上
-- 流れは左→右、または上→下の一方向にそろえる。戻りの線だけが逆向きになるようにする
-- 1ページの箱は 20 個までを目安にする。超えたらページを分ける（全体図＋詳細図）
+見栄えの WARN は、書いてある量で直す。BEND は出入口を書いてある値にする、ALIGN・MARGIN は箱を動かす、GAP は間隔を同じ値にする、SHARED・FAR はラベルの `x` か置き方を変える、SMALL・PAGE は間隔を詰めるか用紙を広げる。
 
 ## 日本語
 
 - **ファイルは UTF-8 で保存する。** PowerShell の `Set-Content` や `>` は既定で UTF-8 以外になり、日本語が `?` に化ける。ファイル書き込み用のツールがあればそれで書き、シェルで書くなら Python の `open(..., encoding="utf-8")` を使う。PowerShell 5.1 の `-Encoding utf8` は BOM 付きになるので使わない（`check_drawio.py` が文字化けを ERROR にする）
-
 - ラベルに日本語をそのまま書いてよい。XML の特殊文字（`&` `<` `>` `"`）だけ `&amp;` `&lt;` `&gt;` `&quot;` にする
 - 改行は `html=1` のもとで `&lt;br&gt;` と書く
-- 長いラベルは箱の幅に合わせて改行し、箱を広げすぎない
