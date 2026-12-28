@@ -1,6 +1,6 @@
 # 要約
 
-- **何が起きたか**：作業用フォルダで試すはずだった導入コマンドが、本物のホーム（`C:\Users\ksk01`）に対して実行された
+- **何が起きたか**：作業用フォルダで試すはずだった導入コマンドが、本物のホーム（`C:\Users\<ユーザー名>`）に対して実行された
 - **原因**：cmd は `set` を実行する前に、行全体の `%USERPROFILE%` を展開する。そのため、同じ行で書き換えた値が効かなかった
 - **今の状態**：実害なし（clone が別の理由で失敗し、後続は実行されなかった）。再発防止のルールを手順書の規約に追加済み
 
@@ -15,14 +15,14 @@
 
 | 観点 | 内容 |
 |---|---|
-| 書き込まれたもの | なし。`C:\Users\ksk01\.agents` の作業ツリーに変更が無いことを `git status` で確認した |
-| 影響しえたもの | `C:\Users\ksk01\.agents`（clone 先）と `C:\Users\ksk01\.claude\skills`（リンク作成先） |
+| 書き込まれたもの | なし。`C:\Users\<ユーザー名>\.agents` の作業ツリーに変更が無いことを `git status` で確認した |
+| 影響しえたもの | `C:\Users\<ユーザー名>\.agents`（clone 先）と `C:\Users\<ユーザー名>\.claude\skills`（リンク作成先） |
 | 影響しえた期間 | このセッションの1回の実行のみ |
 
 <details>
 <summary>補足：clone が成功していた場合に何が起きたか（推定）</summary>
 
-`C:\Users\ksk01\.agents` は既に存在する空でないフォルダなので、`git clone` はそこへの取得を拒否して失敗し、`&&` で後続のリンク作成も止まったと推定される（根拠：git は既存の空でないフォルダへの clone を拒否する仕様である。今回は実機で試していない）。
+`C:\Users\<ユーザー名>\.agents` は既に存在する空でないフォルダなので、`git clone` はそこへの取得を拒否して失敗し、`&&` で後続のリンク作成も止まったと推定される（根拠：git は既存の空でないフォルダへの clone を拒否する仕様である。今回は実機で試していない）。
 
 </details>
 
@@ -35,7 +35,7 @@
 作業用フォルダ `scratchpad\home` を仮のホームにして、`~/.agents` の導入コマンド（clone → `.claude` 作成 → リンク作成）を試した。次のエラーで止まった。
 
 ```
-fatal: could not create leading directories of '"C:\Users\ksk01\.agents"': Invalid argument
+fatal: could not create leading directories of '"C:\Users\<ユーザー名>\.agents"': Invalid argument
 ```
 
 clone 先が作業用フォルダではなく、本物のホームを指していた。
