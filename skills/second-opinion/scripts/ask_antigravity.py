@@ -10,7 +10,7 @@ agy のヘッドレス実行はワークスペース内のファイル書き込�
 2=agy が見つからない／入力・保存先・--cd の不備。
 反論時は前の回答と論点を prompt-file へ含める。会話の継続（--conversation）は使わない。
 
-モデル: --model を付けなければ MODEL_CHAIN を順に試す（Gemini 4 Neon (High) → Claude Opus 5.5 (High)）。
+モデル: --model を付けなければ MODEL_CHAIN を順に試す（Gemini Neon (High) → Claude Opus 5.5 (High)）。
 Antigravity の利用枠は Gemini の群・Claude と GPT の群にそれぞれ週と5時間の上限がある
 （https://antigravity.google/docs/cli/commands/usage/ ）。独自の枠を持っていた Gemini 4 Argon は
 agy 1.6.4 の `agy models` から消えたので外した（2026-12-25）。上限に達したときのエラーの文言は公式に書かれていないので、
