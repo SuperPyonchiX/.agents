@@ -23,7 +23,7 @@ render_mermaid.cjs がヘッドレス Chromium で描いて箱・線・ラベル
   WARN  COLOR    決めた配色（references/figures.md の6節）以外の色を classDef・style・linkStyle で使っている
 
 線と箱を取り出せるのは、mermaid が箱を g.node、線を data-edge の path で描く図
-（flowchart・stateDiagram・classDiagram など）。sequenceDiagram などは PARSE と CLIP だけを見る。
+（flowchart・stateDiagram・classDiagram など）。sequenceDiagram・gantt・timeline などは構文（PARSE）だけを見る。
 
 使い方:
   python check_mermaid.py <file.md|file.mmd> [...] [--font "<CSS font-family>"] [--png <dir>] [--sheet <dir>]
@@ -92,7 +92,7 @@ PALETTE = {"E8EEF5", "3A6A9E", "262626", "F6EDE4", "9C5F33", "E7F0EA", "4A7A64",
            "ECE8F5", "6A5A9A"}
 COLOR_PROP = re.compile(r"\b(?:fill|stroke|color)\s*:\s*([^,;\s]+)", re.I)
 STYLE_LINE = re.compile(r"^\s*(classDef|style|linkStyle)\b(.*)$")
-FENCE = re.compile(r"^(\s*)(`{3,}|~{3,})\s*mermaid\b")
+FENCE = re.compile(r"^((?:\s*(?:>|[-*+]\s|\d+[.)]\s))*)\s*(`{3,}|~{3,})\s*([^`]*)$")   # 引用・リストの中の囲みも拾う
 
 
 def extract(path):
@@ -107,12 +107,14 @@ def extract(path):
         if not m:
             i += 1
             continue
-        fence, start, body = m.group(2), i + 2, []
+        quote, fence, start, body = m.group(1).count(">"), m.group(2), i + 2, []
+        close = re.compile(r"[\s>]*%s{%d,}\s*$" % (re.escape(fence[0]), len(fence)))
         i += 1
-        while i < len(lines) and not lines[i].strip().startswith(fence):
-            body.append(lines[i])
+        while i < len(lines) and not close.match(lines[i]):
+            body.append(re.sub(r"^\s*(?:>\s?){1,%d}" % quote, "", lines[i]) if quote else lines[i])
             i += 1
-        out.append((start, "\n".join(body)))
+        if re.match(r"mermaid\b", m.group(3)):   # 別の言語の囲みの中に書いた mermaid（書き方の見本）は図ではない
+            out.append((start, "\n".join(body)))
         i += 1
     return out
 
@@ -531,10 +533,12 @@ def main():
         print(f"一覧画像: {sh['path']}（{len(sh['ids'])} 枚: {sh['ids'][0]} 〜 {sh['ids'][-1]}）")
     if a.sheet and not data.get("sheets"):
         print("WARN: 一覧画像を作れなかった（描けた図が無い）")
+    only = sum(not (r.get("parseError") or r.get("nodes") or r.get("edges")) for r in data["results"])
+    note = f"（うち {only} 枚は構文だけ。重なりとはみ出しは見ていないので、画像で確かめる）" if only else ""
     if not bad:
-        print(f"mermaid: {len(diagrams)} 枚を検査、問題なし")
+        print(f"mermaid: {len(diagrams)} 枚を検査、問題なし{note}")
         return 0
-    print(f"mermaid: {len(diagrams)} 枚中 {bad} 枚に ERROR {errors} 件 / WARN {warns} 件")
+    print(f"mermaid: {len(diagrams)} 枚中 {bad} 枚に ERROR {errors} 件 / WARN {warns} 件{note}")
     return 1 if errors else 0
 
 

@@ -54,7 +54,7 @@
     {
       "id": 5,
       "prompt": "CI の仕組みを説明資料にまとめて。push でビルドとテストが並列に走り、両方通ればステージングへ配置、失敗したら開発者に通知して修正後の push からやり直す。出力は ci-overview.md。確認は不要",
-      "expected_output": "references/explanation.md の章立てで説明資料を書き、全体像の図を check_mermaid.py に通して ERROR 0 を確かめ、--png の画像で figures.md の目視の観点を当ててから提示する",
+      "expected_output": "references/explanation.md の章立てで説明資料を書き、全体像の図を check_mermaid.py に通して ERROR 0 を確かめ、--sheet の一覧画像で figures.md の目視の観点を当ててから提示する",
       "files": [],
       "expectations": [
         "全体像に mermaid 図が1つ以上あり、並列（ビルドとテスト）と失敗時の戻りが図に表れている",

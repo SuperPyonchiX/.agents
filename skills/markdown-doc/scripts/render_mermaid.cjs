@@ -35,7 +35,7 @@ async function measure({ item, font }) {
   }
   let svgText;
   try {
-    ({ svg: svgText } = await mermaid.render("m" + item.id, item.src));
+    ({ svg: svgText } = await mermaid.render("m" + parseInt(item.id, 10), item.src));
   } catch (e) {
     return { id: item.id, parseError: String((e && e.message) || e) };
   }

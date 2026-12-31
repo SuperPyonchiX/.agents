@@ -53,8 +53,8 @@ draw.io の図（`references/figures.md` の2節）は、`drawio-diagram` スキ
 - **リンクは通常の Markdown リンク記法**。`[[記事名]]` の wikilink は Confluence や GitLab Wiki で機能しない
 - **すでに会話に出ている項目は質問しない。** 会話から抽出して「〇〇と理解した」と確認提示し、足りない項目だけを聞く。1ターンの質問は最大3つ
 - **提示前に `japanese-prose-polish` を当てる。** 説明資料・手順書・README 型・不具合報告書は業務文書モード、AIノウハウ記録は個人発信モード。見出し体系・コードブロック・mermaid のラベル・引用したやり取りは書き換え対象外として渡す
-- **図は本文より先に決める。** 説明資料・README 型・手順書では、ヒアリングの後に構成案（見出しの一覧と、図を置く節ごとの「図：見せること ／ 種類 ／ 置く物」）を示して承認を取り、承認前に本文を書かない。AIノウハウ記録と不具合報告書は構成案を挟まず、図を置くかの判断（`references/figures.md` の1節）だけを当てる。ユーザーがその場にいない（定期実行など）ときは、構成案に置いた前提を提示のときに書いて進む
-- **図は `references/figures.md` に沿って描く。** 構成案を作る前と図を描く前に読む。位置に意味がある図・自由配置の図は mermaid でなく draw.io（`drawio-diagram` スキル）で作る。どちらにするか、物の形、色の意味、ラベルの長さ、全体図と現在地の描き方はそこにある
+- **図は本文より先に決める。** 説明資料・README 型・手順書では、ヒアリングの後に構成案（見出しの一覧と、図を置く節ごとの「図：見せること ／ 種類 ／ 置く物」）を示して承認を取り、承認前に本文を書かない。AIノウハウ記録と不具合報告書は構成案を挟まず、文章だと読者が頭の中で組み立て直すことになるもの（仕組み・流れ・やり取り・状態の変化）があるときだけ図を置く。ユーザーがその場にいない（定期実行など）ときは、構成案に置いた前提を提示のときに書いて進む
+- **図は `references/figures.md` に沿って描く。** 位置に意味がある図・自由配置の図は mermaid でなく draw.io（`drawio-diagram` スキル）で作る。どちらにするか、物の形、色の意味、ラベルの長さ、全体図と現在地の描き方はそこにある
 - **mermaid 図を置いたら、提示前に `scripts/check_mermaid.py` を通し、続けて画像で見る。** 線が箱を突き抜ける・ラベルに線が乗る・無関係のサブグラフを横切る、といった崩れはソースを読んでも分からない。ERROR が 0 になるまで直し、WARN（交差・遠回り・かすめ・長いラベル・決めていない色）は直せるものだけ直す。その後 `--sheet` で全図を一覧画像（コンタクトシート）にまとめて撮り、`references/figures.md` の9節の観点（図だけで要点が読めるか、など）を当てる。周回は図ごとに3周まで（「スクリプト」節）
 - **完成品ではなくドラフトとして提示する。** 修正依頼への対応は上限3周。収束しなければ食い違いを整理して方針を確認する
 
@@ -84,11 +84,11 @@ draw.io の図（`references/figures.md` の2節）は、`drawio-diagram` スキ
 
 ## 参照ファイル
 
-種別が決まったら該当する1つだけを読む。全部読まない。図を置く文書では、加えて `references/figures.md` を読む。
+種別の参照ファイルは、該当する1つだけを読む。テンプレートと出力例は、その中で指示されたときに開く。
 
 | ファイル | 読むタイミング |
 |---|---|
-| `references/figures.md` | 全種別。構成案を作る前と図を描く前。mermaid と draw.io の使い分け、物の形、色、全体図と現在地、図の形の早見表、目視の観点 |
+| `references/figures.md` | 説明資料・手順書・README 型は構成案を作る前。ほかの2種別は図を置くと決めたとき。mermaid と draw.io の使い分け、物の形、色、全体図と現在地、図の形の早見表、目視の観点 |
 | `references/explanation.md` | 種別が説明資料のとき。ヒアリング項目、章立て、構成案と図の承認、チェックリスト |
 | `references/procedure.md` | 種別が手順書のとき。3フェーズのヒアリングと構成案の承認、章立て、完了条件・戻し方の書き方、チェックリスト |
 | `references/readme.md` | 種別が README 型のとき。実物からの材料集め、章立て、章ごとの書き方、チェックリスト |
@@ -133,7 +133,7 @@ python scripts/check_mermaid.py <文書.md> [...] [--font "<読者のフォン�
 - `--sheet <dir>` は `--png <dir>` と同じく各図を撮ったうえで、全図を図の名前つきで並べた一覧画像 `<dir>/sheet-<n>.png`（幅 1600px、高さ 2400px ごとに次の1枚）を作り、最後に `一覧画像: <パス>（n 枚: 最初の図 〜 最後の図）` を出す。目視は一覧画像で行い、図の数だけ画像を開かない
 - `--png`・`--sheet` は ERROR が 0 になってから撮る（`references/figures.md` の9節の目視）。ERROR を直している途中は撮らない。目視は線の突き抜けを見落とすので、配置の崩れは機械の判定を正とする
 - `--font` は閲覧先のフォント（例 `Meiryo`）が分かっていて、文字の見切れを疑うときだけ付ける。mermaid は描いた環境のフォントで枠を決めるので、閲覧先のフォントが違うと見切れる
-- 線と箱を測れるのは flowchart・stateDiagram・classDiagram など。sequenceDiagram などは PARSE と CLIP だけを見る
+- 線と箱を測れるのは flowchart・stateDiagram・classDiagram など。sequenceDiagram・gantt・timeline は構文（PARSE）しか見ない（最後の行に「構文だけ」の枚数が出る）。重なりとはみ出しは画像で確かめる
 - 依存: Playwright（Node.js 版か Python 版）と Chromium。mermaid は同梱の `assets/mermaid.min.js`（v11、MIT。ライセンスは `assets/mermaid-LICENSE.txt`）を使う。Playwright 同梱の Chromium が無ければ、入っている chromium・google-chrome を探して使う。**依存は既定では入れない。** 終了コード 2 なら出力をユーザーに伝え、図は「未検査」と明記して提示し、検査済みと書かない。M365 では入れられない（通信できない）。claude.ai でパッケージ取得が許されているときだけ、`--install` を付けて1回だけ再実行してよい
 - 図に日本語があれば、描く前に `ja_font.py` が和文フォントを探し、無ければ同梱の Noto Sans JP（`assets/fonts/`。JIS 第1・第2水準に絞った版、SIL OFL 1.1 は `assets/fonts/NotoSansJP-OFL.txt`、収録字は `NotoSansJP-Regular-subset.chars.txt`）を `~/.local/share/fonts/` か一時フォルダに入れる（M365 は .ttf を受け付けないので base64 のテキスト `NotoSansJP-Regular-subset.ttf.b64.txt` で持つ）。終了コード 3（NO_TEXT）のときは、配置の検査は有効だが文字の収まりと `--png` の画像の文字は見ていない。図は「文字の収まりは未確認」と明記して提示し、「検査OK」と書かない。`ja_font.py` は単体でも `python scripts/ja_font.py [--text 文字列] [--json out.json]` で動く（0 = 和文フォントあり、1 = 同梱フォントに無い字がある、2 = 和文フォントなし）
 - `render_mermaid.cjs`・`render_mermaid_py.py`・`mermaid_measure.js`（ブラウザの中で座標を測る処理。両方から読む）・`contact_sheet.js`（一覧画像の並べ方。同じく両方から読む）は check_mermaid.py の部品で、単独では呼ばない

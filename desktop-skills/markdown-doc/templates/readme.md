@@ -31,7 +31,7 @@ flowchart LR
     classDef human fill:#F6EDE4,stroke:#9C5F33,color:#262626
     classDef machine fill:#E7F0EA,stroke:#4A7A64,color:#262626
     U["人: [ユーザー]"]:::human --> A["AI: [ツール・エージェント]"]:::ai
-    A --> F[/"[成果物]"/]
+    A --> F@{ shape: doc, label: "[成果物]" }
     F --> V{"[機械検査]"}:::machine
 ```
 
@@ -82,7 +82,10 @@ flowchart LR
 ```mermaid
 flowchart TD
     classDef default fill:#FFFFFF,stroke:#1F5A8C,color:#262626
-    S1["[工程1]"] --> S2["[工程2]"]
+    %% 担当の色は全体像の図と同じにする
+    classDef ai fill:#E8EEF5,stroke:#3A6A9E,color:#262626
+    classDef machine fill:#E7F0EA,stroke:#4A7A64,color:#262626
+    S1["[工程1]"]:::ai --> S2["[工程2]"]:::machine
     S2 -.[戻る条件].-> S1
 ```
 

@@ -28,6 +28,7 @@ git --version && python --version
 
 ```mermaid
 flowchart LR
+    classDef default fill:#FFFFFF,stroke:#1F5A8C,color:#262626
     A["GitHub<br/>SuperPyonchiX/.agents"] -->|git clone| B["%USERPROFILE%\.agents<br/>（実体）"]
     B -->|ジャンクション| C["%USERPROFILE%\.claude\skills"]
     C --> D[Claude Code]
@@ -96,4 +97,4 @@ rmdir "%USERPROFILE%\.claude\skills"
 
 # 参考資料
 
-- リポジトリの [README.md](https://github.com/SuperPyonchiX/.agents/blob/main/README.md)：Linux / macOS / WSL でのリンクの張り方（`ln -s`）、Obsidian の無い PC での使い方、claude.ai への反映手順
+- リポジトリの [README.md](https://github.com/SuperPyonchiX/.agents/blob/main/README.md)：Linux / macOS / WSL でのリンクの張り方（`ln -s`）、Notion を使わない PC での使い方、claude.ai への反映手順

@@ -14,7 +14,7 @@
 
 見るのは形式だけである。「やったこと」を読んで再現できるか、
 「効いたポイント」が一般論になっていないかは判定できないので、
-SKILL.md の目視チェックリストと必ず併用すること。
+references/ai-knowhow.md の目視チェックリストと必ず併用すること。
 依存は標準ライブラリのみ。
 """
 
@@ -42,6 +42,7 @@ REQUIRED_META = [
 ]
 
 PLACEHOLDER_RE = re.compile(r"〔|〕|\bTODO\b|〇〇|＿＿|\bXXX\b")
+WORDS_IN_CODE = ("TODO", "XXX")   # プロンプトやコードの中では普通の語として使う
 REASON_RE = re.compile(r"(理由|なぜ)\s*[:：]")
 EMPTY_CELL = {"", "-", "—", "–", "未記入", "TBD"}
 
@@ -131,7 +132,7 @@ def check_meta_table(path, body, rep):
                 break
         if hit is None:
             rep.error(path, "概要表に「%s」の行がない"
-                            "（assets/templates/knowhow-template.md の表を使うこと）" % label)
+                            "（templates/knowhow.md の表を使うこと）" % label)
             continue
         n, value = hit
         if value in EMPTY_CELL:
@@ -140,18 +141,22 @@ def check_meta_table(path, body, rep):
 
 def check_points(path, body, rep):
     """効いたポイントの件数と、各項目に理由が添えられているかを見る。"""
-    count = 0
+    items, base = [], 0   # 最初の箇条書きと同じ深さの項目を1件と数え、折り返した行と下位の項目は直前の1件に含める
     in_fence = False
     for n, line in body:
         if line.lstrip().startswith("```"):
             in_fence = not in_fence
             continue
-        if in_fence:
+        if in_fence or not line.strip():
             continue
-        s = line.strip()
-        if not re.match(r"^[-*]\s+\S", s):
-            continue
-        count += 1
+        m = re.match(r"^(\s*)[-*]\s+\S", line)
+        if m and (not items or len(m.group(1)) <= base):
+            base = len(m.group(1))
+            items.append((n, line.strip()))
+        elif items:
+            items[-1] = (items[-1][0], items[-1][1] + " " + line.strip())
+    count = len(items)
+    for n, s in items:
         if not REASON_RE.search(s):
             rep.error("%s:%d" % (path, n),
                       "効いたポイントに理由がない: %s"
@@ -187,11 +192,14 @@ def count_steps(body):
 def check_index(index_path, target_path, rep):
     """索引に当該ノウハウへのリンクが1行あるかを見る。"""
     try:
-        with open(index_path, "r", encoding="utf-8") as f:
+        with open(index_path, "r", encoding="utf-8-sig") as f:
             text = f.read()
+    except UnicodeDecodeError:
+        rep.error(index_path, "索引が UTF-8 でない。中身はそのまま、UTF-8 で保存し直すこと")
+        return
     except OSError as e:
         rep.error(index_path, "索引を読み込めない (%s)。"
-                              "無ければ assets/templates/index-template.md から作ること" % e)
+                              "無ければ templates/knowhow-index.md から作ること" % e)
         return
     basename = os.path.basename(target_path)
     hits = re.findall(r"\]\(([^)]+)\)", text)
@@ -204,10 +212,10 @@ def check_index(index_path, target_path, rep):
 def check(path, index_path, rep):
     stats = {"lines": 0, "points": 0, "steps": 0}
     try:
-        with open(path, "r", encoding="utf-8") as f:
+        with open(path, "r", encoding="utf-8-sig") as f:
             lines = f.read().splitlines()
-    except OSError as e:
-        rep.error(path, "読み込めない (%s)" % e)
+    except (OSError, UnicodeDecodeError) as e:
+        rep.error(path, "読み込めない。UTF-8 で保存する (%s)" % e)
         return stats, False
 
     stats["lines"] = len(lines)
@@ -218,8 +226,10 @@ def check(path, index_path, rep):
         rep.warn(path, "%d 行。目安の %d 行を超えている。件の分割を検討すること"
                  % (len(lines), MAX_LINES_WARN))
 
+    in_fence = False
     for n, line in enumerate(lines, 1):
-        m = PLACEHOLDER_RE.search(line)
+        in_fence ^= line.lstrip().startswith("```")
+        m = next((m for m in PLACEHOLDER_RE.finditer(line) if not (in_fence and m.group(0) in WORDS_IN_CODE)), None)
         if m:
             rep.error("%s:%d" % (path, n),
                       "テンプレートのプレースホルダが残っている: '%s'" % m.group(0))
@@ -262,8 +272,9 @@ def main(argv):
         return 2
 
     rep = Report()
-    stats, _ok = check(args.knowhow, args.index, rep)
-    return rep.dump(args.knowhow, stats)
+    stats, ok = check(args.knowhow, args.index, rep)
+    code = rep.dump(args.knowhow, stats)
+    return code if ok else 2
 
 
 if __name__ == "__main__":

@@ -32,9 +32,13 @@ DLL でしかできない機能は、ユーザー操作をトリガとするイ�
 
 ```mermaid
 flowchart LR
-    U[ユーザー] -->|依頼・バージョン・方式| A[AI エージェント]
-    A -->|manifest.json / ソースを生成| F[拡張機能ディレクトリ]
-    F -->|validate_manifest.py| V{機械検査}
+    classDef default fill:#FFFFFF,stroke:#1F5A8C,color:#262626
+    classDef ai fill:#E8EEF5,stroke:#3A6A9E,color:#262626
+    classDef human fill:#F6EDE4,stroke:#9C5F33,color:#262626
+    classDef machine fill:#E7F0EA,stroke:#4A7A64,color:#262626
+    U[ユーザー]:::human -->|依頼・バージョン・方式| A[AI エージェント]:::ai
+    A -->|manifest.json / ソースを生成| F@{ shape: folder, label: "拡張機能ディレクトリ" }
+    F -->|validate_manifest.py| V{機械検査}:::machine
     V -->|ERROR| A
     V -->|合格| D[extensions フォルダへ配置]
     D --> N[Next Design を再起動]
@@ -134,6 +138,7 @@ VS Code のユーザー設定（JSON）に次を足し、自動ダウンロー�
 
 ```mermaid
 flowchart TD
+    classDef default fill:#FFFFFF,stroke:#1F5A8C,color:#262626
     E0["E0 バージョンと方式の確定"] --> E1["E1 要件と拡張ポイントの確定"]
     E1 --> E2["E2 マニフェスト設計"]
     E2 --> E3["E3 実装"]
