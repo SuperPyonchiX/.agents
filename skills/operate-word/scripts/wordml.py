@@ -6,10 +6,42 @@ python-docx の Paragraph.text は段落の直下の run と hyperlink しか見
 中の段落を外側の段落とつないでしまう。ここでは段落が「自分で持つ」文字だけを、文書の順に区切りつきで返す。
 """
 
+import io
+import zipfile
+
 from lxml import etree
 
 W_NS = "http://schemas.openxmlformats.org/wordprocessingml/2006/main"
 MC_NS = "http://schemas.openxmlformats.org/markup-compatibility/2006"
+
+
+MAIN_TYPE = b"application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"
+OTHER_TYPES = (b"application/vnd.openxmlformats-officedocument.wordprocessingml.template.main+xml",   # .dotx
+               b"application/vnd.ms-word.document.macroEnabled.main+xml",                               # .docm
+               b"application/vnd.ms-word.template.macroEnabledTemplate.main+xml")                       # .dotm
+
+
+def open_document(path):
+    """docx.Document(path) と同じ。python-docx が断る .dotx・.docm・.dotm も、種別の宣言を読み替えて開く。"""
+    import docx
+    with open(path, "rb") as f:
+        data = f.read()
+    if data[:8] == b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1":   # 保護された文書は zip ではなく複合ファイル
+        raise ValueError("パスワードか権限で保護されている")
+    with zipfile.ZipFile(io.BytesIO(data)) as src:
+        types = src.read("[Content_Types].xml")
+        if not any(t in types for t in OTHER_TYPES):
+            return docx.Document(io.BytesIO(data))
+        buf = io.BytesIO()
+        with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as out:
+            for info in src.infolist():
+                body = src.read(info.filename)
+                if info.filename == "[Content_Types].xml":
+                    for t in OTHER_TYPES:
+                        body = body.replace(t, MAIN_TYPE)
+                out.writestr(info, body)
+    buf.seek(0)
+    return docx.Document(buf)
 
 
 def w(tag):
@@ -28,6 +60,11 @@ RUN_IGNORE = {w("rPr"), w("lastRenderedPageBreak"), w("softHyphen"), w("instrTex
               w("delInstrText"), w("annotationRef"), w("separator"), w("continuationSeparator"),
               w("footnoteRef"), w("endnoteRef")}
 
+MATH = "{http://schemas.openxmlformats.org/officeDocument/2006/math}"
+# 記号フォントの文字（w:sym）のうち、様式のチェック欄でよく使うもの。ほかは番号で出す
+SYMBOLS = {("wingdings", "F0FE"): "☑", ("wingdings", "F0A8"): "□", ("wingdings", "F06F"): "□",
+           ("wingdings", "F0FC"): "✓", ("wingdings", "F0FD"): "☒", ("wingdings 2", "F052"): "☑",
+           ("wingdings 2", "F0A3"): "□"}
 BARRIER = "￼"   # 図・脚注番号・フィールドの境目など、文字の途中に挟まる非文字
 
 
@@ -58,6 +95,12 @@ def pieces(p):
             elif tag in (w("footnoteReference"), w("endnoteReference")):
                 prefix = "" if tag == w("footnoteReference") else "e"
                 out.append(Piece("note", "[^%s%s]" % (prefix, c.get(w("id"))), c, r))
+            elif tag == w("ruby"):   # ふりがな付きの文字。本体だけを読む（置換すると、ふりがなが元のまま残る）
+                base = "".join(t.text or "" for b in c.iter(w("rubyBase")) for t in b.iter(w("t")))
+                out.append(Piece("char", base, c, r))
+            elif tag == w("sym"):
+                font, code = c.get(w("font")) or "", (c.get(w("char")) or "").upper()
+                out.append(Piece("char", SYMBOLS.get((font.lower(), code), "［記号 %s %s］" % (font, code)), c, r))
             elif tag in RUN_IGNORE or not isinstance(tag, str):
                 continue
             else:  # 図・テキストボックス・フィールドの境目・記号など
@@ -76,8 +119,8 @@ def pieces(p):
                 out.append(Piece("barrier", BARRIER, c, None))
                 walk(c)
                 out.append(Piece("barrier", BARRIER, c, None))
-            elif tag.startswith("{http://schemas.openxmlformats.org/officeDocument/2006/math}"):
-                out.append(Piece("barrier", BARRIER, c, None))   # 数式
+            elif tag.startswith(MATH):
+                out.append(Piece("char", "［数式: %s］" % "".join(t.text or "" for t in c.iter(MATH + "t")), c, None))
 
     walk(p)
     return out

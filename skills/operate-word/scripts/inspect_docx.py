@@ -251,6 +251,31 @@ def notes(parts):
     return out[""], out["e"]
 
 
+def comment_lines(doc, path):
+    """コメントを「- [番号] 著者 日付 「付いている文字」: 本文」の行にする。"""
+    from lxml import etree
+    from wordml import pieces, visible_text, w
+    with zipfile.ZipFile(path) as z:
+        if "word/comments.xml" not in z.namelist():
+            return []
+        root = etree.fromstring(z.read("word/comments.xml"))
+    opened, target = set(), {}
+    for el in doc.element.body.iter(w("commentRangeStart"), w("commentRangeEnd"), w("t")):
+        if el.tag == w("commentRangeStart"):
+            opened.add(el.get(w("id")))
+        elif el.tag == w("commentRangeEnd"):
+            opened.discard(el.get(w("id")))
+        else:
+            for c in opened:
+                target.setdefault(c, []).append(el.text or "")
+    out = []
+    for c in root.findall(w("comment")):
+        text = " / ".join(t for t in (visible_text(pieces(p), notes=False) for p in c.iter(w("p"))) if t.strip())
+        out.append("- [%s] %s %s 「%s」: %s" % (c.get(w("id")), c.get(w("author")) or "", (c.get(w("date")) or "")[:10],
+                                             "".join(target.get(c.get(w("id")), []))[:60], text))
+    return out
+
+
 def summary(doc, path, reader, parts, notes_count, chars):
     from docx.oxml.ns import qn
     from wordml import in_fallback, pieces, visible_text, w
@@ -357,13 +382,14 @@ def main():
     ap.add_argument("--outline", action="store_true", help="見出しだけ出す")
     ap.add_argument("--section", type=int, metavar="N", help="§N の節だけ出す")
     ap.add_argument("--full", action="store_true", help="長くても本文を省略しない")
+    ap.add_argument("--comments", action="store_true", help="コメントの一覧（付いている文字と本文）だけ出す")
     ap.add_argument("--out", help="出力をこのファイルに書く")
     args = ap.parse_args()
 
     try:
-        import docx
+        import docx  # noqa: F401
         sys.path.insert(0, str(Path(__file__).resolve().parent))
-        import wordml  # noqa: F401
+        import wordml
     except ImportError:
         print("python-docx が必要: pip install python-docx", file=sys.stderr)
         return 2
@@ -375,7 +401,7 @@ def main():
         print(".doc は読めない。Word か LibreOffice で .docx に変換してから扱う", file=sys.stderr)
         return 2
     try:
-        doc = docx.Document(str(path))
+        doc = wordml.open_document(path)
     except Exception as e:  # 壊れた zip・docx 以外の形式で python-docx が投げる例外はまちまち
         print("開けない: %s (%s)" % (path, e), file=sys.stderr)
         return 1
@@ -386,7 +412,9 @@ def main():
     entries = body_entries(reader, doc.element.body)
     foot, end = notes(parts)
 
-    if args.section is not None:
+    if args.comments:
+        text = "\n".join(comment_lines(doc, path) or ["コメントは無い"])
+    elif args.section is not None:
         part = section(entries, args.section)
         if part is None:
             print("§%d の見出しが無い（--outline で番号を確かめる）" % args.section, file=sys.stderr)
@@ -422,6 +450,7 @@ def main():
         text = "\n".join(head + body)
 
     if args.out:
+        Path(args.out).resolve().parent.mkdir(parents=True, exist_ok=True)
         Path(args.out).write_text(text, encoding="utf-8")
         print(args.out)
     else:

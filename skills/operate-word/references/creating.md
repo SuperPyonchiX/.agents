@@ -75,4 +75,4 @@ doc.save("out.docx")
 
 ## テンプレートがあるとき
 
-社内様式の `.dotx` や既存の `.docx` を渡されたら、それを `Document(path)` で開いて本文だけ差し替える。スタイル・ヘッダー・余白は様式のものを使い、`set_font()` などで上書きしない。`.dotx` は python-docx で直接開けないことがあるので、Word で `.docx` として保存し直してもらうか、同じ様式の既存文書を使う。
+社内様式の `.dotx` や既存の `.docx` を渡されたら、それを開いて本文だけ差し替える。スタイル・ヘッダー・余白は様式のものを使い、`set_font()` などで上書きしない。`.docx` は `Document(path)` で開く。`.dotx`（と `.docm`・`.dotm`）は python-docx が断るので、`scripts/` を `sys.path` に足して `from wordml import open_document` で開き、`.docx` で保存する（マクロは残らない）。

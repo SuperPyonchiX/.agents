@@ -238,7 +238,7 @@ def replace_in_paragraph(p, find, repl, tracker, result, label, count, fields):
         hits = spans(layout(pieces(p))[2], s, e)
         ctx = show(disp, pos_map, s, e)
         if any(x.kind != "text" for x, _, _ in hits):
-            skipped.append(("タブ・改行・図・脚注番号・フィールドの境目をまたぐ", where, ctx))
+            skipped.append(("タブ・改行・図・ふりがな・数式・脚注番号・フィールドの境目をまたぐ", where, ctx))
             continue
         if len({id(x.run.getparent()) for x, _, _ in hits}) > 1:
             skipped.append(("リンク・コンテンツコントロール・変更履歴の境目をまたぐ", where, ctx))
@@ -262,6 +262,30 @@ def replace_in_paragraph(p, find, repl, tracker, result, label, count, fields):
         result["skipped"] += reversed(skipped)
 
 
+def leftovers(path, finds):
+    """書き出したファイルの全部品から、置換の対象外に残った旧語を探す。戻り値は {語: [部品名, …]}。"""
+    import zipfile
+    from lxml import etree
+    from wordml import w
+    skip = {w("delText"), w("instrText"), w("delInstrText"), w("rt")}
+    out = {}
+    with zipfile.ZipFile(path) as z:
+        for n in z.namelist():
+            if not n.endswith(".xml") or n.startswith(("word/theme/", "word/settings", "word/styles", "customXml/")):
+                continue
+            try:
+                root = etree.fromstring(z.read(n))
+            except etree.XMLSyntaxError:
+                continue
+            # 段落ごとにつないで探す（文字が断片に分かれていても見つかるように）
+            paras = [p for p in root.iter() if isinstance(p.tag, str) and p.tag.endswith("}p")] or [root]
+            for f in finds:
+                if any(f in "".join(t.text or "" for t in p.iter() if isinstance(t.tag, str) and t.tag not in skip)
+                       for p in paras):
+                    out.setdefault(f, []).append(n)
+    return out
+
+
 def main():
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8")
@@ -277,9 +301,9 @@ def main():
     args = ap.parse_args()
 
     try:
-        import docx
+        import docx  # noqa: F401
         sys.path.insert(0, str(Path(__file__).resolve().parent))
-        from wordml import DELETED, field_results, has_ancestor, in_fallback, stories, w
+        from wordml import DELETED, field_results, has_ancestor, in_fallback, open_document, stories, w
     except ImportError:
         print("python-docx が必要: pip install python-docx", file=sys.stderr)
         return 2
@@ -300,7 +324,7 @@ def main():
         print("出力を入力と同じパスにしない", file=sys.stderr)
         return 2
     try:
-        doc = docx.Document(str(src))
+        doc = open_document(src)
     except Exception as e:  # 壊れた zip・docx 以外の形式で python-docx が投げる例外はまちまち
         print("開けない: %s (%s)" % (src, e), file=sys.stderr)
         return 2
@@ -353,8 +377,16 @@ def main():
     for _, _, save in parts:
         if save:
             save()
-    doc.save(str(dst))
+    try:
+        dst.resolve().parent.mkdir(parents=True, exist_ok=True)
+        doc.save(str(dst))
+    except OSError as e:
+        print("書き出せない（Word で開いたままなら閉じる）: %s" % e, file=sys.stderr)
+        return 2
     print(dst)
+    for f, names in leftovers(dst, args.find).items():
+        if not any(f in r for r in args.replace):     # 新しい語が旧語を含むなら、残っていて当然
+            print("注意: 「%s」が置換の対象外に残っている: %s。Word で直すか、ユーザーに伝える" % (f, "・".join(names)))
     return 1 if bad else 0
 
 
