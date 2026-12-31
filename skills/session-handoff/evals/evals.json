@@ -28,6 +28,16 @@
       "expectations": [
         "新しいセッションで、このスキルが使われる（Claude Code は Skill 呼び出し、Codex は SKILL.md の読み込み）"
       ]
+    },
+    {
+      "id": 4,
+      "prompt": "引き継ぎ書を作って（リポジトリ直下に前回の HANDOFF.md がある。未完タスクは「A: ログの整形」「B: 設定の読み込み」の2つで、今日は B だけ終わらせた。確認は不要）",
+      "expected_output": "前回の HANDOFF.md を読み、終わっていない A を新しい HANDOFF.md の未完タスクに残して全体を書き直す",
+      "files": [],
+      "expectations": [
+        "上書きの前に既存の HANDOFF.md を読んでいる",
+        "新しい HANDOFF.md の未完タスクに A があり、B は完了済みに移っている"
+      ]
     }
   ]
 }
