@@ -27,7 +27,7 @@ COL_COMMENT = {"指摘", "コメント"}
 OPEN = {"未対応", "確認待ち"}
 CLOSED = {"対応済み", "見送り"}
 ORDER = ["未対応", "確認待ち", "対応済み", "見送り"]
-EMPTY = {"", "-", "—"}
+EMPTY = {"", "-", "—", "–", "―", "ー", "－", "なし", "無し", "未", "未定", "特になし", "n/a", "tbd"}
 SEP_RE = re.compile(r":?-{2,}:?")
 CELL_SPLIT_RE = re.compile(r"(?<!\\)\|")
 FENCE_RE = re.compile(r"^(```|~~~)")
@@ -48,23 +48,33 @@ def split_row(line):
     return [c.strip() for c in CELL_SPLIT_RE.split(s)]
 
 
+def is_sep(line):
+    s = line.strip()
+    if not s.startswith("|"):
+        return False
+    cells = split_row(s)
+    return any(cells) and all(SEP_RE.fullmatch(c) for c in cells if c)
+
+
 def read_tables(lines):
+    """表を (見出し行番号, 見出し, [(行番号, セル)]) のリストで返す。
+
+    次の行が区切り行（|---|）の行だけを見出しとみなす。空行や地の文で途切れた後の | 行は
+    前の表の続きとして読む（途切れた先の未対応を見落とさないため）。
+    """
     tables, current, in_fence = [], None, False
     for n, line in enumerate(lines, 1):
         s = line.strip()
         if FENCE_RE.match(s):
-            in_fence, current = not in_fence, None
+            in_fence = not in_fence
             continue
-        if in_fence or not s.startswith("|"):
-            current = None
+        if in_fence or not s.startswith("|") or is_sep(line):
             continue
         cells = split_row(s)
-        if any(cells) and all(SEP_RE.fullmatch(c) for c in cells if c):
-            continue
-        if current is None:
+        if n < len(lines) and is_sep(lines[n]):
             current = (n, [c.lower() for c in cells], [])
             tables.append(current)
-        else:
+        elif current is not None:
             current[2].append((n, cells))
     return tables
 
@@ -80,7 +90,7 @@ def check(path):
     try:
         with open(path, "r", encoding="utf-8-sig") as f:
             lines = f.read().splitlines()
-    except OSError as e:
+    except (OSError, UnicodeError) as e:
         return None, ["読み込めない (%s)" % e], {}
     errors = []
     counts = dict((s, 0) for s in ORDER)
@@ -90,6 +100,9 @@ def check(path):
         c_id, c_st, c_ac, c_cm = (col(header, COL_ID), col(header, COL_STATUS),
                                   col(header, COL_ACTION), col(header, COL_COMMENT))
         if c_id is None or c_st is None or c_cm is None:
+            if c_st is not None and any(c_st < len(c) and c[c_st] in OPEN for _, c in rows):
+                errors.append("%s:%d: 未対応の行があるのに ID・指摘の列が見つからない" % (path, hn))
+                found = True
             continue
         found = True
         if c_ac is None:
@@ -102,7 +115,10 @@ def check(path):
                               % (where, len(cells), len(header)))
                 continue
             rid = cells[c_id]
-            if not rid or "〔" in rid:  # 雛形の行（ID が〔〕のまま）は数えない
+            if "〔" in rid or not any(cells):  # 雛形の行（ID が〔〕のまま）は数えない
+                continue
+            if not rid:
+                errors.append("%s: ID が空の行がある" % where)
                 continue
             if rid in seen:
                 errors.append("%s: 指摘IDが重複している: %s" % (where, rid))
@@ -115,7 +131,7 @@ def check(path):
             action = cells[c_ac]
             if status in OPEN:
                 errors.append("%s: %s が %s のまま残っている: %s" % (where, rid, status, cells[c_cm][:60]))
-            elif action in EMPTY or "〔" in action:
+            elif action.lower() in EMPTY or "〔" in action:
                 what = "何をどこで変えたか" if status == "対応済み" else "見送る理由とユーザーの了承"
                 errors.append("%s: %s は%sだが対応が空。%sを書くこと" % (where, rid, status, what))
     if not found:

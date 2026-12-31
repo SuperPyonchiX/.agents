@@ -47,7 +47,7 @@ LINT_FILES = [".eslintrc", ".eslintrc.js", ".eslintrc.json", ".eslintrc.cjs", "e
               "tsconfig.json", ".clang-tidy", ".clang-format", ".editorconfig", ".golangci.yml",
               "rustfmt.toml", ".rubocop.yml", ".pre-commit-config.yaml"]
 AGENT_DOCS = ["AGENTS.md", "CLAUDE.md", "GEMINI.md", ".github/copilot-instructions.md", ".cursorrules",
-              "HANDOFF.md", "DEV_PLAN.md"]
+              "HANDOFF.md", "ai-dev/DEV_PLAN.md"]
 CI_PATHS = [".github/workflows", ".gitlab-ci.yml", "azure-pipelines.yml", "Jenkinsfile", ".circleci",
             "bitbucket-pipelines.yml"]
 TEST_FILE_RE = re.compile(r"(^test_.*\.py$|.*_test\.py$|.*_test\.go$|.*\.(test|spec)\.[jt]sx?$|"
@@ -107,7 +107,7 @@ def survey(root):
         try:
             with open(os.path.join(root, "pyproject.toml"), encoding="utf-8") as f:
                 py_tools = sorted(set(re.findall(r"^\[tool\.([A-Za-z0-9_-]+)", f.read(), re.M)))
-        except OSError:
+        except (OSError, ValueError):
             pass
 
     ci = []

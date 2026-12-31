@@ -132,7 +132,7 @@ graph TD
 
 - 生成したスキルの場所と、呼び出し方（発火の言い回しの例）
 - `ai-dev/DEV_PLAN.md` と `ai-dev/REVIEW_LOG.md` の場所（すり合わせの経緯はここにある）
-- Claude Code で使うなら、リンクの張り方（`.claude/skills` から `.agents/skills` へ。README の「チーム展開への移行」と同じ手順）
+- Claude Code で使うなら、リンクの張り方。リポジトリ直下で、Windows は `mkdir .claude` の後に `mklink /J ".claude\skills" ".agents\skills"`、macOS・Linux は `mkdir -p .claude && ln -s ../.agents/skills .claude/skills`。リンクはコミットしない（`.gitignore` に `.claude/skills` を足す）
 - 採用したプラクティスと採用しなかったもの、それぞれの理由（`DEV_PLAN.md` の表の要約）
 - 効果の確かめ方。何回か使ったら、数えた結果を持って見直しを頼んでほしいと伝える
 - コミットはしていないこと。コミットするかはユーザーが決める
@@ -179,7 +179,7 @@ python scripts/survey_repo.py <対象ディレクトリ> [--json]
 python assets/kits/review-log/scripts/check_review_log.py <REVIEW_LOG.md のパス>
 ```
 
-手順2で使う。言語の内訳（スキル置き場の `.agents/skills` などは除き、既存のスキルとして別に数える）、ビルド・パッケージの定義、テストファイルの有無、CI、lint の設定、エージェント向け文書（AGENTS.md・CLAUDE.md など）、既存のスキル、git の状態を集め、Markdown の表（`--json` なら JSON）で出す。ファイルの中身は package.json の scripts と pyproject.toml の `[tool.*]` の見出しだけを読む。標準ライブラリのみ。終了コードは 0 が成功、2 が引数の誤り（ディレクトリでない）。
+`survey_repo.py` は手順2で使う。言語の内訳（スキル置き場の `.agents/skills` などは除き、既存のスキルとして別に数える）、ビルド・パッケージの定義、テストファイルの有無、CI、lint の設定、エージェント向け文書（AGENTS.md・CLAUDE.md など）、既存のスキル、git の状態を集め、Markdown の表（`--json` なら JSON）で出す。ファイルの中身は package.json の scripts と pyproject.toml の `[tool.*]` の見出しだけを読む。標準ライブラリのみ。終了コードは 0 が成功、2 が引数の誤り（ディレクトリでない）。
 
 `check_review_log.py` は手順0・4・5で使う。レビュー記録の表を読み、状態が「未対応」「確認待ち」の行（指摘の冒頭つきで1件1行）、「対応済み」で対応が空の行、「見送り」で理由が空の行を ERROR にする。ID が〔〕のままの雛形の行は数えない。終了コードは 0 が未対応なし（指摘0件も含む）、1 が未対応か不備あり、2 が引数の誤り・ファイルが読めない・表が見つからない。生成するスキルには部品ごと写す。
 

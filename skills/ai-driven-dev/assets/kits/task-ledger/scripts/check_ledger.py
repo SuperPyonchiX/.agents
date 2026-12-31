@@ -46,7 +46,7 @@ SEP_RE = re.compile(r":?-{2,}:?")
 HASH_RE = re.compile(r"[0-9a-fA-F]{7,40}")
 CELL_SPLIT_RE = re.compile(r"(?<!\\)\|")
 FENCE_RE = re.compile(r"^(```|~~~)")
-EMPTY = {"", "-", "—", "なし"}
+EMPTY = {"", "-", "—", "–", "―", "ー", "－", "なし", "無し", "未", "未定", "特になし", "n/a", "tbd"}
 
 for _stream in (sys.stdout, sys.stderr):
     try:
@@ -76,27 +76,33 @@ def parse_hashes(cell):
     return []
 
 
+def is_sep(line):
+    s = line.strip()
+    if not s.startswith("|"):
+        return False
+    cells = split_row(s)
+    return any(cells) and all(SEP_RE.fullmatch(c) for c in cells if c)
+
+
 def read_tables(lines):
-    """Markdown の表を (見出し行番号, 見出し, [(行番号, セル)]) のリストで返す。"""
-    tables = []
-    current = None
-    in_fence = False
+    """表を (見出し行番号, 見出し, [(行番号, セル)]) のリストで返す。
+
+    次の行が区切り行（|---|）の行だけを見出しとみなす。空行や地の文で途切れた後の | 行は
+    前の表の続きとして読む（途切れた先の未対応を見落とさないため）。
+    """
+    tables, current, in_fence = [], None, False
     for n, line in enumerate(lines, 1):
         s = line.strip()
         if FENCE_RE.match(s):
             in_fence = not in_fence
-            current = None
             continue
-        if in_fence or not s.startswith("|"):
-            current = None
+        if in_fence or not s.startswith("|") or is_sep(line):
             continue
         cells = split_row(s)
-        if all(SEP_RE.fullmatch(c) for c in cells if c) and any(cells):
-            continue
-        if current is None:
+        if n < len(lines) and is_sep(lines[n]):
             current = (n, [c.lower() for c in cells], [])
             tables.append(current)
-        else:
+        elif current is not None:
             current[2].append((n, cells))
     return tables
 
@@ -124,76 +130,79 @@ def check(path, repo, resume=False, no_commit=False):
     try:
         with open(path, "r", encoding="utf-8-sig") as f:
             lines = f.read().splitlines()
-    except OSError as e:
+    except (OSError, UnicodeError) as e:
         return None, ["読み込めない (%s)" % e], [], {}
 
     tables = read_tables(lines)
-    task_table = None
+    task_tables = []
     cmd_table = None
     for t in tables:
         h = t[1]
-        if task_table is None and find_col(h, COL_ID) is not None and find_col(h, COL_STATUS) is not None:
-            task_table = t
+        if find_col(h, COL_ID) is not None and find_col(h, COL_STATUS) is not None:
+            task_tables.append(t)
         elif cmd_table is None and find_col(h, COL_KIND) is not None and find_col(h, COL_COMMAND) is not None:
             cmd_table = t
-    if task_table is None:
+    if not task_tables:
         return None, ["ID 列と状態列を持つタスク表が見つからない。"
                       "assets/templates/DEV_TASKS.md の形式を確認すること"], [], {}
 
-    hn, header, rows = task_table
-    c_id, c_st = find_col(header, COL_ID), find_col(header, COL_STATUS)
-    c_ev, c_cm = find_col(header, COL_EVIDENCE), find_col(header, COL_COMMIT)
-    c_fl = find_col(header, COL_FILES)
-    if c_ev is None:
-        errors.append("%s:%d: 証拠列がない" % (path, hn))
-    if c_cm is None:
-        errors.append("%s:%d: コミット列がない" % (path, hn))
-
     counts = dict((s, 0) for s in ORDER)
     seen = set()
-    for n, cells in rows:
-        where = "%s:%d" % (path, n)
-        if len(cells) != len(header):
-            errors.append("%s: 列数が見出しと一致しない（%d 列、見出しは %d 列）"
-                          % (where, len(cells), len(header)))
-            continue
-        tid = cells[c_id]
-        if not tid or is_placeholder(tid):
-            continue
-        if tid in seen:
-            errors.append("%s: タスクIDが重複している: %s" % (where, tid))
-        seen.add(tid)
-        raw = cells[c_st]
-        status = STATUS_ALIASES.get(raw.strip().lower())
-        if status is None:
-            errors.append("%s: %s の状態が不正: '%s'（%s のどれか）" % (where, tid, raw, " / ".join(ORDER)))
-            continue
-        counts[status] += 1
-        evidence = cells[c_ev] if c_ev is not None else ""
-        commit = cells[c_cm] if c_cm is not None else ""
-        if status in OPEN:
-            if resume:
+    for hn, header, rows in task_tables:
+        c_id, c_st = find_col(header, COL_ID), find_col(header, COL_STATUS)
+        c_ev, c_cm = find_col(header, COL_EVIDENCE), find_col(header, COL_COMMIT)
+        c_fl = find_col(header, COL_FILES)
+        if c_ev is None:
+            errors.append("%s:%d: 証拠列がない" % (path, hn))
+        if c_cm is None:
+            errors.append("%s:%d: コミット列がない" % (path, hn))
+
+        for n, cells in rows:
+            where = "%s:%d" % (path, n)
+            if len(cells) != len(header):
+                errors.append("%s: 列数が見出しと一致しない（%d 列、見出しは %d 列）"
+                              % (where, len(cells), len(header)))
                 continue
-            errors.append("%s: %s が %s のまま残っている" % (where, tid, status))
-        elif status == "完了":
-            if evidence in EMPTY or is_placeholder(evidence):
-                errors.append("%s: %s は完了だが証拠が空。実行した検証の結果を書くこと" % (where, tid))
-            if c_fl is not None and (cells[c_fl] in EMPTY or is_placeholder(cells[c_fl])):
-                errors.append("%s: %s は完了だが変更ファイルが空。実際に変えたファイルを書くこと" % (where, tid))
-            hashes = parse_hashes(commit)
-            if not hashes and no_commit and commit in EMPTY:
-                pass
-            elif not hashes:
-                errors.append("%s: %s は完了だがコミットが無い（短いハッシュを書くこと）: '%s'"
-                              % (where, tid, commit))
-            elif repo:
-                for sha in hashes:
-                    if not commit_exists(repo, sha):
-                        errors.append("%s: %s のコミット %s がリポジトリに無い" % (where, tid, sha))
-        else:
-            if evidence in EMPTY or is_placeholder(evidence):
-                errors.append("%s: %s は%sだが理由が空。証拠列にユーザーの了承と理由を書くこと"
-                              % (where, tid, status))
+            tid = cells[c_id]
+            if is_placeholder(tid) or not any(cells):
+                continue
+            if not tid:
+                errors.append("%s: ID が空の行がある" % where)
+                continue
+            if tid in seen:
+                errors.append("%s: タスクIDが重複している: %s" % (where, tid))
+            seen.add(tid)
+            raw = cells[c_st]
+            status = STATUS_ALIASES.get(raw.strip().lower())
+            if status is None:
+                errors.append("%s: %s の状態が不正: '%s'（%s のどれか）" % (where, tid, raw, " / ".join(ORDER)))
+                continue
+            counts[status] += 1
+            evidence = cells[c_ev] if c_ev is not None else ""
+            commit = cells[c_cm] if c_cm is not None else ""
+            if status in OPEN:
+                if resume:
+                    continue
+                errors.append("%s: %s が %s のまま残っている" % (where, tid, status))
+            elif status == "完了":
+                if evidence.lower() in EMPTY or is_placeholder(evidence):
+                    errors.append("%s: %s は完了だが証拠が空。実行した検証の結果を書くこと" % (where, tid))
+                if c_fl is not None and (cells[c_fl].lower() in EMPTY or is_placeholder(cells[c_fl])):
+                    errors.append("%s: %s は完了だが変更ファイルが空。実際に変えたファイルを書くこと" % (where, tid))
+                hashes = parse_hashes(commit)
+                if not hashes and no_commit and commit in EMPTY:
+                    pass
+                elif not hashes:
+                    errors.append("%s: %s は完了だがコミットが無い（短いハッシュを書くこと）: '%s'"
+                                  % (where, tid, commit))
+                elif repo:
+                    for sha in hashes:
+                        if not commit_exists(repo, sha):
+                            errors.append("%s: %s のコミット %s がリポジトリに無い" % (where, tid, sha))
+            else:
+                if evidence.lower() in EMPTY or is_placeholder(evidence):
+                    errors.append("%s: %s は%sだが理由が空。証拠列にユーザーの了承と理由を書くこと"
+                                  % (where, tid, status))
 
     if sum(counts.values()) == 0:
         errors.append("%s: タスクが1件も登録されていない" % path)
