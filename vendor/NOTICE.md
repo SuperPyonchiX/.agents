@@ -6,6 +6,8 @@
 **このリポジトリは公開されている。** 再配布を許可されていないものはコミットしない。
 リポジトリ本体は MIT（ルート直下の `LICENSE`）だが、**ここに挙げたものはその対象外**で、それぞれ元のライセンスに従う。
 
+LICENSE の SHA-256 は、git に入っている中身（改行は LF）の値。Windows の作業コピーは改行が違うので、`git cat-file blob HEAD:<パス> | sha256sum` で測る。
+
 ## コミットしているもの
 
 ライセンスが再配布を許可しており、`skills/<name>/LICENSE` に全文を同梱しているもの。
@@ -28,6 +30,7 @@
 - `license: MIT` を追加。2026-10-03 に `description` を200文字以内へ短縮し、一時期置いていた `metadata.web-description` を削除した
 - 除外: `scripts/tests/`（上流の開発用テスト）、`scripts/validate_data.py`（上流のデータ保守用）。どちらも SKILL.md から参照されない。上流リポジトリの他スキル（banner-design・brand・design・design-system）、`cli/`、`.claude-plugin/` も取り込んでいない
 - 2026-10-03に呼び出し例を実体ディレクトリの絶対パスへ統一し、同梱されないREADMEへの参照と空のWorkflow見出しを除いた。`core.py` `design_system.py` `reasoning_contract.py` は内部モジュールとして用途を明記し、個別CLIとは扱わない
+- `references/pro-rules.md`・`references/quick-reference.md` の先頭に目次を足した（2026-12-06）
 
 **更新するとき**: 上流を clone し、上の範囲だけをコピーし直してから改変を当て直す。`grep CLAUDE_PLUGIN_ROOT skills/ui-ux-pro-max/SKILL.md` が0件になることを確かめる。
 
@@ -45,12 +48,11 @@
 
 - `SKILL.md` は日本語で書き直した。上流3本の手順（設計メモ・遊べるループ優先・検証）を残し、「premium」基準と視覚スコアカード、エビデンス manifest と `check_evidence.py`、並列の作業分担は外した。ジャンル・画風・規模を押し付けないため
 - そのまま取り込んだもの: `assets/threejs-vite-game/`（雛形。撮影スクリプト `inspect-threejs-canvas.mjs` を含む）、`scripts/create_threejs_game.py`、`references/` の6本（gameplay-systems の game-feel・genre-design・physics-engine-selection、qa-release の playtest-bot・release-checks・visual-test-harness）
-- `references/` は削った部分を指す3行だけ書き換えた（release-checks の premium スコアカード、visual-test-harness の director の manifest、genre-design の SKILL.md 見出し名）
+- `references/` は、削った部分を指す3行を書き換え（release-checks の premium スコアカード、visual-test-harness の director の manifest、genre-design の SKILL.md 見出し名）、`game-feel.md`・`physics-engine-selection.md` の先頭に目次を足した（2026-12-06）
 - qa-release の `scripts/inspect-threejs-canvas.mjs` は雛形内のものと同一なので、雛形側だけを残した
 - 取り込んでいない: director・gameplay-systems・qa-release 以外の6本（3D・画像・音声の生成は有料 API 前提、画質・UI・デバッグは参考資料）、director の `references/`・`scripts/`、各スキルの `agents/openai.yaml`、上流リポジトリの `install.sh`・テスト類
-- `validate_skill.py` は雛形の各ファイルに参照が無いと WARN を出すが、雛形はスクリプトが丸ごとコピーする1単位なので、そのままにしている。`references/game-feel.md` の目次なし WARN も上流のまま
 
-**更新するとき**: 上流を clone し、上の範囲だけをコピーし直してから `references/` の3行を当て直す。`SKILL.md` は上流の director・gameplay-systems・qa-release の差分を読んで必要な分だけ反映する。
+**更新するとき**: 上流を clone し、上の範囲だけをコピーし直してから `references/` の3行と目次を当て直す。`SKILL.md` は上流の director・gameplay-systems・qa-release の差分を読んで必要な分だけ反映する。
 
 ### interactive-machine-figure
 
@@ -105,10 +107,10 @@
 - 外部 VLM（`--vlm`）を既定で使わないようにした。ユーザーがその動画を外部へ送ってよいと会話で明示したときだけ付ける（`SKILL.md` §0、`references/setup.md`）。上流は VLM の設定を勧め、設定があれば付ける流れ
 - `references/setup.md` から、上流の `install_skill.sh` と `~/.claude/skills` へジャンクションを張る手順を除いた。このリポジトリでは `~/.claude/skills` 自体が `~/.agents/skills` へのリンクなので、入れ子のリンクができる
 - 子 agent へ分担させる1か所に、使えない環境での代わり方（自分で順に見る）を添えた（AGENTS.md の移植性の規約）
-- `references/audio.md`・`references/taxonomy.md` の目次リンク3件を、GitHub・GitLab の見出しアンカーに合わせた（2026-12-28。見出しと本文は変えていない）
+- `references/audio.md`・`references/taxonomy.md` の先頭に目次を足した（2026-12-06。リンクは 2026-12-28 に GitHub・GitLab の見出しアンカーに合わせた）。見出しと本文は変えていない
 - 追加: `evals/evals.json`（4件。上流には無い）
 
-**更新するとき**: 上流を clone し、`skills/rea-video/` をコピーし直してから上の改変を当て直す。`grep -ri chatcut skills/rea-video` が0件、`grep -n "本リポジトリでの追記" skills/rea-video -r` が3件になることを確かめる。
+**更新するとき**: 上流を clone し、`skills/rea-video/` をコピーし直してから上の改変を当て直す。`grep -ri chatcut skills/rea-video --exclude-dir=evals` が0件、`grep -n "本リポジトリでの追記" skills/rea-video -r` が3件になることを確かめる。
 
 ### last30days
 
@@ -129,7 +131,7 @@
 - SKILL.md の先頭に「本リポジトリでの追記」の節を足した（上の既定、許可を自分から設定しないこと、フックを入れないこと、補助スクリプトの使い方）
 - リンクの雛形 `[name](url)` などを `[name](<url>)` の形にした（`SKILL.md`・`references/` の5ファイル）。検証スクリプトが実在しないパスと見なすため。意味は変わらない
 - 除外: `assets/`（デモ用の画像と音声 14MB）、`agents/openai.yaml`（Codex の表示用メタデータ）、`.skillignore`、上流が開発用として `.skillignore` に挙げている `scripts/` の10ファイル（`build-skill.sh` `compare.sh` `evaluate_search_quality.py` `reddit_canary.py` `setup-keychain.sh` `setup-pass.sh` `test_device_auth.py` `test-v1-vs-v2.sh` `verify_v3.py` `x_lane_parity.py`）
-- `references/comparison.md` の目次リンク1件を、GitHub・GitLab の見出しアンカーに合わせた（2026-12-28）
+- `references/` の7ファイル（comparison・followups・research-runbook・runtime・save-html-brief・setup-wizard・synthesis）の先頭に目次を足した（2026-12-06。comparison のリンクは 2026-12-28 に見出しアンカーへ合わせた）
 - 追加: `evals/evals.json`（4件。上流には無い）
 
 **更新するとき**: 上流を clone し、上の範囲をコピーし直してから改変を当て直す。`grep -rn "agents-repo" skills/last30days/scripts` で印を付けた改変箇所（`env.py` 3か所、`providers.py`・`pipeline.py`・`rust_accel.py` 各1か所）が揃っていることを確かめる。
@@ -196,7 +198,7 @@ M365 Copilot のサンドボックスに和文フォントが無く、確認用�
 **再取得**: AUTOSAR C++14 ガイドラインは autosar.org の公開ドキュメント（AP リリースの
 Guidelines for the use of the C++14 language）から入手する。CERT C++ は SEI CERT C++ Coding
 Standard の公開 Wiki を参照するか、SEI 配布の PDF を入手する。社内規約は社内の文書管理から。
-新しい環境では git clone 後に各自で `local/` へ配置し直す（無い間、スキルは止まって配置を依頼する）。
+新しい環境では git clone 後に各自で `local/` へ配置し直す（無い間、スキルは公開ページで確かめられる範囲だけを URL つきで返し、足りない分は配置を依頼する）。
 `local/autosar/` `local/cert/` `local/inhouse/` の骨組みは `.gitkeep` でコミット済みなので、各環境では
 資料ファイルを該当ディレクトリに置くだけでよい。`.gitignore` は `.gitkeep` 以外を全て除外し、
 `tools/pack_skill.py` も `local/` を zip に入れない。資料を置いたままパッケージしても再配布にはならない。
