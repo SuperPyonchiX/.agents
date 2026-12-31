@@ -6,6 +6,7 @@
 - [枠（groups）と箱（nodes）](#枠groupsと箱nodes)
 - [線（edges）](#線edges)
 - [並び順（order）](#並び順order)
+- [指摘の直し方](#指摘の直し方)
 - [例](#例)
 
 
@@ -150,6 +151,17 @@ D0 で spec.json を書くときに読む。`layout_from_spec.py` はこの形�
 - `axis` が `y` なら上から、`x` なら左からこの順に並んでいることを check_drawio.py が照合する
 - grid で、同じ枠の直下の pos の無い兄弟ならこの順に並べる。レーンを並べたときはレーンの順にもなる
 - free では照合だけ行う。並べるのはモデルが書く `at`・`near`
+
+## 指摘の直し方
+
+`verify.py` の指摘は、spec.json の位置（`pos`・`at`・`near`）と出入口（`from_side`・`to_side`）を直して、生成からやり直す。
+
+- THROUGH / TOUCH / INSIDE: 線の両端の箱を隣に寄せるか、間にある箱を線の通り道からどける
+- LABEL: 線の両端の箱の間を広げる（`gap`・`near` の `gap`）か、ラベルを短くする
+- HEADER / BORDER: その線の相手の箱を、枠の見出しの前や枠の辺を通らない位置へ動かす
+- PARALLEL / JOG: 並走する線の端の箱を離すか、両端の箱の中心を線の向きにそろえる
+- CROSS: 交差する線の片方の相手を、反対側の列（行）へ移す
+- 箱を動かしても直らない線だけ `from_side`・`to_side` で出入口を決め、それでも直らなければ `via` で経由点を足す
 
 ## 例
 

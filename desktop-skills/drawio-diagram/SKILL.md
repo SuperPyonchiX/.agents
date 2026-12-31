@@ -42,14 +42,6 @@ D0 要件一覧・作り方・構図 → D1 生成 → [D2 verify.py（構造検
                                    ↑____ 崩れは .drawio（spec 経由なら spec.json）を直して D2（spec 経由は D1）から ____|
 ```
 
-| # | 工程 | 入力 | 出力 |
-|---|---|---|---|
-| 0 | 要件の確定、作り方と構図の決定 | 依頼文・資料 | 要件一覧（spec 経由なら `<名前>.spec.json`）、構図のメモ |
-| 1 | 生成 | 要件一覧 / spec.json | `<名前>.drawio` |
-| 2 | 機械検査 | `.drawio`（spec 経由なら spec.json も） | ERROR・WARN の一覧。ERROR が 0 なら `<名前>-<ページ番号>.png` |
-| 3 | 目視 | PNG・要件一覧 | 直す点の一覧（無ければ空） |
-| 4 | 納品 | 検査を通った `.drawio` と画像 | `.drawio`・画像（spec 経由なら spec.json）のパス |
-
 ## 手順
 
 ### D0: 要件・作り方・構図
@@ -109,13 +101,7 @@ for 周回 in 1..3:
         break
     直す:
         直接記述 → drawio-xml.md の「突き抜け・重なりの直し方」の順に .drawio を直して D2 から
-        spec 経由 → spec.json の位置（pos・at・near）・出入口（from_side・to_side）を直して D1 から
-          - THROUGH / TOUCH / INSIDE: 線の両端の箱を隣に寄せるか、間にある箱を線の通り道からどける
-          - LABEL: 線の両端の箱の間を広げる（gap・near.gap）か、ラベルを短くする
-          - HEADER / BORDER: その線の相手の箱を、枠の見出しの前や枠の辺を通らない位置へ動かす
-          - PARALLEL / JOG: 並走する線の端の箱を離すか、両端の箱の中心を線の向きにそろえる
-          - CROSS: 交差する線の片方の相手を、反対側の列（行）へ移す
-          - 箱を動かしても直らない線だけ from_side・to_side で出入口を決め、それでも直らなければ via で経由点を足す
+        spec 経由 → spec-format.md の「指摘の直し方」の順に spec.json を直して D1 から
         どちらでも:
           - 「箱を上へ 18px か下へ 42px」のような動かす量は、箱の座標にそのまま足し引きする（目分量で動かさない）
           - spec で表せない見た目（枠の形、線のつなぎ先など）は、spec 経由の図でも .drawio を直接直してよい。
@@ -166,16 +152,9 @@ else:
 
 依存は標準ライブラリのみ。PNG は Pillow があればそれと同梱の Noto Sans JP で描き、無ければ rsvg-convert・inkscape・ImageMagick・LibreOffice のどれかを使う。スクリプトの中身は、通常は読まなくてよい。
 
-| スクリプト | 工程 | 使い方 | 終了コード |
-|---|---|---|---|
-| `layout_from_spec.py` | D1（spec 経由） | `python scripts/layout_from_spec.py <file.spec.json> -o <file.drawio>` | 0 生成した / 1 経路の見つからない線がある（生成はする）/ 2 spec.json の誤り |
-| `verify.py` | D2 | `python scripts/verify.py <file.drawio> [--spec <file.spec.json>] [--base <直す前.drawio>] [--scale 2]` | 0 合格（PNG を描いた）/ 1 ERROR あり / 2 読めない / 3 合格だが PNG の文字が描けていない / 4 合格だが PNG を描く道具が無い |
-| `diagnose_render.py` | 終了コード 3 のとき | `python scripts/diagnose_render.py [--keep <dir>]` | 0 どれかの描画手段で日本語が描けた / 1 どの手段でも描けなかった |
-
-- `verify.py` は `check_drawio.py`（XML の構造と spec との突き合わせ）→ `render_preview.py`（SVG）→ `check_layout.py`（線と文字の位置）→ `render_preview.py --png` の順に呼ぶ。どれも単体で動く（`python scripts/check_drawio.py <file.drawio> [--spec …]`、`python scripts/render_preview.py <file.drawio> [-o 接頭辞] [--page N | --all-pages] [--png] [--scale 2]`、`python scripts/check_layout.py <file.drawio> <file-N.svg> [--page N]`。終了コードは 0 問題なし / 1 指摘あり / 2 読めない、`render_preview.py` は 3 NO_TEXT も返す）。互いに import するので同じディレクトリに置く
-- `check_layout.py` の ERROR は THROUGH・INSIDE・TOUCH・OVERLAP・PARALLEL・HEADER・BORDER・JOG・LABEL・OVERFLOW、WARN は見栄え（ALIGN・GAP・MARGIN・BEND・CROSS・SHARED・FAR・SMALL・PAGE）と CORNER・PORT
-- `layout: "sequence"` のページは、`layout_from_spec.py` が同じディレクトリの `layout_sequence.py`（単体では実行しない）を使って変換する
-- `raster.py`（SVG を PNG に描き、文字の画素を数える）と `ja_font.py`（和文フォントを探し、無ければ同梱の `assets/fonts/` を使う。単体では `python scripts/ja_font.py [--text 文字列]`、0 あり / 1 無い字がある / 2 和文フォントが無い）は `render_preview.py` の部品で、通常は直接呼ばない。フォントは base64 のテキスト `NotoSansJP-Regular-subset.ttf.b64.txt`、収録字は `NotoSansJP-Regular-subset.chars.txt`、ライセンスは `NotoSansJP-OFL.txt`（SIL OFL 1.1）
+- `layout_from_spec.py`（D1）と `verify.py`（D2）の使い方と終了コードは、上の D1・D2 のとおり。`verify.py` は `check_drawio.py`（構造と、spec との突き合わせ）・`render_preview.py`（確認用の SVG・PNG）・`check_layout.py`（線と文字の位置）を呼び、`layout_from_spec.py` は `layout_sequence.py` を使う。この4つを単独で呼ぶ必要は無い
+- `diagnose_render.py`（`verify.py` が終了コード 3 のとき）: `python scripts/diagnose_render.py [--keep <dir>]`。終了コード: 0 どれかの描画手段で日本語が描けた / 1 どの手段でも描けなかった
+- `raster.py`（SVG を PNG に描き、文字の画素を数える）と `ja_font.py`（和文フォントを探し、無ければ同梱の `assets/fonts/` を使う）は `render_preview.py` の部品。フォントは base64 のテキスト `NotoSansJP-Regular-subset.ttf.b64.txt`、収録字は `NotoSansJP-Regular-subset.chars.txt`、ライセンスは `NotoSansJP-OFL.txt`（SIL OFL 1.1）
 
 ## 参照ファイル
 

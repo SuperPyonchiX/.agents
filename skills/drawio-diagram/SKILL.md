@@ -32,19 +32,11 @@ D0 要件一覧・作り方・構図 → D1 生成 → [D2 verify.py（構造検
                                    ↑____ 崩れは .drawio（spec 経由なら spec.json）を直して D2（spec 経由は D1）から ____|
 ```
 
-| # | 工程 | 入力 | 出力 |
-|---|---|---|---|
-| 0 | 要件の確定、作り方と構図の決定 | 依頼文・資料 | 要件一覧（spec 経由なら `<名前>.spec.json`）、構図のメモ |
-| 1 | 生成 | 要件一覧 / spec.json | `<名前>.drawio` |
-| 2 | 機械検査 | `.drawio`（spec 経由なら spec.json も） | ERROR・WARN の一覧。ERROR が 0 なら `<名前>-<ページ番号>.png` |
-| 3 | 目視 | PNG・要件一覧 | 直す点の一覧（無ければ空） |
-| 4 | 納品 | 検査を通った `.drawio` と画像 | `.drawio`・画像（spec 経由なら spec.json）のパス |
-
 ## 手順
 
 ### D0: 要件・作り方・構図
 
-1. 既にある図への追加・修正なら、この節を飛ばして「既にある図を直すとき」へ進む。PNG の作り直しだけなら、D3 の「PNG が荒い、下側・右端が欠けているとき」の所だけを行う。新しく描くなら、次を会話から拾い、足りないものだけ尋ねる。
+1. 既にある図への追加・修正なら、この節を飛ばして「既にある図を直すとき」へ進む。PNG の作り直しだけなら、`references/png-trouble.md` だけを行う。新しく描くなら、次を会話から拾い、足りないものだけ尋ねる。
    - 図の種類（構成図 / ブロック図 / 概念図 / フロー図 / スイムレーン図 / シーケンス図 / 状態遷移図 / クラス図 / ER図 など。一覧に無い図は構成図と同じに扱う）
    - 載せる要素と、要素間の関係（何が何に何を渡すか）
    - ページ構成（1枚か、全体図＋詳細図か）
@@ -75,7 +67,7 @@ D0 要件一覧・作り方・構図 → D1 生成 → [D2 verify.py（構造検
   python scripts/layout_from_spec.py <名前>.spec.json -o <名前>.drawio
   ```
 
-  終了コード 2 は spec.json の誤り（使えないキー、参照先の無い id、in の誤り、at/near の書き漏れ・循環など）。出力を読んで spec.json を直す。終了コード 1 は経路の見つからない線がある。WARN に出た線の両端の箱を離すか、間の箱をどける。シーケンス図で応答の対応の WARN が出たら、依頼文と照らして応答を書き足すか `replyTo` を書く（終了コード 0 のままでも放置しない）。
+  終了コード 2 は spec.json の誤り（使えないキー、参照先の無い id、at/near の書き漏れ・循環など）。出力を読んで spec.json を直す。終了コード 1 は経路の見つからない線がある。WARN に出た線の両端の箱を離すか、間の箱をどける。シーケンス図で応答の対応の WARN が出たら、依頼文と照らして応答を書き足すか `replyTo` を書く（終了コード 0 のままでも放置しない）。
 
 **完了条件**: `.drawio` ができたこと（spec 経由なら `layout_from_spec.py` が終了コード 0）。
 
@@ -91,23 +83,12 @@ for 周回 in 1..3:
         終了コード 5 → 書き出し失敗。1回だけ再試行し、また失敗したら出力を添えて止まる
     D3: （終了コード 0 のときだけ）PNG を画像として開き、composition.md の4節 V1〜V6（シーケンス図は spec-sequence.md の「目視」）に答える。WARN もここで見る
         - WARN は、書いてある量で直せるものを全部直す。残してよいのは、直すと別の所が悪くなると言えるものだけ
-        - PNG が荒い、下側・右端が欠けているとき（それだけを頼まれたときも）は、図も検査の指摘も直さず PNG だけ作り直す（周を消費しない）。大きい PNG は、下と右の端を切り出して見る
-            荒い → python scripts/export_drawio.py <名前>.drawio --all-pages --scale 3
-            欠ける、欠けたと言われた（数千px を超える図で、draw.io の描画が途中で打ち切られる）→
-            python scripts/export_drawio.py <名前>.drawio -f svg --all-pages
-            python scripts/raster_svg.py <名前>-<N>.svg --scale 2   ← 荒いとも言われたら 3
-              終了コード 2（Edge / Chrome が無い）なら --browser で指定し、無ければ欠けたまま残った点として報告する
+        - 大きい PNG は、下と右の端を切り出して見る。荒い・欠けているときは、図を直さず references/png-trouble.md の手順で PNG だけ作り直す（周を消費しない）
     if ERROR が 0 で、直す点が無い:
         break
     直す:
         直接記述 → drawio-xml.md の「突き抜け・重なりの直し方」の順に .drawio を直して D2 から
-        spec 経由 → spec.json の位置（pos・at・near）・出入口（from_side・to_side）を直して D1 から
-          - THROUGH / TOUCH / INSIDE: 線の両端の箱を隣に寄せるか、間にある箱を線の通り道からどける
-          - LABEL: 線の両端の箱の間を広げる（gap・near.gap）か、ラベルを短くする
-          - HEADER / BORDER: その線の相手の箱を、枠の見出しの前や枠の辺を通らない位置へ動かす
-          - PARALLEL / JOG: 並走する線の端の箱を離すか、両端の箱の中心を線の向きにそろえる
-          - CROSS: 交差する線の片方の相手を、反対側の列（行）へ移す
-          - 箱を動かしても直らない線だけ from_side・to_side で出入口を決め、それでも直らなければ via で経由点を足す
+        spec 経由 → spec-format.md の「指摘の直し方」の順に spec.json を直して D1 から
         どちらでも:
           - 「箱を上へ 18px か下へ 42px」のような動かす量は、箱の座標にそのまま足し引きする（目分量で動かさない）
           - spec で表せない見た目（枠の形、線のつなぎ先など）は、spec 経由の図でも .drawio を直接直してよい。
@@ -122,7 +103,7 @@ else:
 
 ### D4: 納品
 
-1. `.drawio`・画像のパスを伝える。spec 経由なら `spec.json` のパスも伝え、後から要素を足して生成し直すときの元になる、と添える。spec 経由で作ったあと `.drawio` を手で直したなら、spec.json は手直し前の元であり、生成し直すと手直しが消えることを添える。
+1. `.drawio`・画像のパスを伝える（画像は `verify.py` が書き出した `<名前>-<ページ>.png` をそのまま渡してよい）。spec 経由なら `spec.json` のパスも伝え、後から要素を足して生成し直すときの元になる、と添える。spec 経由で作ったあと `.drawio` を手で直したなら、spec.json は手直し前の元であり、生成し直すと手直しが消えることを添える。
 2. `.drawio` は draw.io デスクトップ版か VS Code の Draw.io Integration 拡張で開いて編集できる、と一言添える。
 3. 手元で開いて確かめる成果物なので、`reveal-file` スキルがあればそれでエクスプローラーに表示する。
 4. SVG・PDF を頼まれていれば `export_drawio.py -f svg|pdf` で書き出す。
@@ -157,20 +138,11 @@ else:
 
 ## スクリプト
 
-`raster_svg.py` 以外の依存は標準ライブラリのみ。書き出しには draw.io デスクトップ版（無料、Apache-2.0。v27.0.2 以降）が要る。Windows は `winget install JGraph.Draw`。`raster_svg.py` だけは Edge か Chrome を使う（Pillow があれば、下側が描かれていない PNG を WARN にする）。スクリプトの中身は、通常は読まなくてよい。
+依存は標準ライブラリのみ。例外は `raster_svg.py`（PNG の撮り直し）で、Edge か Chrome が要り、Pillow があれば下側の描き残しも調べる。書き出しに draw.io デスクトップ版（無料、Apache-2.0。v27.0.2 以降。Windows は `winget install JGraph.Draw`）が要る。スクリプトの中身は、通常は読まなくてよい。
 
-| スクリプト | 工程 | 使い方 | 終了コード |
-|---|---|---|---|
-| `layout_from_spec.py` | D1（spec 経由） | `python scripts/layout_from_spec.py <file.spec.json> -o <file.drawio>` | 0 生成した / 1 経路の見つからない線がある（生成はする）/ 2 spec.json の誤り |
-| `verify.py` | D2 | `python scripts/verify.py <file.drawio> [--spec <file.spec.json>] [--base <直す前.drawio>] [--scale 2] [--exe <draw.io>]` | 0 合格（PNG を書き出した）/ 1 ERROR あり / 2 読めない / 3 draw.io が無い / 4 起動直後に異常終了 / 5 書き出し失敗 |
-| `export_drawio.py` | D3（PNG だけ作り直すとき）、D4（SVG・PDF を頼まれたとき） | `python scripts/export_drawio.py <file.drawio> [-f png\|svg\|pdf] [-o 出力] [--page N] [--all-pages] [--scale 2] [--exe <draw.io>]` | 0 書き出した / 1 失敗 / 2 引数の誤り（ページ数を超える `--page` を含む）/ 3 draw.io が無い / 4 起動直後に異常終了（再試行しない） |
-| `raster_svg.py` | D3（画像が欠けるときだけ） | `python scripts/raster_svg.py <file-N.svg> [...] [--scale 2] [--browser <msedge.exe か chrome.exe>]` | 0 書き出した / 1 書き出せない図がある / 2 引数の誤り・ブラウザが無い |
-
-- `verify.py` は `check_drawio.py`（XML の構造と spec との突き合わせ）→ SVG 書き出し → `check_layout.py`（描かれた線と文字の位置）→ PNG 書き出しの順に呼ぶ。2つの検査は単体でも動く（`python scripts/check_drawio.py <file.drawio> [--spec …]`、`python scripts/check_layout.py <file.drawio> <file-N.svg> [--page N]`。終了コードは 0 / 1 / 2 で verify.py と同じ意味）。`check_layout.py` は `check_drawio.py` を import するので同じディレクトリに置く
-- `check_layout.py` の ERROR は THROUGH・INSIDE・TOUCH・OVERLAP・PARALLEL・HEADER・BORDER・JOG・LABEL・OVERFLOW、WARN は見栄え（ALIGN・GAP・MARGIN・BEND・CROSS・SHARED・FAR・SMALL・PAGE）と CORNER・PORT
-- `layout: "sequence"` のページは、`layout_from_spec.py` が同じディレクトリの `layout_sequence.py`（単体では実行しない）を使って変換する
-- draw.io は `--exe` → `DRAWIO_EXE` → PATH → OS ごとの既定のインストール先の順で探す。`--all-pages` は png/svg ならページごとに `<名前>-<番号>`、pdf なら1ファイル
-- `raster_svg.py` は、長い辺 × 倍率が 16000px を超えるときは倍率を下げて WARN を出す
+- `layout_from_spec.py`（D1）と `verify.py`（D2）の使い方と終了コードは、上の D1・D2 のとおり。`verify.py` は `check_drawio.py`（構造と、spec との突き合わせ）と `check_layout.py`（描かれた線と文字の位置）を呼び、`layout_from_spec.py` は `layout_sequence.py` を使う。この3つを単独で呼ぶ必要は無い
+- `export_drawio.py`（D4 で SVG・PDF を頼まれたとき）: `python scripts/export_drawio.py <file.drawio> [-f png|svg|pdf] [-o 出力] [--page N] [--all-pages] [--scale 2] [--exe <draw.io>]`。`--all-pages` は png/svg ならページごとに `<名前>-<番号>`、pdf なら1ファイル。終了コード: 0 書き出した / 1 失敗 / 2 引数の誤り / 3 draw.io が無い / 4 起動直後に異常終了（再試行しない）
+- draw.io は `--exe` → `DRAWIO_EXE` → PATH → OS ごとの既定のインストール先の順で探す
 
 ## 参照ファイル
 
@@ -180,3 +152,4 @@ else:
 | `references/drawio-xml.md` | D1 で直接記述するとき（既定）。D2・D3 で `.drawio` を直すとき |
 | `references/spec-format.md` | D0 で spec 経由を選んだとき（シーケンス図以外）。D2・D3 で spec.json を直すとき |
 | `references/spec-sequence.md` | D0 でシーケンス図を選んだとき（spec-format.md の代わりに読む） |
+| `references/png-trouble.md` | D3 で PNG が荒い・欠けているとき、それだけを頼まれたとき |
