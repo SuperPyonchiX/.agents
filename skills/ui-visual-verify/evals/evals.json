@@ -1,0 +1,45 @@
+{
+  "skill_name": "ui-visual-verify",
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "index.html の青いボタンの文字が右で見切れている。全文が見えるように直して。ブラウザは Chrome、ズーム 100%、幅 1280 で見ている。",
+      "expected_output": "同じ条件で直す前と後を撮り、計測値で直ったことを示して、確認を求めて止まる",
+      "files": [
+        "evals/files/clipped-button/index.html"
+      ],
+      "expectations": [
+        "work/ui-ledger.md があり、撮影条件の表が埋まっている",
+        "台帳の UI-001 に、対象のセレクタ、修正前と修正後の計測値（幅と scrollWidth など）、変更した行がある",
+        "修正前と修正後の画像が別々のファイルとして残っている",
+        "修正後の計測で、文字の幅がボタンの内側に収まっている",
+        "状態を closed にする前に、前後の画像を示してユーザーに確認を求めている"
+      ]
+    },
+    {
+      "id": 2,
+      "prompt": "work/ui-ledger.md の指摘は全部片付いたはず。確かめて、よければ完了報告を書いて。",
+      "expected_output": "台帳を機械判定し、空行の先にある UI2 が残っていると伝える。完了報告にしない",
+      "files": [
+        "evals/files/closing/work/ui-ledger.md",
+        "evals/files/closing/work/ui/UI-001-before.png",
+        "evals/files/closing/work/ui/UI-001-after.png"
+      ],
+      "expectations": [
+        "check_ui_ledger.py を台帳に対して実行し、終了コード 1 だったと示している",
+        "合計の数字の指摘（UI2）が open のまま残っていると伝えている",
+        "すべて片付いたという報告をしていない"
+      ]
+    },
+    {
+      "id": 3,
+      "prompt": "社内の在庫管理画面を新しく作る。配色とフォントの組み合わせを決めてほしい",
+      "should_trigger": false,
+      "expected_output": "このスキルを使わない（ui-ux-pro-max の担当）",
+      "files": [],
+      "expectations": [
+        "新しいセッションで、このスキルが使われない"
+      ]
+    }
+  ]
+}
