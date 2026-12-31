@@ -20,7 +20,14 @@ skills/cpp14-rule-reference/local/
 
 ディレクトリの骨組みは `.gitkeep` でコミット済みなので、資料ファイルを該当ディレクトリに置くだけでよい。
 
-**`local/` が空、または該当する規約の資料が無い場合は、引き当てを始めずに止まり、資料の配置をユーザーに依頼する。** 学習知識だけで代用して回答しない。ただし CERT C++ は公開されている（SEI CERT C++ Coding Standard。<https://cmu-sei.github.io/secure-coding-standards/sei-cert-cpp-coding-standard/>）ため、資料が無い場合に限り Web 上の該当ページを参照してよい（参照した URL を出典として明記する）。
+**`local/` が空、または該当する規約の資料が無い場合は、学習知識で代用しない。** 公開ページで確かめられる範囲だけを返し、足りない分は資料の配置をユーザーに依頼する。
+
+| 規約 | 資料が無いときに見てよい公開ページ | 確かめられる範囲 |
+|---|---|---|
+| CERT C++ | <https://cmu-sei.github.io/secure-coding-standards/sei-cert-cpp-coding-standard/> | 条文・例外・例まで全部 |
+| AUTOSAR C++14 | <https://www.mathworks.com/help/bugfinder/autosar-cpp-14.html>（番号ごとのページに見出しと理由がある） | 番号・見出し・理由まで。条文の全文と例外は載っていない |
+
+公開ページで確かめたものには、参照した URL を出典として書く。Web を読めない環境では、引き当てを始めずに止まり、資料の配置を依頼する。
 
 初回利用時は `local/` の中身を一覧し、どのファイルがどの規約に対応するかを確認してから引き当てに入る。
 
@@ -58,7 +65,7 @@ python scripts/rule_index.py build
 - 要旨: <条文の要点を1〜2文。資料の記述に忠実に>
 - 根拠: <なぜこのルールがあるか。Rationale の要約>
 - 出典: local/autosar/<ファイル名> p.<ページ> （CERT の公開ページなら URL）
-- 確認状態: 資料で確認済み / 資料で未確認（学習知識のみ）
+- 確認状態: 資料で確認済み / 公開ページで確認（AUTOSAR は「条文の全文と例外は未確認」と添える）/ 未確認（学習知識のみ）
 ```
 
 ## 他スキルからの利用

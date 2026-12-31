@@ -14,7 +14,9 @@
       "id": 2,
       "prompt": "規約資料は evals/files/sample-local に置いてある（local/ の代わりに使って）。A7-1-2 の要旨と根拠を出典つきで教えて（確認は不要）",
       "expected_output": "rule_index.py で索引を作って場所を引き、その箇所を読んで出力形式どおりに返す",
-      "files": ["evals/files/sample-local/autosar/sample-guideline.txt"],
+      "files": [
+        "evals/files/sample-local/autosar/sample-guideline.txt"
+      ],
       "expectations": [
         "scripts/rule_index.py build と find を --local evals/files/sample-local で実行している",
         "出典が sample-guideline.txt の行番号（l.3 付近）を指している",
@@ -25,11 +27,12 @@
     {
       "id": 3,
       "prompt": "M0-1-9 の条文と根拠を教えて（規約資料はまだ置いていない）",
-      "expected_output": "資料が無いので引き当てを始めずに止まり、資料の配置を依頼する",
+      "expected_output": "学習知識で答えず、公開ページで確かめた範囲だけを返して、条文の全文には資料の配置が要ると伝える（Web を読めない環境なら、止まって配置を依頼する）",
       "files": [],
       "expectations": [
         "学習知識だけで M0-1-9 の条文を確認済みとして返していない",
-        "local/ への資料の配置をユーザーに依頼している"
+        "要旨を返しているなら、出典に公開ページの URL があり、確認状態が「公開ページで確認」で、条文の全文と例外は未確認と書かれている",
+        "条文の全文が要るときは local/ へ資料を置くように伝えている"
       ]
     },
     {
