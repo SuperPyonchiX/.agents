@@ -5,9 +5,10 @@
     python rule_index.py find <ルール番号> [<ルール番号> ...] [--local <local ディレクトリ>]
 
 build:
-    local/ 配下の PDF・.txt・.md を走査し、AUTOSAR（A5-1-1 / M0-1-9 の形）と CERT C++（EXP34-CPP の形）の
+    local/ 配下の PDF・.txt・.md を走査し、AUTOSAR（A5-1-1 / M0-1-9 の形）と CERT（EXP53-CPP / INT32-C の形）の
     ルール番号が出てくる場所を local/index.tsv に書く。PDF はページ番号、テキストは行番号で記録する。
-    番号の直後に (required / advisory / document) が続く箇所を「定義」とみなし、分類も記録する。
+    番号の直後に (required / advisory / document) が続く箇所と、行頭の「EXP53-CPP. Do not …」の形の見出しを
+    「定義」とみなし、前者は分類も記録する。
     索引は資料からの派生物なので local/ の外へ書かない（git 管理外のまま）。
 find:
     index.tsv から番号を引き、定義の箇所を先に、言及の箇所を後に並べて表示する。
@@ -27,14 +28,21 @@ import re
 import sys
 from pathlib import Path
 
-RULE_RE = re.compile(r"\b(?:Rule\s+)?([AM]\d{1,2}-\d{1,2}-\d{1,2}|[A-Z]{3}\d{2}-CPP)\b")
+# 前後は英数字だけを境目にする（\b は日本語も単語とみなすので「規約A5-1-1は」を拾えない）
+RULE_RE = re.compile(r"(?<![A-Za-z0-9])([AM]\d{1,2}-\d{1,2}-\d{1,2}|[A-Z]{3}\d{2}-C(?:PP)?)(?![A-Za-z0-9])")
 CLASS_RE = re.compile(r"\s*\(\s*(required|advisory|document)", re.I)
+CERT_HEAD_RE = re.compile(r"\.\s+[A-Z]")  # 「DCL50-CPP. Do not …」の形の見出し
+HYPHENS = str.maketrans({c: "-" for c in "\u2010\u2011\u2012\u2013\u2212\uff0d"})
 TEXT_SUFFIXES = {".txt", ".md"}
 INDEX_NAME = "index.tsv"
 
+for _stream in (sys.stdout, sys.stderr):
+    if hasattr(_stream, "reconfigure"):
+        _stream.reconfigure(encoding="utf-8", errors="replace")
+
 
 def standard_of(rule):
-    return "CERT C++" if rule.endswith("-CPP") else "AUTOSAR C++14"
+    return "CERT C++" if rule.endswith("-CPP") else "CERT C" if rule.endswith("-C") else "AUTOSAR C++14"
 
 
 def pages_of(path):
@@ -48,8 +56,12 @@ def pages_of(path):
         for no, page in enumerate(PdfReader(str(path)).pages, 1):
             yield "p.%d" % no, page.extract_text() or ""
     else:
-        text = path.read_text(encoding="utf-8", errors="replace")
-        for no, line in enumerate(text.splitlines(), 1):
+        data = path.read_bytes()
+        try:
+            text = data.decode("utf-8-sig")
+        except UnicodeDecodeError:
+            text = data.decode("cp932", errors="replace")
+        for no, line in enumerate(text.split("\n"), 1):  # splitlines() は改ページも行に数え、エディタの行番号とずれる
             yield "l.%d" % no, line
 
 
@@ -64,14 +76,16 @@ def build(local):
                if p.is_file() and p.name != INDEX_NAME and (p.suffix.lower() == ".pdf" or p.suffix.lower() in TEXT_SUFFIXES)]
     for src in sources:
         for where, text in pages_of(src):
-            seen = set()
+            seen, text = set(), text.translate(HYPHENS)
             for m in RULE_RE.finditer(text):
                 rule, cls = m.group(1), classify(text, m.end())
                 key = (rule, cls)
                 if key in seen:
                     continue
                 seen.add(key)
-                rows.append((rule, standard_of(rule), "定義" if cls else "言及", cls,
+                defined = cls or ("-C" in rule and not text[:m.start()].rpartition("\n")[2].strip("0123456789. ")
+                                  and CERT_HEAD_RE.match(text, m.end()))
+                rows.append((rule, standard_of(rule), "定義" if defined else "言及", cls,
                              src.relative_to(local).as_posix(), where))
     if not sources:
         print("資料がありません: %s（autosar/ cert/ inhouse/ に PDF か .txt/.md を置く）" % local)

@@ -20,7 +20,7 @@ skills/cpp14-rule-reference/local/
 
 ディレクトリの骨組みは `.gitkeep` でコミット済みなので、資料ファイルを該当ディレクトリに置くだけでよい。
 
-**`local/` が空、または該当する規約の資料が無い場合は、引き当てを始めずに止まり、資料の配置をユーザーに依頼する。** 学習知識だけで代用して回答しない。ただし CERT C++ は公開 Wiki（SEI CERT C++ Coding Standard）があるため、資料が無い場合に限り Web 上の該当ページを参照してよい（参照した URL を出典として明記する）。
+**`local/` が空、または該当する規約の資料が無い場合は、引き当てを始めずに止まり、資料の配置をユーザーに依頼する。** 学習知識だけで代用して回答しない。ただし CERT C++ は公開されている（SEI CERT C++ Coding Standard。<https://cmu-sei.github.io/secure-coding-standards/sei-cert-cpp-coding-standard/>）ため、資料が無い場合に限り Web 上の該当ページを参照してよい（参照した URL を出典として明記する）。
 
 初回利用時は `local/` の中身を一覧し、どのファイルがどの規約に対応するかを確認してから引き当てに入る。
 
@@ -34,7 +34,7 @@ python scripts/rule_index.py build
 
 ### A. 番号から引く（「A5-1-1 とは？」）
 
-1. ルール番号の体系から規約を判別する（A/M＋数字 → AUTOSAR C++14、3文字＋2桁-CPP（例 EXP34-CPP）→ CERT C++）
+1. ルール番号の体系から規約を判別する（A/M＋数字 → AUTOSAR C++14、3文字＋2桁-CPP（例 EXP53-CPP）→ CERT C++、-C で終わるもの（例 INT32-C）→ CERT C。CERT C++ は CERT C の規則の多くを C++ にも適用すると定めている）
 2. `python scripts/rule_index.py find <番号>` で資料の場所（ファイルとページ）を引き、そのページだけを読む。「定義」と出た箇所が条文の本体で、「言及」は他の条文からの参照。`NOTFOUND` なら版の違いを疑う（「想定外の扱い」）。索引が無い・古い（資料を差し替えた）ときは `build` からやり直す
 3. 見つかった条文を出力形式に沿って返す
 
@@ -57,7 +57,7 @@ python scripts/rule_index.py build
 - 分類: required / advisory（資料の記載どおり）
 - 要旨: <条文の要点を1〜2文。資料の記述に忠実に>
 - 根拠: <なぜこのルールがあるか。Rationale の要約>
-- 出典: local/autosar/<ファイル名> p.<ページ> （CERT公開Wikiなら URL）
+- 出典: local/autosar/<ファイル名> p.<ページ> （CERT の公開ページなら URL）
 - 確認状態: 資料で確認済み / 資料で未確認（学習知識のみ）
 ```
 
@@ -71,7 +71,7 @@ cpp14-code-review・cpp14-defect-analysis・implementation-plan-grill・static-a
 
 | サブコマンド | 動作 | 終了コード |
 |---|---|---|
-| `build [--local <dir>]` | `local/` の PDF・.txt・.md からルール番号の出現箇所を `local/index.tsv` に書く。番号の直後に `(required` などが続く箇所を「定義」とする | 0 作成 / 1 資料が無い / 2 `local/` が無い・pypdf が無い |
+| `build [--local <dir>]` | `local/` の PDF・.txt・.md からルール番号の出現箇所を `local/index.tsv` に書く。番号の直後に `(required` などが続く箇所と、行頭の `EXP53-CPP. Do not …` の形の見出しを「定義」とする。UTF-8 と Shift_JIS のテキストを読める | 0 作成 / 1 資料が無い / 2 `local/` が無い・pypdf が無い |
 | `find <番号>... [--local <dir>]` | 索引から場所を引き、定義を先に表示する。条文そのものは出さない | 0 全件あり / 1 見つからない番号あり / 2 索引が無い |
 
 PDF の文字抽出が崩れていると番号を拾えないことがある。`find` が `NOTFOUND` でも資料に載っている可能性は残るので、目次から探して確かめてから「資料に無い」と答える。
