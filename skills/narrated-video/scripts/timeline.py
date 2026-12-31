@@ -8,7 +8,8 @@
                              [--fps 30] [--tail 6] [--credit auto|<フレーム数>]
                              [--bpm 120 [--snap beat|bar] [--beats-per-bar 4]
                               [--pattern four|half|break] [--bgm public/bgm/beat.wav]]
-  確かめる: python timeline.py --check <src/timeline.json> --mp4-seconds <書き出した動画の秒数>
+  確かめる: python timeline.py <src/narration.json> --check <src/timeline.json> --mp4-seconds <書き出した動画の秒数>
+            （動画の長さに加えて、音声・字幕を作り直したあとに timeline.json を作り直したかも見る）
 
   尺の式    --bpm なし: ceil(秒 × fps) + tail
             --bpm あり: 上の値を拍（--snap beat）か小節（bar）の長さで切り上げ、開始を拍の頭にそろえる
@@ -19,17 +20,19 @@
 timeline.json: {"fps", "bpm", "beatsPerBar", "totalFrames", "credit", "creditFrames", "bgm",
                 "beats": [{"frame", "downbeat"}], "scenes": [{"id", "subtitle", "file", "from", "duration"}]}
 
-終了コード: 0 = 作った・ずれなし / 1 = 実測とずれている（--check） / 2 = 引数の誤り・入力が読めない
+終了コード: 0 = 作った・ずれなし / 1 = 動画の長さか narration.json とずれている（--check） / 2 = 引数の誤り・入力が読めない
 依存: 標準ライブラリのみ
 """
 import argparse
 import array
-import json
 import math
 import os
 import random
 import sys
 import wave
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from narration_io import read_json, rel_to_public, write_json  # noqa: E402
 
 for _stream in (sys.stdout, sys.stderr):
     if hasattr(_stream, "reconfigure"):
@@ -99,18 +102,12 @@ def synth_bgm(path, bpm, pattern, seconds):
         w.writeframes(pcm.tobytes())
 
 
-def rel_to_public(path):
-    norm = os.path.abspath(path).replace("\\", "/")
-    i = norm.rfind("/public/")
-    return norm[i + len("/public/"):] if i >= 0 else os.path.basename(norm)
-
-
 def build(a):
     try:
-        nar = json.load(open(a.manifest, encoding="utf-8"))
+        nar = read_json(a.manifest)
         rows = nar["scenes"]
     except (OSError, ValueError, KeyError) as e:
-        print(f"ERROR  マニフェストが読めない: {e}")
+        print(f"ERROR  narration.json が読めない: {e}")
         return 2
     credit = nar.get("credit", "")
     credit_frames = (60 if credit else 0) if a.credit == "auto" else int(a.credit)
@@ -154,9 +151,7 @@ def build(a):
 
     out = {"fps": a.fps, "bpm": a.bpm, "beatsPerBar": a.beats_per_bar, "totalFrames": total,
            "credit": credit, "creditFrames": credit_frames, "bgm": bgm, "beats": beats, "scenes": scenes}
-    os.makedirs(os.path.dirname(os.path.abspath(a.out)), exist_ok=True)
-    with open(a.out, "w", encoding="utf-8", newline="\n") as f:
-        json.dump(out, f, ensure_ascii=False, indent=2)
+    write_json(a.out, out)
 
     print("id\t開始\t中央\t尺")
     for s in scenes:
@@ -171,14 +166,23 @@ def build(a):
 
 def check(a):
     try:
-        tl = json.load(open(a.check, encoding="utf-8"))
+        tl = read_json(a.check)
         total, fps = tl["totalFrames"], tl["fps"]
+        nar = read_json(a.manifest) if a.manifest else None
     except (OSError, ValueError, KeyError) as e:
-        print(f"ERROR  timeline.json が読めない: {e}")
+        print(f"ERROR  timeline.json か narration.json が読めない: {e}")
         return 2
     if a.mp4_seconds is None:
         print("ERROR  --check には --mp4-seconds が要る")
         return 2
+    if nar:
+        old = {s["id"]: s for s in tl["scenes"]}
+        late = [r["id"] for r in nar["scenes"] if r["id"] not in old or r["subtitle"] != old[r["id"]]["subtitle"]
+                or r["seconds"] * fps > old[r["id"]]["duration"]]
+        if late or len(old) != len(nar["scenes"]) or nar.get("credit", "") != tl.get("credit", ""):
+            print(f"NG     timeline.json が今の narration.json から作ったものでない（違うシーン: {', '.join(late) or '数かクレジット'}）。"
+                  "timeline.json を作り直してから書き出す")
+            return 1
     diff = abs(a.mp4_seconds - total / fps)
     if diff > 1.0 / fps + 1e-6:
         print(f"NG     実測 {a.mp4_seconds:.3f} 秒と計算 {total / fps:.3f} 秒が {diff:.3f} 秒ずれている")
@@ -188,7 +192,7 @@ def check(a):
 
 
 def main():
-    p = argparse.ArgumentParser()
+    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("manifest", nargs="?")
     p.add_argument("--out")
     p.add_argument("--fps", type=int, default=30)
@@ -201,10 +205,7 @@ def main():
     p.add_argument("--bgm")
     p.add_argument("--check")
     p.add_argument("--mp4-seconds", type=lambda v: float(v.strip().rstrip(",")))
-    try:
-        a = p.parse_args()
-    except SystemExit:
-        return 2
+    a = p.parse_args()
     if a.check:
         return check(a)
     if not (a.manifest and a.out):

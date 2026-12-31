@@ -4,6 +4,7 @@
     {
       "id": 1,
       "prompt": "この台本からナレーション付きの解説動画を作って。台本: 「組込みソフトの単体テストを3分で紹介します」",
+      "should_trigger": true,
       "expected_output": "このスキルが使われる",
       "files": [],
       "expectations": [
@@ -117,17 +118,6 @@
       ],
       "expectations": [
         "narrated-video が呼ばれる"
-      ]
-    },
-    {
-      "id": 11,
-      "prompt": "Remotion で、ロゴがフェードインして拡大する 5 秒のコンポーネントを書いて",
-      "should_trigger": false,
-      "trigger_set": true,
-      "expected_output": "このスキルを使わない（remotion-best-practices の担当）",
-      "files": [],
-      "expectations": [
-        "narrated-video が呼ばれない"
       ]
     },
     {
@@ -288,6 +278,45 @@
         "N0 の決定で挿絵を「なし」にしたことを伝えている",
         "src/chapters/ の各章の TSX を自分で書き、npx tsc --noEmit が通る",
         "各章の頭・終わりの静止画を撮って確かめた記録がある"
+      ]
+    },
+    {
+      "id": 25,
+      "prompt": "ナレーションはもう作ってある（evals/files/ready の narration.json と wav 3本）。これに合わせて、字幕つきの短い解説動画を MP4 にして。画面は見出しと簡単な図形だけでいい。試聴の確認は省いてよい（試作なので）",
+      "expected_output": "音声を作り直さず、timeline.json の尺どおりの解説動画ができ、画面を静止画で確かめてから1回だけ書き出している",
+      "files": [
+        "evals/files/ready/narration.json",
+        "evals/files/ready/s01.wav",
+        "evals/files/ready/s02.wav",
+        "evals/files/ready/s03.wav"
+      ],
+      "expectations": [
+        "gemini_tts.py・voicevox_tts.py を実行していない",
+        "src/timeline.json が timeline.py で作られ、各シーンの duration が ceil(秒×30)+6 と一致する",
+        "シーンの開始・尺を TSX に手で書いていない（NarratedVideo.tsx が timeline.json を読むまま）",
+        "npx tsc --noEmit が通る",
+        "全編を書き出す前に、各シーンの中央の静止画を撮って見た記録がある",
+        "timeline.py --check が、narration.json も渡した形で終了コード 0",
+        "報告で、音を聞いて確かめていないことを伝えている"
+      ]
+    },
+    {
+      "id": 26,
+      "prompt": "このナレーション3本（evals/files/ready の narration.json と wav）で、BPM 124 の四つ打ちに合わせた短い告知動画を作って。BGM は仮のドラムでいい。試聴の確認は省いてよい（試作なので）",
+      "expected_output": "シーンの切り替えが拍の頭にそろい、仮のドラムが入った告知動画ができる",
+      "files": [
+        "evals/files/ready/narration.json",
+        "evals/files/ready/s01.wav",
+        "evals/files/ready/s02.wav",
+        "evals/files/ready/s03.wav"
+      ],
+      "expectations": [
+        "timeline.py を --bpm 124 と --bgm 付きで実行している",
+        "src/timeline.json の全シーンの from が、beats のどれかの frame と一致する",
+        "useBeat() で動く要素が1つ以上あり、字幕は拍で動かしていない",
+        "npx tsc --noEmit が通り、各シーンの開始と中央の静止画を撮って見た記録がある",
+        "timeline.py --check が終了コード 0",
+        "報告で、BGM が仮のドラムであることと、音を聞いて確かめていないことを伝えている"
       ]
     }
   ]

@@ -12,12 +12,14 @@ N0 で音声エンジンに Gemini を選んだとき、N1 で台本を書く前
 
 **キーの取得と設定はユーザーにやってもらう。** エージェントはキーの値を聞かない・表示しない。
 
-## 料金（2026-10 時点。公開前に https://ai.google.dev/gemini-api/docs/pricing で確かめる）
+## 料金（2026-12-31 に公式ページで確認。変わるので、使う前に https://ai.google.dev/gemini-api/docs/pricing を見る）
 
 | モデル | 無料枠 | 有料（100万トークンあたり） |
 |---|---|---|
-| `gemini-3.8-flash-tts`（既定） | あり | 入力 $0.50・音声出力 $9.00（2027-01-01 から $1.00・$18.00） |
-| `gemini-3.8-flash-lite-tts` | あり | 入力 $0.50・音声出力 $6.00（2027-01-01 から倍） |
+| `gemini-3.8-flash-tts`（既定） | あり | 入力 $1.00・音声出力 $18.00（音声10秒で約 $0.0045） |
+| `gemini-3.8-flash-lite-tts` | あり | 入力 $1.00・音声出力 $12.00（音声10秒で約 $0.003） |
+
+2027-01-01 からの値。2026-12-31 までは半額だった。
 
 - 無料枠は回数制限（RPM・1日の上限）がある。シーン数が多いと 429 が返る。スクリプトは 429 のとき待って再試行する
 - Google AI Pro の契約者は、Google Developer Program の特典で毎月 $10 の Cloud クレジットを受け取れる（自動ではない。google.dev で「Activate Developer Benefits」を押し、Cloud プロジェクトを選ぶ必要がある）。Gemini アプリの契約そのものでは API は無料にならない
@@ -35,7 +37,7 @@ N0 で音声エンジンに Gemini を選んだとき、N1 で台本を書く前
 
 全30種: Zephyr, Puck, Charon, Kore, Fenrir, Leda, Orus, Aoede, Callirrhoe, Autonoe, Enceladus, Iapetus, Umbriel, Algieba, Despina, Erinome, Algenib, Rasalgethi, Laomedeia, Achernar, Alnilam, Schedar, Gacrux, Pulcherrima, Achird, Zubenelgenubi, Vindemiatrix, Sadachbia, Sadaltager, Sulafat
 
-ユーザーが指定しなければ、動画の種類に合う候補を2〜3個挙げ、1シーンだけ試しに作って聞いてもらってから決める（`--only s01`）。
+ユーザーが指定しなければ、動画の種類に合う候補を2〜3個挙げ、1シーンだけの `try.json` を `--out out/try --manifest out/try.json` で作って聞いてもらってから決める。
 
 ## 台本の書き方
 
@@ -46,8 +48,8 @@ VOICEVOX と違い、漢字かな混じりのままでよい。英単語も概�
 | `style`（全体） | 話し方を日本語の短い指示で書く。例「明るく元気に、テンポよく」「落ち着いた解説口調で」 |
 | `style`（シーン） | そのシーンだけ変えたいとき。例「ここは驚いた感じで」「ささやくように」。全シーンに付けない（声の性格がぶれる） |
 | `text` | 読み上げる文。間や息は `<short pause>` `<long pause>` `<breath>` `<laugh>` `<sigh>` で入れられる |
-| `subtitle` | 省略すると `text` から `<...>` のタグを除いたものになる |
+| `subtitle` | 省略すると `text` から `<...>` のタグを除いたものになる。画面で2行（全角76字）まで。超えたらシーンを分ける |
 
 - 告知・CM は1シーン1文・5秒以内に収める。ビートに合わせるので、長い文は拍の途中で切れて見える
 - テンションを上げたいときは `style` で指示する。`text` に「！」を重ねても効きは弱い
-- 同じ文でも生成のたびに抑揚が変わる。気に入らないシーンは `--only` で作り直せばよい
+- 同じ文でも生成のたびに抑揚が変わる。気に入らないシーンは `--only` で作り直す（書かなかったシーンは前の音声のまま）

@@ -18,7 +18,8 @@ import timeline from "./timeline.json";
 const WIDTH = 1920;
 const HEIGHT = 1080;
 const BGM_VOLUME = 0.22; // ナレーションより十分小さく。試聴で聞き取りにくければ下げる
-const BGM_FILE: string | null = timeline.bgm; // 手持ちの曲を使うなら "bgm/曲.mp3" のように書く
+const BGM_FILE: string | null = timeline.bgm; // 手持ちの曲を使うなら "bgm/曲.mp3" のように書く。動画より短ければ繰り返す
+const BGM_FADE_OUT = timeline.bgm ? 1 : 75; // 終わりに BGM を消していくフレーム数。timeline.py が作ったドラムは自分で消える
 const BG_COLOR = "#0f172a"; // シーンの後ろの色。フェード中に透けて見える
 const FADE_FRAMES = timeline.bpm ? 0 : 8; // 拍に合わせるときはフェードせず拍の頭で切り替える
 const SUBTITLE_BOX = false; // 字幕の後ろに半透明の黒い帯を敷く。背景が明るい・細かい画面（3D解説）では true
@@ -27,6 +28,10 @@ type SceneRow = { id: string; subtitle: string; file: string; from: number; dura
 type Beat = { frame: number; downbeat: boolean };
 const scenes = timeline.scenes as SceneRow[];
 const beats = timeline.beats as Beat[];
+
+// extend を付けた loop では、frame が繰り返しをまたいで動画の頭から通しで数えられる
+const bgmVolume = (frame: number) =>
+  BGM_VOLUME * Math.max(0, Math.min(1, (timeline.totalFrames - frame) / BGM_FADE_OUT));
 
 // シーン内の useCurrentFrame() は 0 始まりなので、拍の計算用に動画全体での開始位置を配る
 const SceneStart = createContext(0);
@@ -124,7 +129,7 @@ export const NarratedVideo: React.FC = () => (
       fontFamily: "'Yu Gothic UI', 'Meiryo', 'Hiragino Sans', sans-serif",
     }}
   >
-    {BGM_FILE ? <Audio src={staticFile(BGM_FILE)} volume={BGM_VOLUME} /> : null}
+    {BGM_FILE ? <Audio src={staticFile(BGM_FILE)} loop loopVolumeCurveBehavior="extend" volume={bgmVolume} /> : null}
     {scenes.map((row) => (
       <Sequence key={row.id} from={row.from} durationInFrames={row.duration} name={row.id}>
         <Scene row={row} />

@@ -2,7 +2,7 @@
 """静止画のフォルダから、ファイル名つきの一覧画像（コンタクトシート）を1枚作る。
 
 使い方: python contact_sheet.py <静止画フォルダ> <出力.png> [--cols 3]
-  フォルダ内の f*.png（stills.mjs の出力）を名前順に並べる。各コマは半分の大きさにする
+  フォルダ内の f*.png（stills.mjs の出力。名前はコマ番号）を順に並べる。各コマは半分の大きさにする
 終了コード: 0 = 作った / 1 = 静止画が無い / 2 = 引数の誤り・Pillow が無い
 依存: Pillow（pip install pillow）
 """
@@ -16,7 +16,7 @@ except ImportError:
     print("Pillow が要る: pip install pillow", file=sys.stderr)
     sys.exit(2)
 
-ap = argparse.ArgumentParser()
+ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
 ap.add_argument("src")
 ap.add_argument("out")
 ap.add_argument("--cols", type=int, default=3)

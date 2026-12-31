@@ -1,0 +1,31 @@
+{
+  "credit": "",
+  "speaker": {
+    "engine": "gemini",
+    "voice": "Kore"
+  },
+  "scenes": [
+    {
+      "id": "s01",
+      "text": "テストがあると、直すのが怖くなくなります。",
+      "subtitle": "テストがあると、直すのが怖くなくなります。",
+      "file": "narration/s01.wav",
+      "seconds": 1.2
+    },
+    {
+      "id": "s02",
+      "text": "壊れた場所を、テストが教えてくれるからです。",
+      "subtitle": "壊れた場所を、テストが教えてくれるからです。",
+      "file": "narration/s02.wav",
+      "seconds": 1.4
+    },
+    {
+      "id": "s03",
+      "text": "まずは、いちばん直す関数から書いてみましょう。",
+      "subtitle": "まずは、いちばん直す関数から書いてみましょう。",
+      "file": "narration/s03.wav",
+      "seconds": 1.6
+    }
+  ],
+  "total_seconds": 4.2
+}

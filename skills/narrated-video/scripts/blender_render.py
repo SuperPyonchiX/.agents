@@ -22,6 +22,11 @@ import shutil
 import subprocess
 import sys
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from narration_io import rel_to_public  # noqa: E402
+
+FRAMES = "[0-9][0-9][0-9][0-9].png"  # 書き出す連番だけを指す。同じフォルダにある挿絵などには触れない
+
 for _stream in (sys.stdout, sys.stderr):
     if hasattr(_stream, "reconfigure"):
         _stream.reconfigure(encoding="utf-8", errors="replace")
@@ -46,14 +51,8 @@ def find_blender(explicit):
     return sorted(hits)[-1] if hits else None  # 版数の新しいものを優先
 
 
-def rel_to_public(path):
-    norm = os.path.abspath(path).replace("\\", "/")
-    i = norm.rfind("/public/")
-    return norm[i + len("/public/"):] if i >= 0 else os.path.basename(norm)
-
-
 def main():
-    p = argparse.ArgumentParser()
+    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("scene", nargs="?")
     p.add_argument("--find", action="store_true")
     p.add_argument("--blender")
@@ -64,10 +63,7 @@ def main():
     p.add_argument("--height", type=int, default=1080)
     p.add_argument("--timeout", type=int, default=900)
     p.add_argument("--set", action="append", default=[])
-    try:
-        a = p.parse_args()
-    except SystemExit:
-        return 2
+    a = p.parse_args()
 
     exe = find_blender(a.blender)
     if not exe:
@@ -85,7 +81,7 @@ def main():
 
     out = os.path.abspath(a.out)
     os.makedirs(out, exist_ok=True)
-    for old in glob.glob(os.path.join(out, "*.png")):
+    for old in glob.glob(os.path.join(out, FRAMES)):
         os.remove(old)
     cmd = [exe, "-b", "--factory-startup", "-P", os.path.abspath(a.scene), "--",
            "--out", out, "--frames", str(a.frames), "--fps", str(a.fps),
@@ -99,7 +95,7 @@ def main():
         print(f"ERROR  {a.timeout} 秒で終わらなかった。--frames か解像度を下げる、サンプル数を減らす")
         return 3
     log = (r.stdout or "") + (r.stderr or "")
-    pngs = sorted(glob.glob(os.path.join(out, "*.png")))
+    pngs = sorted(glob.glob(os.path.join(out, FRAMES)))
     if r.returncode != 0 or len(pngs) != a.frames or "Traceback" in log:
         tail = "\n".join(log.strip().splitlines()[-25:])
         print(f"ERROR  レンダリング失敗（終了コード {r.returncode}、{len(pngs)}/{a.frames} 枚）\n{tail}")

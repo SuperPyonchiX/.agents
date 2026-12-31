@@ -15,13 +15,18 @@ scenes.json の形:
     "pauseAfter": 0.3,               # 任意。各シーンの後ろに足す無音の秒数（既定 0.3）
     "scenes": [ {"id": "s01", "text": "読み上げる文（<short pause> などのタグ可）",
                  "subtitle": "字幕に出す文（任意。省略時は text からタグを除いたもの）",
-                 "style": "ここだけ驚いた感じで（任意。共通の style を上書き）"}, ... ]
+                 "style": "ここだけ驚いた感じで（任意。共通の style を上書き）",
+                 "voice": "Kore（任意。このシーンだけ別の声にする）"}, ... ]
   }
 
 出力:
-  <out>/<id>.wav    シーンごとの音声（24kHz・モノラル・16bit）
+  <out>/<id>.wav    シーンごとの音声（24kHz・モノラル・16bit）。声・話し方・文が前回と同じシーンは使い回す
   <manifest>        {"credit": "", "speaker": {"engine": "gemini", "model", "voice"},
                      "scenes": [{"id", "text", "subtitle", "file", "seconds"}], "total_seconds": ..}
+
+--only に書いたシーンは、前回と同じでも作り直す（抑揚が気に入らないとき）。
+途中で失敗しても、作れたシーンは <out>/_done.json に控えてあるので、同じコマンドで続きから作れる。
+時間切れ・切断・429・5xx は待って再試行する。
 
 API キーは環境変数 GEMINI_API_KEY（無ければ GOOGLE_API_KEY）から読む。台本の文章は Google に送られる。
 
@@ -30,6 +35,7 @@ API キーは環境変数 GEMINI_API_KEY（無ければ GOOGLE_API_KEY）から�
 """
 import argparse
 import base64
+import http.client
 import io
 import json
 import os
@@ -39,6 +45,10 @@ import time
 import urllib.error
 import urllib.request
 import wave
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import narration_io  # noqa: E402
+from narration_io import SynthError  # noqa: E402
 
 for _stream in (sys.stdout, sys.stderr):
     if hasattr(_stream, "reconfigure"):
@@ -53,10 +63,6 @@ class AuthError(Exception):
     pass
 
 
-class SynthError(Exception):
-    pass
-
-
 def request(key, model, voice, text, style, retries=4):
     content = {"type": "text", "text": text}
     if style:
@@ -67,27 +73,26 @@ def request(key, model, voice, text, style, retries=4):
         "response_format": {"type": "audio"},
         "generation_config": {"speech_config": [{"voice": voice}]},
     }
-    data = json.dumps(body).encode("utf-8")
+    req = urllib.request.Request(ENDPOINT, data=json.dumps(body).encode("utf-8"), method="POST", headers={
+        "x-goog-api-key": key, "Content-Type": "application/json"})
     wait = 5
     for attempt in range(retries + 1):
-        req = urllib.request.Request(ENDPOINT, data=data, method="POST", headers={
-            "x-goog-api-key": key, "Content-Type": "application/json"})
         try:
             with urllib.request.urlopen(req, timeout=300) as r:
                 return json.loads(r.read())
         except urllib.error.HTTPError as e:
-            detail = e.read().decode("utf-8", "replace")[:500]
-            if e.code in (401, 403):
-                raise AuthError(f"HTTP {e.code}: {detail}")
-            if e.code in (429, 500, 503) and attempt < retries:
-                print(f"WAIT   HTTP {e.code}。{wait} 秒待って再試行する")
-                time.sleep(wait)
-                wait *= 2
-                continue
-            raise SynthError(f"HTTP {e.code}: {detail}")
-        except urllib.error.URLError as e:
-            raise SynthError(str(e))
-    raise SynthError("再試行の上限に達した")
+            reason, detail = f"HTTP {e.code}", e.read().decode("utf-8", "replace")[:500]
+            if e.code in (401, 403) or "API key not valid" in detail:
+                raise AuthError(f"{reason}: {detail}")
+            if e.code not in (429, 500, 502, 503, 504):
+                raise SynthError(f"{reason}: {detail}")
+        except (OSError, http.client.HTTPException, ValueError) as e:  # 時間切れ・切断・途中で切れた応答
+            reason, detail = type(e).__name__, str(e)
+        if attempt < retries:
+            print(f"WAIT   {reason}。{wait} 秒待って再試行する")
+            time.sleep(wait)
+            wait *= 2
+    raise SynthError(f"{retries + 1} 回試しても通らない。{reason}: {detail}")
 
 
 def extract_audio(resp):
@@ -107,92 +112,55 @@ def extract_audio(resp):
     return raw, int(audio.get("sample_rate") or RATE), 1, 2  # ヘッダなしの L16
 
 
-def write_wav(path, pcm, rate, channels, width, pause):
-    pad = b"\x00" * (int(rate * pause) * channels * width)
-    with wave.open(path, "wb") as w:
+def to_wav(pcm, rate, channels, width, pause):
+    out = io.BytesIO()
+    with wave.open(out, "wb") as w:
         w.setnchannels(channels)
         w.setsampwidth(width)
         w.setframerate(rate)
-        w.writeframes(pcm + pad)
-    return (len(pcm) + len(pad)) / float(rate * channels * width)
-
-
-def rel_to_public(path):
-    norm = os.path.abspath(path).replace("\\", "/")
-    marker = "/public/"
-    i = norm.rfind(marker)
-    return norm[i + len(marker):] if i >= 0 else os.path.basename(norm)
+        w.writeframes(pcm + b"\x00" * (int(rate * pause) * channels * width))
+    return out.getvalue()
 
 
 def main():
-    p = argparse.ArgumentParser()
+    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("scenes")
     p.add_argument("--out", required=True)
     p.add_argument("--manifest", required=True)
     p.add_argument("--only")
     p.add_argument("--model", default="gemini-3.8-flash-tts")
-    try:
-        a = p.parse_args()
-    except SystemExit:
-        return 2
+    a = p.parse_args()
 
     key = os.environ.get("GEMINI_API_KEY") or os.environ.get("GOOGLE_API_KEY")
     if not key:
         print("ERROR  環境変数 GEMINI_API_KEY が無い。references/gemini-tts.md の「API キー」に従って設定する")
         return 1
     try:
-        cfg = json.load(open(a.scenes, encoding="utf-8"))
+        cfg, only = narration_io.load_scenes(a.scenes, a.only)
         voice = str(cfg["voice"])
-        scenes = cfg["scenes"]
-        ids = [s["id"] for s in scenes]
-        assert all(str(s.get("text", "")).strip() for s in scenes), "text が空のシーンがある"
-        assert len(ids) == len(set(ids)), "id が重複している"
-    except (OSError, ValueError, KeyError, TypeError, AssertionError) as e:
-        print(f"ERROR  scenes.json が読めない: {e}")
+        pause = float(cfg.get("pauseAfter", 0.3))
+    except (ValueError, KeyError, TypeError) as e:
+        print(f"ERROR  scenes.json が読めない: {type(e).__name__}: {e}")
         return 2
-    pause = float(cfg.get("pauseAfter", 0.3))
-    common_style = cfg.get("style", "")
 
-    only = set(a.only.split(",")) if a.only else None
-    if only and not only <= set(ids):
-        print(f"ERROR  --only に scenes.json に無い id がある: {sorted(only - set(ids))}")
-        return 2
-    old = {}
-    if only and os.path.isfile(a.manifest):
-        old = {s["id"]: s for s in json.load(open(a.manifest, encoding="utf-8")).get("scenes", [])}
+    def recipe(s):
+        return ["gemini", a.model, s.get("voice", voice), s.get("style") or cfg.get("style", ""), pause, s["text"]]
 
-    os.makedirs(a.out, exist_ok=True)
-    rows = []
-    for s in scenes:
-        subtitle = s.get("subtitle") or re.sub(r"\s+", " ", TAG.sub("", s["text"])).strip()
-        wav_path = os.path.join(a.out, f"{s['id']}.wav")
-        if only is not None and s["id"] not in only and s["id"] in old and os.path.isfile(wav_path):
-            rows.append(dict(old[s["id"]], subtitle=subtitle))
-            continue
-        style = s.get("style") or common_style
-        try:
-            pcm, rate, ch, width = extract_audio(request(key, a.model, s.get("voice", voice), s["text"], style))
-        except AuthError as e:
-            print(f"ERROR  認証に失敗（API キーを確かめる）: {e}")
-            return 1
-        except SynthError as e:
-            print(f"ERROR  {s['id']} の合成に失敗: {e}")
-            return 3
-        sec = round(write_wav(wav_path, pcm, rate, ch, width, pause), 3)
-        rows.append({"id": s["id"], "text": s["text"], "subtitle": subtitle,
-                     "file": rel_to_public(wav_path), "seconds": sec})
-        print(f"OK     {s['id']}  {sec:6.2f} 秒  {s['text'][:30]}")
+    def synth(s):
+        _, model, name, style, _, text = recipe(s)
+        return to_wav(*extract_audio(request(key, model, name, text, style)), pause)
 
-    manifest = {
-        "credit": "",
-        "speaker": {"engine": "gemini", "model": a.model, "voice": voice},
-        "scenes": rows,
-        "total_seconds": round(sum(r["seconds"] for r in rows), 3),
-    }
-    os.makedirs(os.path.dirname(os.path.abspath(a.manifest)), exist_ok=True)
-    with open(a.manifest, "w", encoding="utf-8", newline="\n") as f:
-        json.dump(manifest, f, ensure_ascii=False, indent=2)
-    print(f"合計 {manifest['total_seconds']:.2f} 秒 / {len(rows)} シーン / モデル {a.model} / ボイス {voice}")
+    try:
+        made = narration_io.make(
+            cfg["scenes"], only, a.out, a.manifest, "", {"engine": "gemini", "model": a.model, "voice": voice}, recipe, synth,
+            lambda s: s.get("subtitle") or re.sub(r"\s+", " ", TAG.sub("", s["text"])).strip())
+    except AuthError as e:
+        print(f"ERROR  認証に失敗（API キーを確かめる）: {e}")
+        return 1
+    except SynthError as e:
+        print(f"ERROR  合成に失敗: {e}\n       作れたシーンは残っている。同じコマンドで続きから作る")
+        return 3
+    print(f"合計 {made['total_seconds']:.2f} 秒 / {len(made['scenes'])} シーン / モデル {a.model} / ボイス {voice}")
     return 0
 
 

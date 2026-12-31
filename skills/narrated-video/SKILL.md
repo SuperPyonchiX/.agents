@@ -78,11 +78,12 @@ python scripts/gemini_tts.py scenes.json --out public/narration --manifest src/n
 python scripts/voicevox_tts.py scenes.json --out public/narration --manifest src/narration.json
 ```
 
-選んだエンジンの方だけを実行する。Gemini で話者を試すときは `--only s01` で1シーンだけ作って聞いてもらう。
+選んだエンジンの方だけを実行する。声・話し方・文が前回と同じシーンは使い回し、変えたシーンだけ作る。
+話者を試すときは、1シーンだけの `try.json` を書いて `--out out/try --manifest out/try.json` で作り、聞いてもらう。
 
 **完了条件**: 終了コード 0 で、全シーンの秒数が標準出力に出たこと。
 
-**戻り条件**: 終了コード 1 は N0 の手順4に戻る。2 は `scenes.json` を直す。3（合成失敗）は1回だけ再実行し、それでも 3 なら止まって報告する。
+**戻り条件**: 終了コード 1 は N0 の手順4に戻る。2 は `scenes.json` を直す。3（合成に失敗）は同じコマンドで続きから作る（作れたシーンは残っている）。それでも 3 なら止まって報告する。
 
 ### N2b: タイムライン
 
@@ -124,19 +125,16 @@ for シーン in 3D を使うシーン:
 ### N3〜N4: 組み立てと検証（最大3周）
 
 ```
-N3 (初回のみ): assets/templates/NarratedVideo.tsx を src/ にコピーし、Root.tsx で <NarratedComposition /> を登録する
+N3 (初回のみ): assets/templates/NarratedVideo.tsx を src/ に、assets/templates/stills.mjs をプロジェクト直下にコピーし、
+             Root.tsx で <NarratedComposition /> を登録する
              3D解説は N2c の前に下準備で済んでいる。挿絵を使うなら references/explainer-3d.md の「挿絵の重ね方」
 for 周回 in 1..3:
     N3: SCENE_VISUALS にシーンごとの画面を書く（remotion-best-practices に従う。
         3D は <BlenderClip>、拍に合わせる動きは useBeat()。references/beat-sync.md）
         npx tsc --noEmit → エラーなら直す
-        npx remotion render Narrated out/<名前>.mp4
-    N4: 映像の長さを測る
-          npx remotion ffprobe -v error -select_streams v:0 -show_entries stream=duration -of csv=p=0 out/<名前>.mp4
-        python scripts/timeline.py --check src/timeline.json --mp4-seconds <測った秒数>
-          終了コード 1 → 雛形の Composition が timeline.json 以外から尺を取っている。timeline.json に戻す
-        N2b の表の「中央」（告知・CM は「開始」も）のフレームごとに
-          npx remotion still Narrated out/<id>.png --frame=<番号> を実行し、画像を開いて確かめる
+    N4: N2b の表の「中央」（告知・CM は「開始」も）のフレームをまとめて撮り、一覧画像を開いて確かめる
+          node stills.mjs out/st <番号> <番号> ...
+          python scripts/contact_sheet.py out/st out/st.png
           - 字幕が画面の要素と重なっていないか、はみ出していないか
           - 画面がそのシーンの字幕の内容と合っているか
           - 3D の素材が欠けていないか、背景と自然につながっているか
@@ -147,6 +145,14 @@ for 周回 in 1..3:
     直す点だけを直す
 else:
     3周しても直す点が残る → 残った点を添えて現状を提示し、判断を仰ぐ
+
+書き出し（直す点が無くなってから1回。長い動画は数十分かかるのでバックグラウンドで）:
+    npx remotion render Narrated out/<名前>.mp4
+    映像の長さを測る
+      npx remotion ffprobe -v error -select_streams v:0 -show_entries stream=duration -of csv=p=0 out/<名前>.mp4
+    python scripts/timeline.py src/narration.json --check src/timeline.json --mp4-seconds <測った秒数>
+      終了コード 1 → 「今の narration.json から作ったものでない」なら N2b からやり直す。
+      長さのずれなら、雛形の Composition が timeline.json 以外から尺を取っている。timeline.json に戻す
 ```
 
 **完了条件**: `timeline.py --check` が終了コード 0、全シーンの静止画を目で見て直す点が無いこと。
@@ -155,7 +161,8 @@ else:
 
 1. MP4 を `reveal-file` スキルでエクスプローラーに表示し（無ければパスを伝える）、ユーザーに通しで聞いてもらう。
 2. 読み間違い・話し方・間・リズムのずれ・BGM の大きさ・内容の直しを、シーン id つきで受け取る。
-3. 直すものがあれば、該当シーンの `text`・`subtitle`・`style` を直して `--only s02,s05` で音声を作り直し、N2b からやり直す（尺が変わるため）。BGM の大きさだけなら雛形の `BGM_VOLUME` を変えて N3 のレンダリングからやり直す。
+3. 直すものがあれば、該当シーンの `text`・`subtitle`・`style` を直して N2 と同じコマンドを実行し（直したシーンだけ作られる。文を変えずに言い直させるシーンは `--only s02` を足す）、N2b からやり直す（尺が変わるため）。BGM の大きさだけなら雛形の `BGM_VOLUME` を変えて書き出しからやり直す。
+   戻ったときの N3〜N4 は新しく1周目から数える。試聴からの戻りは2回まで。超えたら残りを一覧にして相談する。
 
 **完了条件**: ユーザーから「このままでよい」の回答を得たこと。
 
@@ -165,8 +172,8 @@ MP4 のパスと全体の秒数を伝える。VOICEVOX ならクレジット表�
 
 ## ハマりどころ
 
-- `npx remotion add @remotion/three` だけでは `three` の型定義が入らず `tsc` が落ちる → `references/explainer-3d.md` の「組み立て」の手順1で `three`・`@react-three/fiber`・`@types/three` も入れる
-- 下準備で章が1つも無いと、`ExplainerKit.tsx` の `<mesh>` などが JSX の型に無いと言われて tsc が落ちた（fiber の型は fiber を import したときだけ読まれる）→ 雛形の ExplainerKit.tsx は `import type {} from "@react-three/fiber"` で型を読み込んでいる。古い写しを使っていたら1行足す
+- `npx remotion add @remotion/three` だけでは `three` の型定義が入らず `tsc` が落ちる → `references/explainer-3d.md` の「下準備」の手順1で `three`・`@react-three/fiber`・`@types/three` も入れる
+- `<mesh>` などが JSX の型に無いと言われて `tsc` が落ちる → `ExplainerKit.tsx` に `import type {} from "@react-three/fiber"` が残っているか見る（fiber の型は fiber を import したファイルがあるときだけ読まれる）
 - 章の世界が `<ThreeCanvas>` の中で `useChapter()` を呼ぶと、context が届かずレンダリングが止まる → 外で呼んで frame を props で渡す（ブリーフの「守ること」に書いてある）
 - agy の画像は作業フォルダではなく agy の会話フォルダに出る → `agy_task.py --images` で回収する。agy にコピーさせない
 - `agy_task.py --check` はモデルを1回呼ぶので、使うたびに agy の枠が減る → 準備では `--find` だけにし、サインイン切れは本番の呼び出しの終了コード 1 で知る
@@ -194,7 +201,7 @@ MP4 のパスと全体の秒数を伝える。VOICEVOX ならクレジット表�
 python scripts/gemini_tts.py <scenes.json> --out <public/narration> --manifest <src/narration.json> [--only id,id] [--model gemini-3.8-flash-tts]
 ```
 
-`voicevox_tts.py` と同じ形の `narration.json` を書く（`credit` は空）。429 などの一時的なエラーは待って再試行する。終了コードは 0（作った）/ 1（API キーが無い・認証失敗）/ 2（引数・入力の誤り）/ 3（合成に失敗）。
+`voicevox_tts.py` と同じ形の `narration.json` を書く（`credit` は空）。429・5xx・時間切れ・切断は待って再試行する。終了コードは 0（作った）/ 1（API キーが無い・認証失敗）/ 2（引数・入力の誤り）/ 3（合成に失敗）。
 
 `scripts/voicevox_tts.py` — N0（話者一覧）と N2・N5 で使う（VOICEVOX を選んだとき）。
 
@@ -203,17 +210,17 @@ python scripts/voicevox_tts.py --list-speakers [--host URL]
 python scripts/voicevox_tts.py <scenes.json> --out <public/narration> --manifest <src/narration.json> [--only id,id] [--host URL]
 ```
 
-シーンごとに wav を作り、長さを計って `narration.json`（`credit`・`speaker`・`scenes[]` の `id`・`text`・`subtitle`・`file`・`seconds`・`total_seconds`）に書く。終了コードは 0（作った）/ 1（エンジンに接続できない）/ 2（引数・入力の誤り）/ 3（合成に失敗）。
+シーンごとに wav を作り、長さを計って `narration.json`（`credit`・`speaker`・`scenes[]` の `id`・`text`・`subtitle`・`file`・`seconds`・`total_seconds`）に書く。前回と同じ内容のシーンは使い回し、`--only` に書いたシーンは必ず作り直す（`gemini_tts.py` も同じ。共通の処理は内部モジュール `narration_io.py`）。終了コードは 0（作った）/ 1（エンジンに接続できない）/ 2（引数・入力の誤り）/ 3（合成に失敗）。
 
 `scripts/timeline.py` — N2b（作る）と N4（確かめる）で使う。
 
 ```
 python scripts/timeline.py <src/narration.json> --out <src/timeline.json> [--fps 30] [--tail 6] [--credit auto|<フレーム数>]
                            [--bpm N [--snap beat|bar] [--beats-per-bar 4] [--pattern four|half|break] [--bgm public/bgm/beat.wav]]
-python scripts/timeline.py --check <src/timeline.json> --mp4-seconds <秒>
+python scripts/timeline.py <src/narration.json> --check <src/timeline.json> --mp4-seconds <秒>
 ```
 
-尺は `--bpm` なしなら `ceil(秒 × fps) + tail`、ありなら拍か小節の長さで切り上げる。`--credit auto` は `credit` が空なら 0。`--bgm` は指定の BPM・パターンでドラムを合成する。終了コードは 0（作った・ずれなし）/ 1（実測とずれている）/ 2（引数の誤り・入力が読めない）。
+尺は `--bpm` なしなら `ceil(秒 × fps) + tail`、ありなら拍か小節の長さで切り上げる。`--credit auto` は `credit` が空なら 0。`--bgm` は指定の BPM・パターンでドラムを合成する。終了コードは 0（作った・ずれなし）/ 1（動画の長さか、今の `narration.json` とずれている）/ 2（引数の誤り・入力が読めない）。
 
 `scripts/blender_render.py` — N0（`--find`）と N2c で使う。
 
@@ -224,13 +231,13 @@ python scripts/blender_render.py <scene.py> --out <public/3d/<id>> --frames N [-
 
 Blender を画面なしで起動してシーンスクリプトを実行し、連番 PNG が N 枚そろったかを確かめる。終了コードは 0（そろった）/ 1（Blender が見つからない）/ 2（引数の誤り）/ 3（異常終了・時間切れ・枚数不足。末尾のログを出す）。
 
-`scripts/contact_sheet.py` — 3D解説の N2c・N4 で、`stills.mjs` で撮った静止画を1枚の一覧画像にする。
+`scripts/contact_sheet.py` — N4（3D解説は N2c でも）で、`stills.mjs` で撮った静止画を1枚の一覧画像にする。
 
 ```
 python scripts/contact_sheet.py <静止画フォルダ> <出力.png> [--cols 3]
 ```
 
-終了コードは 0（作った）/ 1（静止画が無い）/ 2（引数の誤り・Pillow が無い）。
+終了コードは 0（作った）/ 1（静止画が無い）/ 2（引数の誤り・Pillow が無い。入れられなければ静止画を1枚ずつ開く）。
 
 `scripts/agy_task.py` — N0（`--find`）と N2c（3D解説の挿絵、指定があれば章の世界）で使う。
 
@@ -250,10 +257,10 @@ python scripts/agy_task.py --workdir <プロジェクト> --collect-only <会話
 | ファイル | 使うとき |
 |---|---|
 | `assets/templates/NarratedVideo.tsx` | N3 の初回にコピーする。シーンの並べ方・音声・BGM・字幕・クレジット・`useBeat()`・`BlenderClip` が入っている |
-| `assets/templates/ExplainerKit.tsx` | 3D解説の N3 の初回にコピーする。章の位置（`useChapter()`）・画面上の札・`chapterVisuals()`・3D の中の日本語の看板（`TextSign`）が入っている |
+| `assets/templates/ExplainerKit.tsx` | 3D解説の下準備でコピーする。章の位置（`useChapter()`）・画面上の札・`chapterVisuals()`・3D の中の日本語の看板（`TextSign`）が入っている |
 | `assets/templates/ChapterParts.tsx` | 3D解説で章を自分で書くとき、下準備で `src/chapters/common.tsx` にコピーする（カメラ・光・ロボット・出現の動き・挿絵の札） |
 | `assets/templates/ChapterPerson.tsx` | 3D解説で人が出る章を自分で書くとき、下準備で `src/chapters/person.tsx` にコピーする（コードだけで作る人。立つ・歩く・手を振る・指さす） |
-| `assets/templates/stills.mjs` | 3D解説の下準備でプロジェクト直下にコピーし、N2c・N4 で複数フレームの静止画をまとめて撮る（`node stills.mjs <出力フォルダ> <frame> ...`。コンポジション id は `Narrated`） |
+| `assets/templates/stills.mjs` | N3 の初回（3D解説は下準備）でプロジェクト直下にコピーし、N2c・N4 で複数フレームの静止画をまとめて撮る（`node stills.mjs <出力フォルダ> <frame> ...`。コンポジション id は `Narrated`） |
 | `assets/agy/chapter-brief.md` | 3D解説の N2c で章の世界を書くとき（自分で書くときは仕様として読む。agy に任せるときはブリーフとして埋める） |
 | `assets/agy/image-brief.md` | 3D解説の N2c で、挿絵をまとめて agy に頼むとき |
 | `references/explainer-3d.md` | N0 で3D解説を選んだとき、N1 で台本を書く前、N2c の前（下準備）、N3・N4 の前 |

@@ -179,6 +179,38 @@ def collect_images(conv_dir, since, want, wait, dest, workdir):
     return copied
 
 
+def restore_unexpected(workdir, before, originals, log_skip, expect, collected):
+    """頼んでいない変更を退避して元に戻す。agy が失敗・時間切れで終わったときも、結果を出す前に必ず通す"""
+    result = {"unexpected_changes": []}
+    after = snapshot(workdir, skip=log_skip)
+    # 頼んでいない変更は、agy の版を agy/rejected/<時刻>/ に退避して元に戻す（控えのある小さいファイルだけ）
+    rejected = workdir / "agy" / "rejected" / time.strftime("%Y%m%d-%H%M%S")
+    for rel, stat in sorted(after.items()):
+        if rel in expect or rel in collected or before.get(rel) == stat:
+            continue
+        p = workdir / rel
+        (rejected / rel).parent.mkdir(parents=True, exist_ok=True)
+        shutil.move(str(p), str(rejected / rel))
+        if rel in originals:
+            p.write_bytes(originals[rel])
+            note = "（元に戻した）"
+        elif rel not in before:
+            note = "（新規。退避した）"
+        else:
+            note = "（大きいので控えが無い。agy の版を退避した。元のファイルを用意し直す）"
+        result["unexpected_changes"].append(rel + note)
+    for rel in sorted(set(before) - set(after)):
+        if rel in originals:
+            (workdir / rel).parent.mkdir(parents=True, exist_ok=True)
+            (workdir / rel).write_bytes(originals[rel])
+            result["unexpected_changes"].append(rel + "（削除されていたので元に戻した）")
+        else:
+            result["unexpected_changes"].append(rel + "（削除された。控えが無い）")
+    if result["unexpected_changes"]:
+        result["rejected_dir"] = rejected.relative_to(workdir).as_posix()
+    return result
+
+
 def emit(result, code):
     print(json.dumps(result, ensure_ascii=False, indent=2))
     sys.exit(code)
@@ -291,14 +323,17 @@ def main():
         stamp = time.strftime("%Y%m%d-%H%M%S")
         (log / f"agy-{stamp}.out.json").write_text(out, encoding="utf-8")
         (log / f"agy-{stamp}.err.txt").write_text(err, encoding="utf-8")
+    expect = {Path(e).as_posix() for e in a.expect}
+    env = None if timed_out else parse_envelope(out)
+    if env is None or env.get("status") != "SUCCESS":
+        cleaned = restore_unexpected(workdir, before, originals, log_skip, expect, set())
     if timed_out:
-        emit({"status": "TIMEOUT", "timeout": a.timeout, "stderr_tail": err[-800:]}, 3)
+        emit({"status": "TIMEOUT", "timeout": a.timeout, "stderr_tail": err[-800:], **cleaned}, 3)
 
-    env = parse_envelope(out)
     if env is None:
         if looks_unauthenticated(out, err):
-            emit({"status": "NOT_SIGNED_IN", "stderr_tail": err[-800:]}, 1)
-        emit({"status": "UNPARSABLE_OUTPUT", "returncode": code, "stderr_tail": err[-800:]}, 3)
+            emit({"status": "NOT_SIGNED_IN", "stderr_tail": err[-800:], **cleaned}, 1)
+        emit({"status": "UNPARSABLE_OUTPUT", "returncode": code, "stderr_tail": err[-800:], **cleaned}, 3)
 
     result = {
         "status": env.get("status"),
@@ -313,6 +348,7 @@ def main():
     }
     if env.get("status") != "SUCCESS":
         result["error"] = env.get("error")
+        result.update(cleaned)
         if looks_unauthenticated(out, err, str(env.get("error") or "")):
             result["status"] = "NOT_SIGNED_IN"
             emit(result, 1)
@@ -324,7 +360,6 @@ def main():
         result["images_source"] = str(conv_dir)
 
     bad = False
-    expect = {Path(e).as_posix() for e in a.expect}
     for rel in sorted(expect):
         p = workdir / rel
         if not p.exists():
@@ -335,33 +370,8 @@ def main():
             bad = True
         else:
             result["expected"][rel] = "ok"
-    after = snapshot(workdir, skip=log_skip)
-    collected = set(result["images"])
-    # 頼んでいない変更は、agy の版を agy/rejected/<時刻>/ に退避して元に戻す（控えのある小さいファイルだけ）
-    rejected = workdir / "agy" / "rejected" / time.strftime("%Y%m%d-%H%M%S")
-    for rel, stat in sorted(after.items()):
-        if rel in expect or rel in collected or before.get(rel) == stat:
-            continue
-        p = workdir / rel
-        (rejected / rel).parent.mkdir(parents=True, exist_ok=True)
-        shutil.move(str(p), str(rejected / rel))
-        if rel in originals:
-            p.write_bytes(originals[rel])
-            note = "（元に戻した）"
-        elif rel not in before:
-            note = "（新規。退避した）"
-        else:
-            note = "（大きいので控えが無い。agy の版を退避した。元のファイルを用意し直す）"
-        result["unexpected_changes"].append(rel + note)
-    for rel in sorted(set(before) - set(after)):
-        if rel in originals:
-            (workdir / rel).parent.mkdir(parents=True, exist_ok=True)
-            (workdir / rel).write_bytes(originals[rel])
-            result["unexpected_changes"].append(rel + "（削除されていたので元に戻した）")
-        else:
-            result["unexpected_changes"].append(rel + "（削除された。控えが無い）")
+    result.update(restore_unexpected(workdir, before, originals, log_skip, expect, set(result["images"])))
     if result["unexpected_changes"]:
-        result["rejected_dir"] = rejected.relative_to(workdir).as_posix()
         bad = True
     if a.images and len(result["images"]) < a.images:
         bad = True

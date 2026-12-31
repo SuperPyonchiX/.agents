@@ -41,25 +41,25 @@ export const CameraRig: React.FC<{ frame: number; ks: CamKey[] }> = ({ frame, ks
   return null;
 };
 
-// 環境光・主光・主役の縁を照らす逆光
-export const Lights: React.FC<{ ambient?: number; key?: string; rim?: string; keyPos?: V3 }> = ({
+// 環境光・主光（keyColor・keyPos）・主役の縁を照らす逆光（rim）。暗い章は ambient を上げる
+export const Lights: React.FC<{ ambient?: number; keyColor?: string; rim?: string; keyPos?: V3 }> = ({
   ambient = 0.65,
-  key = "#ffffff",
+  keyColor = "#ffffff",
   rim = "#9be7ff",
   keyPos = [5, 8, 6],
 }) =>
   LOOK === "pbr" ? (
-    <Studio keyColor={key} rim={rim} keyPos={keyPos} />
+    <Studio ambient={ambient / 0.65} keyColor={keyColor} rim={rim} keyPos={keyPos} />
   ) : (
     <>
       <ambientLight intensity={ambient} />
-      <directionalLight position={keyPos} intensity={1.3} color={key} />
+      <directionalLight position={keyPos} intensity={1.3} color={keyColor} />
       <directionalLight position={[-4, 5, -8]} intensity={0.9} color={rim} />
     </>
   );
 
-// 影・部屋の映り込み（RoomEnvironment。素材のダウンロード不要）・ACES のトーンマッピング
-const Studio: React.FC<{ keyColor: string; rim: string; keyPos: V3 }> = ({ keyColor, rim, keyPos }) => {
+// 影・部屋の映り込み（RoomEnvironment。素材のダウンロード不要）・ACES のトーンマッピング。ambient は既定の強さに掛ける倍率
+const Studio: React.FC<{ ambient: number; keyColor: string; rim: string; keyPos: V3 }> = ({ ambient, keyColor, rim, keyPos }) => {
   const { gl, scene, camera } = useThree();
   const env = useMemo(() => {
     const pm = new THREE.PMREMGenerator(gl);
@@ -83,7 +83,7 @@ const Studio: React.FC<{ keyColor: string; rim: string; keyPos: V3 }> = ({ keyCo
     gl.toneMappingExposure = 0.8;
   }
   scene.environment = env;
-  scene.environmentIntensity = 0.3;
+  scene.environmentIntensity = 0.3 * ambient;
   // 影はカメラの注視点の近くに合わせる
   const look = new THREE.Vector3();
   camera.getWorldDirection(look);
@@ -111,7 +111,7 @@ const Studio: React.FC<{ keyColor: string; rim: string; keyPos: V3 }> = ({ keyCo
   });
   return (
     <>
-      <hemisphereLight args={["#f8fafc", "#475569", 0.15]} />
+      <hemisphereLight args={["#f8fafc", "#475569", 0.15 * ambient]} />
       <primitive object={sun} />
       <primitive object={sun.target} />
       <directionalLight position={[-4, 5, -8]} intensity={0.8} color={rim} />

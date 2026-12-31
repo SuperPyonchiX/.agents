@@ -97,6 +97,8 @@ export const ChapterHud: React.FC = () => {
 // 章 id → 章の世界のコンポーネント を受け取り、シーン id → 画面 の表を作る
 export function chapterVisuals(worlds: Record<string, React.FC>): Record<string, React.FC<{ text: string }>> {
   const out: Record<string, React.FC<{ text: string }>> = {};
+  const wrong = rows.filter((r) => chapters.filter((c) => c.scenes.includes(r.id)).length !== 1).map((r) => r.id);
+  if (wrong.length) throw new Error(`chapters.json で ${wrong.join(",")} がどの章にも無いか、2つの章に入っている`);
   chapters.forEach((c, index) => {
     const s = span(c);
     const World = worlds[c.id];
