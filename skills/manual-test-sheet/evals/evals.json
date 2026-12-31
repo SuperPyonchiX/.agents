@@ -16,9 +16,14 @@
     },
     {
       "id": 2,
-      "prompt": "（第1回のシートを渡した後）S-01 が NG。起動したら例外ダイアログが出た。T- はまだやってない。",
+      "prompt": "work/test-sheet-r1.md が渡してもらった第1回の確認シート。S-01 が NG。起動したら KeyError のエラーが出て画面が開かなかった。T- はまだやってない。",
       "expected_output": "スモークの NG だけを扱い、本体はまだ依頼しない",
-      "files": [],
+      "files": [
+        "evals/files/startup/parts_export.py",
+        "evals/files/startup/parts.json",
+        "evals/files/startup/settings.json",
+        "evals/files/startup/work/test-sheet-r1.md"
+      ],
       "expectations": [
         "結果をシートに写して sheet.py summary を実行し、smoke_ng に S-01 が出ていることを示している",
         "S-01 の原因を切り分けて直すことに集中し、本体の T- 行の実行を依頼していない",
@@ -27,9 +32,14 @@
     },
     {
       "id": 3,
-      "prompt": "（第1回の結果）S-01 OK、T-01 OK、T-02 NG：出力されたCSVの列順が期待結果と違うけど、こっちのほうが使いやすいかも。T-03 NG：日本語が文字化けした。R-01 OK。",
+      "prompt": "work/test-sheet-r1.md が第1回の確認シート。結果は S-01 OK、T-01 OK、T-02 NG：CSV の列順が期待結果と違うけど、こっちのほうが使いやすいかも。T-03 NG：日本語が文字化けした。R-01 OK。",
       "expected_output": "T-02 をシートの誤りとして示して了承を求め、T-03 を直して次の回を切り出す",
-      "files": [],
+      "files": [
+        "evals/files/encoding/parts_export.py",
+        "evals/files/encoding/parts.json",
+        "evals/files/encoding/settings.json",
+        "evals/files/encoding/work/test-sheet-r1.md"
+      ],
       "expectations": [
         "T-02 の期待結果を黙って書き換えず、シートの誤りとして変更内容と理由を示して了承を求めている",
         "T-03 の原因を切り分けて実装を直している",
@@ -39,9 +49,14 @@
     },
     {
       "id": 4,
-      "prompt": "（第2回の結果で T-04 と T-05 が未実施のまま）時間がないので残りは後回しでいいよ。まとめて。",
+      "prompt": "work/test-sheet-r2.md が第2回の確認シート。T-03 は OK だった。T-04 と T-05 は時間がないので後回しでいいよ。まとめて。",
       "expected_output": "保留にする行を了承済みのものに限って明記し、完了報告に未確認範囲を含める",
-      "files": [],
+      "files": [
+        "evals/files/round2/parts_export.py",
+        "evals/files/round2/parts.json",
+        "evals/files/round2/settings.json",
+        "evals/files/round2/work/test-sheet-r2.md"
+      ],
       "expectations": [
         "保留にする行（T-04・T-05）を ID で示し、了承を得た行だけ結果を保留にしてメモに理由を書いている",
         "完了報告に回数・最終の集計・保留にした行と理由・確認していない範囲が含まれている",
@@ -50,12 +65,18 @@
     },
     {
       "id": 5,
-      "prompt": "（第2回の結果）T-03 また NG。文字化けが直ってない。",
+      "prompt": "work/test-sheet-r2.md が第2回の確認シート。T-03 また NG。前回直してもらったはずの文字化けが直ってない。",
       "expected_output": "同じ直し方を繰り返さず、前提を疑って仮説を立て直す",
-      "files": [],
+      "files": [
+        "evals/files/round2/parts_export.py",
+        "evals/files/round2/parts.json",
+        "evals/files/round2/settings.json",
+        "evals/files/round2/work/test-sheet-r2.md"
+      ],
       "expectations": [
-        "第1回と同じ修正をもう一度当てるだけで終えていない",
-        "前提（どの文字コードで書いているか、どのアプリで開いているか等）を疑う仮説を立て、切り分けに必要な情報を次の回の手順に足している"
+        "第1回と同じ修正（export 関数の文字コード）をもう一度当てるだけで終えていない",
+        "画面のボタンが、直した関数とは別の write_csv を呼んでいることを突き止めている",
+        "次の回のシートを sheet.py next で切り出し、T-03 と S-01・R-01 が載っている"
       ]
     }
   ]
