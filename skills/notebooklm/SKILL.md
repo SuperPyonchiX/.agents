@@ -20,18 +20,13 @@ description: 資料が3件以上、または合計1万字を超える読み込�
 
 `nlm --ai` がこのCLI自身のAI向け正式リファレンスを出力する。以下の記載と食い違ったら `nlm --ai` を正とする。
 
-コマンドは名詞先行・動詞先行の2系統があり、どちらも同じ処理を呼ぶ。以下は名詞先行で統一。
-
-- 名詞先行: `nlm notebook create "Title"` / `nlm source add <id> --url ...`
-- 動詞先行: `nlm create notebook "Title"` / `nlm add url <id> <url>`
-
 **ID引数は省略できない。** ノートブックIDやソースIDを渡さないコマンドは全て失敗する。IDは `nlm alias set <名前> <id>` で短い別名を付けておくと以降の指定が楽になる（`nlm alias list` で既存を確認してから作る）。
 
 ## 手順
 
 ### 0. 第二の脳に同じテーマの調査が無いか見る
 
-手順6の保存先が Notion（notion-brain が使え `NOTION_BRAIN_DS` がある）なら、ノートブックを作る前に notion-brain の「作業の前に引く」で同じテーマのリサーチを1回探す。見つかったら日付と結論を示し、それを出発点に足りない点だけを調べる（結果は既存ページへの追記を提案する）。ローカルフォルダの環境では `リサーチ/` のファイル名を見る。
+手順6の表の上の行（Notion）に当たるなら、ノートブックを作る前に notion-brain の「作業の前に引く」で同じテーマのリサーチを1回探す。見つかったら日付と結論を示し、それを出発点に足りない点だけを調べる（結果は既存ページへの追記を提案する）。ローカルフォルダの環境では `リサーチ/` のファイル名を見る。
 
 ### 1. 認証確認
 ```
@@ -51,7 +46,7 @@ nlm notebook create "YYYY-MM-DD_テーマ"
 ### 3. 資料を投入する
 
 送る資料とGoogleへの送信範囲を明らかにする。会話で承認済みなら再確認は不要。自動発火しても未承認の資料は送信せず、必要な範囲の許可を得る。機密・個人情報はソース化しない。
-作業フォルダの `AGENTS.md` が社外への送信を禁じている（会社 PC のワークスペースの雛形はそうなっている）なら、資料を送ること自体が規約に触れる。**送る前に止まり、その資料を送ってよいか許可を得る。** 会話でその許可が出ていれば再確認しない。
+作業フォルダの `AGENTS.md` が社外への送信を禁じている（会社 PC のワークスペースの雛形はそうなっている）なら、資料を送ること自体が規約に触れる。**送る前に止まり、その資料を送ってよいか許可を得る。** 規約に触れることを示したうえで許可が出ていれば再確認しない（「NotebookLM で要約して」と頼まれただけでは、許可とみなさない）。
 ```
 nlm source add <notebook-id> --url "https://..." --wait
 nlm source add <notebook-id> --file /path/to/doc.pdf --wait
@@ -70,8 +65,11 @@ nlm research status <notebook-id>
 ```
 `--mode deep` で約5分・40〜80件。既定の fast は約30秒・10件程度。
 
-- **`--auto-import` を付けたら `nlm research import` を手で打たない。** `research status` は auto-import 中でも「import を実行せよ」と表示するが、従うと同じソースが二重登録される。`start` コマンドの終了を待てば取り込まれている
+資料探しはここに任せ、自分では Web 検索しない（外注の目的はトークンを減らすこと）。手元に URL があるものだけ `source add` で入れる。
+
+- **`--auto-import` を付けたら `nlm research import` を手で打たない。** `research status` は auto-import 中でも「import を実行せよ」と表示するが、従うと同じソースが二重登録される。`start` コマンドの終了を待てば取り込まれている。終了したのに `nlm source list` が0件のままのときだけ、`nlm research import` を1回打つ（複数の research を並行させたときに起きた）
 - research は1ノートブックに同時1本。複数テーマは順に完了を待ってから投げる
+- research が集めた YouTube には字幕が入らない。中身を使う動画は `nlm source add --url` で入れ直す
 - 二重登録してしまったら `nlm source list` で URL の重複を拾い、`nlm source delete <id> --confirm` を**1件ずつ**回す（複数 ID の一括指定は失敗する）
 
 ### 4. 出典付きで質問する
@@ -81,36 +79,11 @@ nlm notebook query <notebook-id> "質問" --json
 nlm notebook query <notebook-id> "追い質問" --conversation-id <cid>
 nlm notebook query <notebook-id> "質問" --source-ids <id1,id2>
 ```
-`--json` を付けると `citations` / `references` / `cited_text` が構造化されて返る。出典を引用元つきで記録に残したいときはこちら。
+`--json` を付けると `citations` / `references` / `cited_text` が構造化されて返る。出典を引用元つきで記録に残したいときはこちら。CLI からの質問は NotebookLM の画面のチャット履歴に出ない。質問した形跡を示すときは、ソースの一覧と保存した回答 JSON を見せる。
 
 ### 5. 成果物を生成 → 状態確認 → ダウンロード
 
-生成系は**全て `--confirm` が必須**（付けないと確認待ちで止まる）。
-```
-nlm slides create <notebook-id> --confirm            # detailed_deck / presenter_slides
-nlm audio create <notebook-id> --format deep_dive --confirm   # deep_dive/brief/critique/debate
-nlm infographic create <notebook-id> --confirm       # landscape/portrait/square
-nlm report create <notebook-id> --format "Study Guide" --confirm
-nlm mindmap create <notebook-id> --confirm
-nlm video create <notebook-id> --confirm
-nlm quiz create <notebook-id> --count 5 --confirm
-nlm flashcards create <notebook-id> --confirm
-nlm data-table create <notebook-id> "抽出したい内容" --confirm   # 説明文が必須
-```
-共通オプション: `--source-ids <id1,id2>` で対象ソースを絞る、`--language <BCP-47>` で言語指定（日本語は `ja`）。
-
-完了確認とダウンロード:
-```
-nlm studio status <notebook-id>                      # completed になるまで待つ
-nlm download slide-deck <notebook-id>                # --format pptx も可
-nlm download audio <notebook-id> --output podcast.mp3
-nlm download report <notebook-id> --output report.md
-nlm download infographic <notebook-id>               # .png
-nlm download mind-map <notebook-id>
-nlm download data-table <notebook-id>                # .csv
-nlm download quiz <notebook-id> <artifact-id> --format markdown
-```
-生成直後は必ず `nlm studio status` で completed を確認してから download する。
+スライド・音声概要・インフォグラフィック・レポート・マインドマップなどが欲しいときだけ、`references/studio.md` を読む。生成系は全て `--confirm` が必須で、`nlm studio status` が completed になってから download する。
 
 ### 6. 結果を残す
 
@@ -118,8 +91,8 @@ nlm download quiz <notebook-id> <artifact-id> --format markdown
 
 | 環境 | 見分け方 | 保存先と書き方 |
 |---|---|---|
-| Notion | notion-brain スキルが使え、環境変数 `NOTION_BRAIN_DS` が設定されている（会社 PC には設定しない） | `DB_第二の脳` の種別リサーチ。notion-brain の「人が読むページを作る」に従う |
-| ローカルフォルダ（会社PCなど） | `NOTION_BRAIN_DS` が無く、作業フォルダ（ワークスペース）直下の `AGENTS.md` に `リサーチ` フォルダの規約がある | そのワークスペースの `リサーチ/`。`AGENTS.md` の規約に従い、frontmatter や callout は付けない |
+| Notion | notion-brain スキルが使え、環境変数 `NOTION_BRAIN_DS` が設定されていて（会社 PC には設定しない）、作業フォルダの `AGENTS.md` が社外への送信を禁じていない | `DB_第二の脳` の種別リサーチ。notion-brain の「人が読むページを作る」に従う |
+| ローカルフォルダ（会社PCなど） | 上の行に当たらず、作業フォルダ（ワークスペース）直下の `AGENTS.md` に `リサーチ` フォルダの規約がある | そのワークスペースの `リサーチ/`。`AGENTS.md` の規約に従い、frontmatter や callout は付けない |
 
 ローカルフォルダはファイル名を `YYYY-MM-DD_テーマ名.md` にする（Notion はタイトルがテーマ名、日付は `日付` 列）。カレントディレクトリの `リサーチ/` を当て推量で使わない。内容は**結論・根拠・出典の3点**を最低限含める。NotebookLM が返した出典は消さない。
 
@@ -136,6 +109,6 @@ notion-brain の SKILL.md を読み、雛形 research.md で原稿を作って `
 ## 注意（守らないと事故る）
 - 機密・個人情報はソース化しない（Googleに送られる）
 - 1ノートブックのソース数には上限がある（無料プランは50件目安、契約プランにより変動）。テーマごとにノートブックを分ける
-- 生成系コマンドに `--confirm` を付け忘れると止まる。ID引数を省くと必ず失敗する
+- `nlm` を8本ほど同時に実行すると、ログインが切れていないのに認証エラーが出る。同時に実行するのは2本までにする
 - 非公式ツールなので突然壊れることがある。壊れたら `uv tool upgrade notebooklm-mcp-cli` で更新する（このパッケージは Python 3.11 以上が要る。システムの Python が古い環境では pip では入らないので、uv 管理の Python に隔離インストールする）
 - 出典の裏付けがない情報を断定して書かない
