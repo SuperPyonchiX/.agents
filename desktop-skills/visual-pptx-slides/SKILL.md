@@ -45,7 +45,7 @@ for 周回 in 1..3:
     python <SKILL_DIR>/scripts/check_deck.py out/deck.pptx --json check.json
         終了コード 2 → 検査不能。build_deck.py を直さず、原因（依存・theme）を解消して同じ周をやり直す
     python <SKILL_DIR>/scripts/render.py out/deck.pptx --out render --sheet
-        終了コード 0 → 目視レビューで不合格を列挙 / 1・2 → 「見た目未確認」
+        終了コード 0 → 目視レビューで不合格を列挙 / 1・2 → 「見た目未確認」 / 3 → 配置と色だけ見て、文字は「画像の文字は描けず未確認」
     log.md に「周回・sha256・ERROR/WARN 件数・目視の結果・直した箇所」を追記
     if ERROR 0 件 かつ 目視の不合格 0 件: break
     if 周回 == 3: break（直さずに止め、残りは未解決として報告）
@@ -129,7 +129,6 @@ slides-work/<deck名>/
 - 見た目（A・V）のレビューはサブエージェントに渡す。渡すのは `render/` の PNG と visual-checklist.md のパスだけにし、不合格を `s5-V3: …` の形で列挙させる（直させない。迷ったら「判断保留」＝不合格扱い）。サブエージェントが使えない環境では、他人のデッキをレビューする立場で自分で行う。
 - 中身（C）は自分で当てる。画像を作れなかったときも省かず、`diff_deck.py --dump out/deck.pptx` の文字を outline.md と素材に突き合わせる。
 - SVG も納品するときは、SVG をブラウザで描いた画像でも V1・V2・V4 を見る（撮り方は `references/environments.md`）。
-- 直すのは指摘のあったスライドだけ。
 
 ### 5. 納品する
 
@@ -149,9 +148,9 @@ U1. 入口を決める ──▶ U2. 手直しを取り込む ──▶ U3. 変�
                      diff_deck.py 最大3周                                         だけ直す         diff_deck.py --allow
 ```
 
-1. **U1.** 添付された build_deck.py・outline.md・手直し版を作業フォルダに置き、その有無で入口を決める。build_deck.py が無く pptx しか無ければ、`diff_deck.py --dump` で中身を書き出して手順1から作り直す（見た目の手直しは引き継がないと先に伝える）。このスキルで作っていない pptx は扱わない（冒頭の「デスクトップ版について」の任せ先）。
-2. **U2.** 手直し版があれば、build_deck.py から作り直した基準と手直し版を `diff_deck.py` で比べ、違いを build_deck.py に反映して作り直す。違いが 0 件（か、捨てると決めた分だけ）になるまで最大3周。build_deck.py で表せない手直しはまとめて1回ユーザーに聞く。済んだら `out/deck.pptx` を `out/deck.prev.pptx` に写す（手直し版が無いときも、作り直した deck.pptx を写す）。作り直しで「別名で残した」と出たら、その deck.kept-N.pptx を手直し版として比べる。
-3. **U3.** outline.md の変えるスライドを書き換え、「番号・変更・タイトル・要点帯（置くものだけ）」の一覧で承認を取る。依頼が文言や数値の差し替えだけで中身が決まっているときは、依頼をもって承認とする。
+1. **U1.** 添付された build_deck.py・outline.md・手直し版を作業フォルダに置き、その有無で入口を決める。pptx しか無ければ中身を書き出して作り直し（見た目の手直しは引き継がないと先に伝える）、このスキルで作っていない pptx は扱わない（冒頭の「デスクトップ版について」の任せ先）。
+2. **U2.** 手直し版（作り直しで「別名で残した」と出た deck.kept-N.pptx を含む）があれば、`diff_deck.py` の違いを build_deck.py に反映して作り直す。最大3周。build_deck.py で表せない手直しは、まとめて1回ユーザーに聞く。済んだら `out/deck.pptx` を `out/deck.prev.pptx` に写す（手直し版が無いときも写す）。
+3. **U3.** outline.md を書き換え、変えるスライドの一覧で承認を取る。文言や数値の差し替えだけなら、依頼をもって承認とする。
 4. 手順3〜4を、変えるスライドのブロックだけで行う。check_deck.py は全スライドに流す。
 5. **U4.** `diff_deck.py out/deck.prev.pptx out/deck.pptx --allow <変えた番号>` が終了コード 0 になることを確かめる（変えていないスライドが変わっていない）。
 
@@ -160,7 +159,6 @@ U1. 入口を決める ──▶ U2. 手直しを取り込む ──▶ U3. 変�
 - 成功：ERROR 0 件、目視の不合格 0 件、納品物の sha256 が検査結果と一致。更新のときは、さらに U4 の diff_deck.py が終了コード 0。
 - 機械検査のみ合格：ERROR 0 件だが目視できなかった。
 - 検査不能：check_deck.py が終了コード 2。原因を解消できなければ止まって伝える。
-- 上限は3周。同じ指摘が2周続いたら方針を変える。
 - 止まって確認する：素材が無いとき、承認前、python-pptx が無いとき、スキルのフォルダが見つからないとき、求められた図が部品で組んでも1枚に収まらないとき、手直し版がどの build_deck.py から作られたか分からないとき、U2 が3周で取り込み切れないとき。
 
 ## ハマりどころ
@@ -180,11 +178,6 @@ U1. 入口を決める ──▶ U2. 手直しを取り込む ──▶ U3. 変�
 | `references/visual-checklist.md` | 手順4の毎周 |
 | `references/environments.md` | 環境ごとの違い（claude.ai・ChatGPT・Gemini・M365）、SVG で貼るとき |
 | `references/update-deck.md` | 既存デッキを更新するとき（U1 の前に毎回。違いの種類ごとの取り込み方） |
-| `assets/templates/outline_navy.md` ・ `build_deck_navy.py` | 手順2・3でコピーして使う |
-| `assets/examples/navy_diagram_deck.py` | 型 J〜S・コード抜粋の完成例（PPTX と SVG を両方出す。例は架空） |
-| `assets/examples/navy_genai_deck.py` | 型 A〜I の完成例（生成AI活用の説明。表紙込み32枚） |
-| `assets/examples/navy_mechanism_deck.py` | 仕組みごとに図の形を考えた完成例（Transformer のしくみ。表紙込み19枚） |
-| `assets/themes/navy.json` | 配色・フォントを確かめる・変えるとき |
 
 ## スクリプト
 
@@ -197,9 +190,18 @@ python <SKILL_DIR>/scripts/check_deck.py out/deck.pptx [--json check.json]
 python <SKILL_DIR>/scripts/render.py out/deck.pptx --out render [--dpi 80] [--sheet]
 python <SKILL_DIR>/scripts/diff_deck.py 基準.pptx 比べる.pptx [--src build_deck.py] [--extract added] [--json diff.json] [--tol 0.02] [--allow 3,5] [--allow-deleted 4]
 python <SKILL_DIR>/scripts/diff_deck.py --dump 受け取った.pptx [--out from_pptx.md]
-python <SKILL_DIR>/assets/examples/navy_diagram_deck.py   # 見本の生成（改修時の回帰確認にも使う。作業フォルダで実行）
 ```
 
-check_fonts.py：theme のフォントがこの環境で描けるかを調べる（0 = exact、1 = substitute、2 = none。fontconfig が無いときも 2）。和文フォントが1つも無ければ、先に ja_font.py が同梱の Noto Sans JP（`assets/fonts/`。JIS 第1・第2水準に絞った版、SIL OFL 1.1 は `assets/fonts/NotoSansJP-OFL.txt`、収録字は `NotoSansJP-Regular-subset.chars.txt`）を `~/.local/share/fonts/` に入れる。M365 が .ttf を受け付けないので base64 のテキスト（`NotoSansJP-Regular-subset.ttf.b64.txt`）で持つ。ja_font.py：0 = 和文フォントあり、1 = 同梱フォントに無い字がある、2 = 和文フォントなし。check_deck.py：文字のはみ出し・線や箱との重なり・くっつき・読みにくい改行・箱を通り抜ける線・余白やスライドの外・小さすぎる文字・タイトル2行・文字過多・theme 外の色と、シーケンス図（型S）の行ずれ・注釈列への食い込みを判定する（0 = ERROR なし、1 = ERROR あり、2 = 検査不能）。render.py：スライドごとの PNG と一覧、方式と sha256 を記録した render.json を作る。和文フォントが用意できなければ render.json の font_substitution が `no-ja-font` になり WARN を出す。描いた画像は文字の入った図形ごとに画素を数え、半分以上で文字が描かれていなければ終了コード 3（NO_TEXT。画像で文字を目視せず「画像の文字は描けず未確認」と報告する）、一部だけなら WARN の TEXT_FAINT（その図形を画像で確かめる）（0 = 成功、1 = 入力の pptx が無い・変換手段はあったがすべて失敗、2 = 変換手段なし・`--sheet` で Pillow なし・引数の誤り）。diff_deck.py：2つの pptx をスライド（タイトルで対応づけ）と図形（名前で対応づけ）ごとに比べ、文字・ノート・位置・大きさ・色・書式・画像・リンク・線・重なり順・背景・図形とスライドの増減と並べ替えを出す。`--src` で変更前の文字が書かれた build_deck.py の行番号を、`--extract` で足された画像を書き出す。ページ番号は比べない（0 = 違いなし、1 = 違いあり、`--allow` を付けたときは許したスライドの外に違いがあれば 1、2 = 実行できない）。`--dump` は比べずに中身を Markdown にする（0 = 書き出した、2 = 読めない）。
+| 終了コード | 0 | 1 | 2 | 3 |
+|---|---|---|---|---|
+| check_fonts.py | exact | substitute | none（fontconfig が無いときも） | — |
+| ja_font.py | 和文フォントあり | 同梱フォントに無い字がある | 和文フォントなし | — |
+| check_deck.py | ERROR なし | ERROR あり | 検査不能 | — |
+| render.py | 成功 | pptx が無い・変換に失敗 | 変換手段なし・`--sheet` で Pillow なし・引数の誤り | 文字の入った図形の半分以上で文字が描かれていない（NO_TEXT） |
+| diff_deck.py | 違いなし（`--allow` 付きは、許したスライドの外に違いなし） | 違いあり（同じく、外に違いあり） | 実行できない | — |
 
-`navy_parts.py` は枠（`setup` `cover` `frame` `finish` と型 A〜I の部品）、`diagram_core.py` は図（`Canvas` に描いて `to_pptx(slide)` / `to_svg()`）。`slidekit.py` は両者の土台（python-pptx の薄い包み・theme の読み込み・図形の命名）で、`frame()` の戻り値はその Slide。数値のグラフ（`bar_ranking` `column_compare` `gantt` `matrix`）だけはここの関数を直接呼ぶ（引数は各関数の docstring）。`textmetrics.py`（字幅表 `assets/fontmetrics.json` で折り返しを計算し、読みにくい改行を直す）と `layout_check.py`（重なりの判定）は内部で使う。どれも import して使い、直接は実行しない。
+- 和文フォントが1つも無ければ、check_fonts.py と render.py が同梱の Noto Sans JP（`assets/fonts/`。JIS 第1・第2水準に絞った版。SIL OFL 1.1 は `assets/fonts/NotoSansJP-OFL.txt`、収録字は `NotoSansJP-Regular-subset.chars.txt`）を `~/.local/share/fonts/` に入れてから進む。M365 が .ttf を受け付けないので base64 のテキスト（`NotoSansJP-Regular-subset.ttf.b64.txt`）で持つ。
+- render.py が 3 を返したら、画像で文字を目視せず「画像の文字は描けず未確認」と報告する。WARN の TEXT_FAINT は、その図形を画像で確かめる。`no-ja-font` は和文フォントを用意できなかったという意味。
+- 見ている項目と指摘コードの意味は、check_deck.py と diff_deck.py の先頭の説明にある。
+
+`navy_parts.py`（枠と型 A〜I）・`diagram_core.py`（図と型 J〜S）・`slidekit.py`（土台と数値のグラフ。`bar_ranking` などの引数は各関数の docstring）・`textmetrics.py`（字幅表 `assets/fontmetrics.json`）・`layout_check.py` は import して使い、直接は実行しない。
