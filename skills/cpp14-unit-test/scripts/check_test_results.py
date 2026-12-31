@@ -4,6 +4,9 @@
     python check_test_results.py --design <test-design.md> --log <ログ>
         --tests <テストソースまたはディレクトリ ...>
 
+観点表のIDが1件も実行されていない・FAILED・SKIPPED・DISABLED_・GTEST_SKIP()・アサーションの無いテストを不合格にする。
+観点表に無い UT_ のテストは警告にする。ログは UTF-8 と UTF-16 を読む。
+
 終了コード
     0  全観点を実行し成功、テスト本体にアサーションあり
     1  不合格あり

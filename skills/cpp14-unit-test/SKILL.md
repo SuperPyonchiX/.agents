@@ -7,7 +7,7 @@ description: 組込みC++14の単体テストをGoogleTestで作る。ヘッダ�
 
 既存の C++14 コードに、GoogleTest（gmock）の単体テストを毎回同じ順序・同じ完了条件で付けるスキル。
 
-勘所は3つ。(1) **期待値は Doxygen から決める。実装から決めない** — 実装を見て期待値を書くと、実装の誤りがそのまま合格になる。観点表は `extract_spec.py` がヘッダから抜いた仕様（spec.json）だけを根拠に起こす。(2) **観点表をテストの仕様書にする** — テスト名は観点表のテストIDと一致させ、`check_traceability.py` で @retval・@sideeffect・@pre の取りこぼしを機械的に見つける。(3) **落ちたテストを弱めて通さない** — 失敗は「実装の不具合」「テストの誤り」「仕様の曖昧さ」に分け、実装の不具合はユーザーに報告する。
+勘所は3つ。(1) **期待値は Doxygen から決める。実装から決めない** — 実装を見て期待値を書くと、実装の誤りがそのまま合格になる。観点表は `extract_spec.py` がヘッダから抜いた仕様（spec.json）と、ヘッダの定数だけを根拠に起こす。(2) **観点表をテストの仕様書にする** — テスト名は観点表のテストIDと一致させ、`check_traceability.py` で @retval・@sideeffect・@pre の取りこぼしを機械的に見つける。(3) **落ちたテストを弱めて通さない** — 失敗は「実装の不具合」「テストの誤り」「仕様の曖昧さ」に分け、実装の不具合はユーザーに報告する。
 
 Doxygen を書く工程（設計からの実装）は `nextdesign-cpp14-implementation` の担当。既存コードのレビューは `cpp14-code-review`、動作不良の原因究明は `cpp14-defect-analysis`。
 
@@ -25,14 +25,6 @@ graph TD
     T3 -.実装の不具合・仕様の曖昧さ.-> U
     T4 -.未通過の分岐が仕様に無い.-> T1
 ```
-
-| # | フェーズ | 入力 | 出力 |
-|---|---|---|---|
-| 0 | 範囲と環境の確定 | 依頼、リポジトリ | 対象ヘッダの一覧、ビルド・テスト・カバレッジの手段 |
-| 1 | 仕様の抽出と観点表 | 対象ヘッダ | `work/unit-test/spec.json`、`work/unit-test/test-design.md` |
-| 2 | テスト実装 | 観点表 | テストのソース、CMake の追記 |
-| 3 | 実行ループ | テスト | `work/unit-test/test-log.txt`、`work/unit-test/review-log.md` |
-| 4 | カバレッジ・突合・完了報告 | 全成果物 | 検査結果、完了報告 |
 
 作業ファイルは対象リポジトリの `work/unit-test/` に置く。**サイクルの単位はクラス**。対象が5クラスを超えるときは、クラスごとに T1〜T3 を回し、終わったクラスを `review-log.md` の冒頭に書いて再開の目印にする。
 
@@ -57,7 +49,9 @@ graph TD
 
 4. 依存の差し替え手段が無いクラス（ハードウェアのレジスタや自由関数を直接呼ぶ）は、リンク時の差し替え（テスト用の偽の `.cpp` をリンクする）を提案する。**製品コードの形を変える案（インタフェースの追加など）は、ユーザーの合意なしに入れない。**
 
-**完了条件**: 対象クラスの一覧と、上の表の全項目に値（または「取得しない」と理由）が入り、ユーザーの合意を得たこと。
+**完了条件**: 対象クラスの一覧と、上の表の全項目に値（または「取得しない」と理由）が入ったこと。依頼文とリポジトリから決まらない項目は、ユーザーに尋ねて決める（観点表だけの依頼なら、T1 で観点表を示すときに一緒に尋ねてよい）。
+
+CMake の設定だけを頼まれたときは、この表のビルドと GoogleTest の行を埋めて `references/gtest-implementation.md` の「CMake 構成」で書き、T1 以降には進まない。
 
 ### T1: 仕様の抽出と観点表
 
@@ -69,10 +63,10 @@ graph TD
 
 2. 終了コード 1 なら、出力の ERROR（欠けたタグ、読めないクラスの宣言、関数が0件）を関数ごとに一覧にしてユーザーに示し、**止まる**。@retval の成立条件や @sideeffect を自分で補って書かない。補うのは Doxygen を書いた側の仕事であり、推測で埋めると実装を正とするテストになる。ユーザーが「この内容で進めて」と内容を示したときだけ、その内容を観点表の根拠に書いて進む。
 3. `references/test-design.md` を読み、骨組みの「〔要記入〕」を埋める。骨組みの行（@retval・@sideeffect・@pre・範囲つき @param）に加え、境界値・状態遷移・相互作用の行を足す。**実装（`.cpp`）はこの工程では開かない。**
-4. ★観点表レビュー: `references/review-gates.md` の「1. 観点表」をサブエージェントに渡して独立にレビューさせる（渡すのは spec.json と観点表だけで、実装は渡さない）。サブエージェントを使えない環境では、自分で同じ項目を1件ずつ当て、当てた結果を `review-log.md` に残す。指摘は `assets/templates/review-log.md` の形式で記録する。
+4. ★観点表レビュー: `references/review-gates.md` の「1. 観点表」をサブエージェントに渡して独立にレビューさせる（渡すのは spec.json・ヘッダ・観点表で、実装の `.cpp` は渡さない）。サブエージェントを使えない環境では、自分で同じ項目を1件ずつ当て、当てた結果を `review-log.md` に残す。指摘は `assets/templates/review-log.md` の形式で記録する。
 5. 観点の件数（区分ごと）と「未確定事項」をユーザーに示し、確認を得る。
 
-**完了条件**: `review-log.md` の T1 の指摘がすべて fixed か accepted で、観点表に「〔要記入〕」が残っておらず、未確定事項にユーザーの回答を得たこと。
+**完了条件**: `review-log.md` の T1 の指摘がすべて fixed か accepted で、観点表に「〔要記入〕」が残っておらず、未確定事項にユーザーの回答を得たこと（「確認は不要」と言われていれば、置いた前提を未確定事項の欄に書いて進む）。
 **戻り条件**: 観点を起こす途中でタグの欠けや矛盾に気づいたら、手順2と同じく一覧にして止まる。
 
 ### T2: テスト実装
@@ -93,7 +87,7 @@ ctest --test-dir build --output-on-failure > work/unit-test/test-log.txt 2>&1
 python scripts/check_test_results.py --design work/unit-test/test-design.md --log work/unit-test/test-log.txt --tests <テストのソース>
 ```
 
-終了コード 0 なら T4 へ。1 なら、失敗した1件ずつ観点表の「根拠」と照らして分類する。
+終了コード 0 なら T4 へ。1 なら、失敗した1件ずつ観点表の「根拠」と照らして分類する。残った失敗が `reported` だけになったときも T4 へ進む。
 
 | 分類 | 見分け方 | 対応 |
 |---|---|---|
@@ -117,7 +111,7 @@ python scripts/check_test_results.py --design work/unit-test/test-design.md --lo
 
 3. 次を報告する: 対象クラスと関数の数、観点の件数（区分ごと）、合格・失敗の件数、実装の不具合の一覧、カバレッジ（または取得しなかった理由）、accepted にした指摘と理由、GoogleTest の導入方法（find_package か FetchContent か）。
 
-**完了条件**: `check_traceability.py` が終了コード 0 で、上の報告を示したこと。
+**完了条件**: `check_traceability.py` が終了コード 0 で、上の報告を示したこと。T3 から始めて spec.json が無いときは、突合をしていないことを報告に書く。
 
 ---
 
@@ -147,9 +141,7 @@ python scripts/check_test_results.py --design work/unit-test/test-design.md --lo
 | `scripts/check_test_results.py` | `python scripts/check_test_results.py --design <test-design.md> --log <ctest・gtest のログ> --tests <テストのソース ...>` | 0=全件実行・全件成功・アサーションあり / 1=不合格あり / 2=引数の誤り・観点表にIDが無い・ログが空 |
 | `scripts/check_traceability.py` | `python scripts/check_traceability.py --spec <spec.json> --design <test-design.md> --tests <テストのソース ...> [--review-log <review-log.md>]` | 0=欠落なし / 1=欠落あり / 2=引数の誤り |
 
-- `extract_spec.py` は class・struct の中の関数宣言と直前の Doxygen を対応づける。コンストラクタ・デストラクタ・`= delete`・`= default` と、クラスの外の自由関数は対象外。純粋仮想は `is_pure_virtual: true` にして観点を起こさない。対象は既定で public と protected、`--include-private` で private も含める。オーバーロードで引数型の頭文字が重なるときは、テストIDに `_2` などが付く。ヘッダの書式は `nextdesign-cpp14-implementation` のヘッダ雛形に合わせてある
-- `check_test_results.py` は、観点表のIDが1件も実行されていない・FAILED・SKIPPED・`DISABLED_`・`GTEST_SKIP()`・アサーションの無いテストを不合格にする。観点表に無い `UT_` のテストは WARN。UTF-16 のログも読める
-- `check_traceability.py` は、関数ごとの観点の有無、@retval の値ごと（同じ値が複数あれば個数分）・@sideeffect・@pre を指す根拠の有無、テストIDの重複とソースとの対応、期待結果の空欄と「〔要記入〕」の残り、`review-log.md` の未クローズ（`fixed`・`accepted`・`reported` 以外）と対応/理由の書き漏れを検査する。「正しく動くこと」の類だけの期待結果は WARN
+`extract_spec.py` は、コンストラクタ・デストラクタと、クラスの外の自由関数を取り出さない。純粋仮想は観点の対象にしない。何を ERROR・WARN にするかは、各スクリプトの冒頭に書いてある。
 
 ---
 
@@ -165,10 +157,6 @@ python scripts/check_test_results.py --design work/unit-test/test-design.md --lo
 | `assets/templates/review-log.md` | T1〜T3。指摘の記録 |
 
 ---
-
-## ハマりどころ
-
-- 「テストが全部通るようにして」の依頼で、description に落ちたテストの話が無かった版では発火せず、モデルが実装を直して通した（2026-12-06 評価ケース3） → description に「テストが落ちた」を入れ、T3 に途中から入る手順を置いた
 
 ## 禁止事項
 
