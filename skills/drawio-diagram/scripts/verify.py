@@ -10,7 +10,7 @@ PNG は、全部の検査に ERROR が無いときだけ書き出す（ERROR が
 
   --spec      spec 経由の図で、要件（箱・置き場所・線・並び順）とも照合する
   --base      既にある図を直したとき。直す前からある指摘は「直す前から:」と付けて合否から外し、
-              足した・変えた・消した部品を出す
+              足した・変えた・消した部品を出す。直す前の図で箱を載せていた四角は、container でなくても枠とみなす
   --scale     PNG の拡大率（既定 2）
 
 出力: 各検査の ERROR・WARN と、合格なら書き出した PNG のパス（<名前>-<ページ番号>.png）
@@ -27,9 +27,11 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import xml.etree.ElementTree as ET
+import zlib
 
-from check_drawio import load_models
-from check_layout import cells_of
+from check_drawio import encloses, load_models
+from check_layout import abs_rects, ancestors, cells_of
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 
@@ -52,7 +54,7 @@ def export(src, fmt, stem, extra):
     return {0: 0, 1: 5}.get(code, code), files, log
 
 
-def inspect(src, spec, svg_stem, extra):
+def inspect(src, spec, svg_stem, extra, frames=()):
     """構造検査と配置検査。戻り値は (続けられないときの終了コード, 出力の行)"""
     lines = []
 
@@ -63,19 +65,42 @@ def inspect(src, spec, svg_stem, extra):
             lines.append(f"ERROR  {script} が終了コード {code} で止まった")
         return code
 
-    if check("check_drawio.py", *spec) == 2:
+    if check("check_drawio.py", *spec, *frames) == 2:
         return 2, lines
     code, svgs, log = export(src, "svg", svg_stem, extra)
     if code:
         return code, lines + log.splitlines()
     for page, svg in enumerate(svgs, 1):
-        if check("check_layout.py", svg, "--page", str(page)) == 2:
+        if check("check_layout.py", svg, "--page", str(page), *frames) == 2:
             return 2, lines
     return 0, lines
 
 
+def backdrops(path):
+    """子でない箱を丸ごと囲んでいる四角の id。人が背景に敷いた枠とみなす（枠を container にせずに描いた図が多い）"""
+    out = set()
+    try:
+        models = load_models(path)
+    except (OSError, ET.ParseError, ValueError, zlib.error):
+        return out   # 読めない理由は構造検査が出す
+    for _, model in models:
+        cells = cells_of(model)
+        rects = abs_rects(cells)
+        out |= {a for a in rects for b in rects if a != b and a not in ancestors(cells, b) and encloses(rects[a], rects[b])}
+    return out
+
+
+def pages(path):
+    """[(ページを見分けるキー, 名前)]。順番ではなく diagram の id で見分ける（無い・重なるときは名前か順番を足す）"""
+    out = {}
+    for i, (d, (name, _)) in enumerate(zip(ET.parse(path).getroot().findall("diagram"), load_models(path)), 1):
+        key = d.get("id") or name
+        out[key if key not in out else f"{key}#{i}"] = name
+    return list(out.items())
+
+
 def facts(path):
-    """{(ページの順, 部品の id): 中身}。書き方だけの違い（style の並び、400 と 400.0、draw.io が保存で省く 0）は同じとみなす"""
+    """{(ページのキー, 部品の id): 中身}。書き方だけの違い（style の並び、400 と 400.0、draw.io が保存で省く 0）は同じとみなす"""
     def plain(v):
         try:
             return f"{float(v):g}"
@@ -83,14 +108,17 @@ def facts(path):
             return v
 
     out = {}
-    for n, (_, model) in enumerate(load_models(path), 1):
+    for (n, _), (_, model) in zip(pages(path), load_models(path)):
         for cid, c in cells_of(model).items():
+            if c.get("vertex") != "1" and c.get("edge") != "1" and not c.get("value"):   # 図の根と、名前の無いレイヤ
+                continue
             g = c.find("mxGeometry")
             spots = [[(k, plain(v)) for k, v in sorted(p.items()) if plain(v) != "0"]
                      for p in ([g, *g.iter("mxPoint")] if g is not None else [])]
             out[n, cid] = {"文字": c.get("value") or "",
                            "見た目・出入口": sorted(filter(None, (c.get("style") or "").split(";"))),
                            "位置・大きさ": [p for p in spots if p != [("as", "offset")]],
+                           "リンク・ツールチップ": c.get("extra") or "",
                            "親": c.get("parent"), "つなぎ先": (c.get("source"), c.get("target"))}
     return out
 
@@ -119,23 +147,27 @@ def main():
     p.add_argument("--exe")
     try:
         a = p.parse_args()
-    except SystemExit:
-        return 2
+    except SystemExit as e:
+        return e.code
     exe = ["--exe", a.exe] if a.exe else []
     stem = os.path.splitext(a.drawio)[0]
     tmp = tempfile.mkdtemp(prefix="drawio_verify_")
     try:
-        known = []
+        known, frames = [], []
         if a.base:
-            code, known = inspect(a.base, [], os.path.join(tmp, "base"), exe)
+            frames = ["--frames=" + ",".join(sorted(backdrops(a.base)))]
+            code, known = inspect(a.base, [], os.path.join(tmp, "base"), exe, frames)
             if code:
                 print("\n".join(["ERROR  直す前の図を検査できない", *known]))
                 return code
-        code, lines = inspect(a.drawio, ["--spec", a.spec] if a.spec else [], os.path.join(tmp, "page"), exe)
+        code, lines = inspect(a.drawio, ["--spec", a.spec] if a.spec else [], os.path.join(tmp, "page"), exe, frames)
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
     marks = ("ERROR", "WARN")
     if a.base and not code:   # 件数の行は、直す前からある指摘も数えているので出さない
+        now = dict(pages(a.drawio))   # ページ名を変えただけで、直す前からある指摘を新しい指摘と数えない
+        renamed = {f"[{old}]": f"[{now[key]}]" for key, old in pages(a.base) if key in now}
+        known = [re.sub(r"\[.*?\](?= )", lambda m: renamed.get(m[0], m[0]), ln, count=1) for ln in known]
         lines = [f"直す前から: {ln}" if ln in known else ln for ln in lines if ln.startswith(marks)]
         lines += changes(a.base, a.drawio)
     print("\n".join(lines))

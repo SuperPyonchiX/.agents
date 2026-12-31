@@ -223,8 +223,8 @@ def main(argv):
     ap.add_argument("--browser", help="msedge.exe か chrome.exe のパス")
     try:
         args = ap.parse_args(argv)
-    except SystemExit:
-        return 2
+    except SystemExit as e:
+        return e.code
     if args.scale <= 0:
         print("ERROR  --scale は正の数にする")
         return 2

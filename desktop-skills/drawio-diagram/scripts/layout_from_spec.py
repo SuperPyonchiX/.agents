@@ -125,6 +125,57 @@ class SpecError(Exception):
     pass
 
 
+LOOK = {"id", "label", "style", "class"}
+KEYS = {
+    "ページ": {"name", "layout", "direction", "lanes", "gap", "styles", "groups", "nodes", "edges", "order", "participants", "steps"},
+    "枠": LOOK | {"kind", "in", "at", "near", "pos", "span", "stack", "size"},
+    "箱": LOOK | {"shape", "in", "at", "near", "pos", "size", "fields", "methods"},
+    "線": LOOK | {"from", "to", "dashed", "both", "kind", "card", "from_side", "to_side", "via"},
+    "参加者": LOOK | {"shape"},
+    "メッセージ": LOOK | {"from", "to", "type", "replyTo", "activate"},
+    "フラグメント": {"fragment", "guard", "operands", "steps", "covers"},
+    "分岐": {"guard", "steps"},
+}
+
+
+def check_keys(page):
+    """書き間違えたキーを黙って捨てない（中身の抜けた図が「合格」になる）"""
+    def one(kind, item):
+        if not isinstance(item, dict):
+            raise SpecError(f"{kind}は {{...}} で書く: {item!r}")
+        extra = [k for k in item if k not in KEYS[kind]]
+        if extra:
+            who = next((item[k] for k in ("id", "name", "fragment", "guard") if item.get(k)), "")
+            who = who or " → ".join(str(item[k]) for k in ("from", "to") if item.get(k))
+            raise SpecError(f"{kind}{f'「{who}」' if who else ''}の {', '.join(extra)} は使えないキー。"
+                            f"使えるキー: {', '.join(sorted(KEYS[kind]))}")
+
+    def value(name, got, allowed):
+        if got is not None and got not in allowed:
+            raise SpecError(f"{name}=\"{got}\" は使えない。使える値: {', '.join(allowed)}")
+
+    def steps(items):
+        for s in items:
+            one("フラグメント" if isinstance(s, dict) and "fragment" in s else "メッセージ", s)
+            if "fragment" in s:
+                for op in s.get("operands", []):
+                    one("分岐", op)
+                    steps(op.get("steps", []))
+                steps(s.get("steps", []))
+
+    one("ページ", page)
+    value("direction", str(page.get("direction", "LR")).upper(), ("LR", "TB"))
+    value("lanes", page.get("lanes"), ("vertical", "horizontal"))
+    for o in page.get("order", []):
+        value("order の axis", o.get("axis"), ("x", "y"))
+    if page.get("layout") != "sequence" and not (page.get("nodes") or page.get("groups")):
+        raise SpecError("nodes が空" + ("。シーケンス図なら \"layout\": \"sequence\" を書く" if page.get("participants") else ""))
+    for kind, key in (("枠", "groups"), ("箱", "nodes"), ("線", "edges"), ("参加者", "participants")):
+        for item in page.get(key, []):
+            one(kind, item)
+    steps(page.get("steps", []))
+
+
 # ---------------------------------------------------------------- 配置
 
 class Layout:
@@ -1154,6 +1205,7 @@ class Router:
             uses.setdefault((e["from"], ss), []).append((e, 0))
             uses.setdefault((e["to"], ts), []).append((e, 1))
         frac = {}
+        nth = {id(e): i for i, e in enumerate(self.lay.edges)}   # 同じ2つの箱を結ぶ線は、spec に書いた順に並べる
         for (nid, side), lst in uses.items():
             if len(lst) < 2 or self.lay.nodes.get(nid, {}).get("shape", "process") in ROUND or nid in self.lay.groups:
                 continue
@@ -1171,12 +1223,12 @@ class Router:
                 other = e["to"] if end == 0 else e["from"]
                 ox, oy, ow, oh = self.lay.rect(other)
                 key = oy + oh / 2 if side in ("left", "right") else ox + ow / 2
-                others.append((*turn_rank(first[id(e)][::-1] if end else first[id(e)], side), key, id(e), end))
+                others.append((*turn_rank(first[id(e)][::-1] if end else first[id(e)], side), key, nth[id(e)], id(e), end))
             others.sort()
             bx, by, bw, bh = self.lay.rect(nid)
             mid = by + bh / 2 if side in ("left", "right") else bx + bw / 2
-            on = [k for k, (_, _, key, _, _) in enumerate(others) if abs(key - mid) < 1]
-            for k, (_, _, _, eid, end) in enumerate(others):
+            on = [k for k, (_, _, key, _, _, _) in enumerate(others) if abs(key - mid) < 1]
+            for k, (_, _, _, _, eid, end) in enumerate(others):
                 if len(on) == 1:   # 真向かいの箱へ行く線は辺の中央からまっすぐ出し、残りをその両側に分ける
                     c = on[0]
                     frac[(eid, end)] = 0.5 if k == c else (0.5 * (k + 1) / (c + 1) if k < c else
@@ -1505,19 +1557,20 @@ def main():
     p.add_argument("-o", "--output", required=False)
     try:
         a = p.parse_args()
-    except SystemExit:
-        return 2
+    except SystemExit as e:
+        return e.code
     try:
-        spec = json.load(open(a.spec, encoding="utf-8"))
+        spec = json.load(open(a.spec, encoding="utf-8-sig"))
         pages = spec["pages"] if "pages" in spec else [spec]
         lines, failed = ["<mxfile>"], []
         for i, page in enumerate(pages, 1):
+            check_keys(page)
             body, f = page_xml(page, i)
             lines += body
             failed += f
         lines.append("</mxfile>")
-    except (OSError, ValueError, KeyError, TypeError, SpecError) as e:
-        print(f"ERROR  spec.json を処理できない: {e}")
+    except (OSError, ValueError, KeyError, TypeError, AttributeError, IndexError, RecursionError, SpecError) as e:
+        print(f"ERROR  spec.json を処理できない: {type(e).__name__ + ': ' if isinstance(e, (LookupError, TypeError, AttributeError, RecursionError)) else ''}{e}")
         return 2
     out = a.output or a.spec.replace(".spec.json", "") + ".drawio"
     with open(out, "w", encoding="utf-8", newline="\n") as f:

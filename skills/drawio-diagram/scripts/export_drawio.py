@@ -143,8 +143,8 @@ def main():
     p.add_argument("--exe")
     try:
         a = p.parse_args()
-    except SystemExit:
-        return 2
+    except SystemExit as e:
+        return e.code
     if not os.path.isfile(a.src) or a.page < 1:
         print("ERROR  入力ファイルが無いか、--page が 1 未満")
         return 2

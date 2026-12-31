@@ -41,7 +41,8 @@ check_drawio.py は XML の構造しか見ない。線の経路は draw.io が�
   PAGE     図が用紙の枠からはみ出している（PDF・印刷で切れるか、ページが割れる）
 
 シーケンス図のライフラインは見出しだけを箱とみなし（縦の破線は見ない）、フラグメントの枠・ガード・区切り線は
-検査の対象外にする。クラス図・ER図の行を積む箱は、中の行を見ずに1つの箱として扱う。
+検査の対象外にする。クラス図・ER図の行を積む箱と draw.io の表は、中の行を見ずに1つの箱として扱う。
+非表示の部品・レイヤと折りたたんだ枠の中は見ない。Ctrl+G のグループは見えない枠なので、辺や余白を見ない。
 
 使い方:
   python export_drawio.py <file.drawio> -f svg [--page N]   # 先に SVG を書き出す
@@ -58,7 +59,7 @@ import sys
 import xml.etree.ElementTree as ET
 
 sys.path.insert(0, __file__.rsplit("check_layout.py", 1)[0] or ".")
-from check_drawio import TITLE_BAND, is_titled_container, load_models, style_map  # noqa: E402
+from check_drawio import TITLE_BAND, encloses, is_titled_container, load_models, style_map  # noqa: E402
 
 for _stream in (sys.stdout, sys.stderr):
     if hasattr(_stream, "reconfigure"):
@@ -145,6 +146,8 @@ def cells_of(model):
         c = obj.find("mxCell")
         if c is not None:
             c.set("id", obj.get("id", ""))
+            c.set("value", obj.get("label", ""))
+            c.set("extra", " ".join(f"{k}={v}" for k, v in sorted(obj.attrib.items()) if k not in ("id", "label")))
             out[c.get("id")] = c
     for c in root.findall("mxCell"):
         out[c.get("id")] = c
@@ -155,6 +158,14 @@ def on_line(cells, c):
     """線の子にした部品（番号の丸など）か。位置は線の中点からのずれなので、座標の足し算では出せない"""
     parent = cells.get(c.get("parent"))
     return c.get("vertex") == "1" and parent is not None and parent.get("edge") == "1"
+
+
+def turned(cell, r):
+    """縦横を入れ替えて回した箱（rotation=90 / -90）は、描かれる向きの矩形にする"""
+    x, y, w, h = r
+    if float(style_map(cell.get("style") or "").get("rotation") or 0) % 180 != 90:
+        return r
+    return x + (w - h) / 2, y + (h - w) / 2, h, w
 
 
 def abs_rects(cells):
@@ -179,7 +190,23 @@ def abs_rects(cells):
 
     for cid in cells:
         get(cid)
-    return rects
+    return {cid: turned(cells[cid], r) for cid, r in rects.items()}
+
+
+def hidden(cells, cid):
+    """非表示の部品・レイヤの中か、折りたたんだ枠の中にあって、描かれていないか"""
+    cur, inner = cells.get(cid), False
+    while cur is not None:
+        if cur.get("visible") == "0" or (inner and cur.get("collapsed") == "1"):
+            return True
+        cur, inner = cells.get(cur.get("parent")), True
+    return False
+
+
+def is_frame(style):
+    """中に部品を入れるための枠か。番号の丸などを子に持つだけの箱は枠とみなさない"""
+    st = style_map(style or "")
+    return "swimlane" in st or "group" in st or st.get("container") == "1" or "umlFrame" in st.get("shape", "")
 
 
 def ancestors(cells, cid):
@@ -264,11 +291,16 @@ def drawn_box(e):
     return None
 
 
-def find_offset(groups, rects):
-    """SVG と .drawio の座標のずれ。大きさの合う図形で多数決を取る"""
+def find_offset(groups, rects, lifelines=()):
+    """SVG と .drawio の座標のずれ。大きさの合う図形で多数決を取る（ライフラインは、見出しの下の中央から始まる縦の破線で測る）"""
     votes = {}
     for cid, (x, y, w, h) in rects.items():
         for e in own_parts(groups[cid]) if cid in groups else ():
+            if cid in lifelines and e.get("stroke-dasharray") and path_points(e.get("d", "")):
+                px, py = path_points(e.get("d", ""))[0]
+                key = (round(px - x - w / 2), round(py - y - h))
+                votes[key] = votes.get(key, 0) + 1
+                break
             box = drawn_box(e)
             if box and abs(box[2] - w) < 0.6 and abs(box[3] - h) < 0.6:
                 key = (round(box[0] - x), round(box[1] - y))
@@ -570,7 +602,7 @@ def look_warnings(cells, rects, containers, edges, labels, off, model):
 
     # MARGIN: 枠の中身の寄り
     for g in containers:
-        if g not in rects or g in lanes or "seqDecor" in style[g]:
+        if g not in rects or g in lanes or "seqDecor" in style[g] or "group" in style[g]:
             continue
         kids = [rects[k] for k, c in cells.items() if c.get("parent") == g and k in rects]
         kids += [lb for lb in labels.values() if rects[g][0] < lb[0] and lb[0] + lb[2] < rects[g][0] + rects[g][2]
@@ -601,7 +633,7 @@ def look_warnings(cells, rects, containers, edges, labels, off, model):
             (c1, s1), (c2, s2) = edges[e1], edges[e2]
             if any(cross_point(a, b, p, q) for a, b in s1 for p, q in s2):
                 out.append(("CROSS", f"線「{e1}」と「{e2}」が交差している。箱の並びか出入口を変えて減らせないか見る"))
-            if not (c1.get("source") == c2.get("source") or c1.get("target") == c2.get("target")):
+            if not any(c1.get(k) and c1.get(k) == c2.get(k) for k in ("source", "target")):
                 continue
             for me, mine, theirs, other in ((e1, s1, s2, c2), (e2, s2, s1, c1)):
                 lb = labels.get(me)
@@ -682,22 +714,37 @@ def main():
     p.add_argument("drawio")
     p.add_argument("svg")
     p.add_argument("--page", type=int, default=1)
+    p.add_argument("--frames", default="", help="枠とみなす四角の id（カンマ区切り）。verify.py --base が渡す")
     try:
         a = p.parse_args()
         models = load_models(a.drawio)
         page, model = models[a.page - 1]
         groups = svg_groups(a.svg)
-    except SystemExit:
-        return 2
+    except SystemExit as e:
+        return e.code
     except (OSError, ET.ParseError, ValueError, IndexError) as e:
         print(f"ERROR  読めない: {e}")
         return 2
 
     cells = cells_of(model)
     rects = abs_rects(cells)
-    off = find_offset(groups, rects)
+    # シーケンス図: ライフラインは見出しだけを箱とみなす。座標のずれを測る前に縮める（非同期だけの図では、見出しのほかに測れる四角が無い）
+    lifelines = {cid for cid, c in cells.items() if "umlLifeline" in (c.get("style") or "")
+                 and "targetShapes" not in (c.get("style") or "")}
+    for cid in lifelines:
+        if cid in rects:
+            st = dict(kv.partition("=")[::2] for kv in cells[cid].get("style", "").split(";") if kv)
+            x, y, w, _ = rects[cid]
+            rects[cid] = (x, y, w, float(st.get("size") or 40))
+    off = find_offset(groups, rects, lifelines)
     if off is None:
-        print("ERROR  SVG と .drawio の座標を対応づけられない（ページ違い、または大きさを読み取れる箱が1つも無い）")
+        parts = [c for c in cells.values() if c.get("vertex") == "1" or c.get("edge") == "1"]
+        if not any(c.get("edge") == "1" for c in parts):   # 空のページ、画像だけのページ
+            if parts:
+                print(f"WARN   [{page}] 大きさを読み取れる箱が無いので、配置は検査していない")
+            print(f"ページ「{page}」/ 線 0 本 / 崩れ 0 件")
+            return 0
+        print(f"ERROR  [{page}] SVG と .drawio の座標を対応づけられない（ページ違い、または大きさを読み取れる箱が1つも無い）")
         return 2
     rects = {k: (x + off[0], y + off[1], w, h) for k, (x, y, w, h) in rects.items()}
     riders = {}   # 線の子は、SVG に描かれた位置を使う
@@ -706,19 +753,18 @@ def main():
         if box:
             riders[cid] = rects[cid] = box
     # クラス図・ER図の箱（行を積む swimlane）は1つの箱として扱い、中の行は見ない
-    lists = {cid for cid, c in cells.items() if "stackLayout" in (c.get("style") or "")}
-    rects = {k: r for k, r in rects.items() if cells[k].get("parent") not in lists}
-    # シーケンス図: ライフラインは見出しだけを箱とみなし、フラグメントの枠・ガード・区切り線は見ない
-    lifelines = {cid for cid, c in cells.items() if "umlLifeline" in (c.get("style") or "")
-                 and "targetShapes" not in (c.get("style") or "")}
-    for cid in lifelines:
-        if cid in rects:
-            st = dict(kv.partition("=")[::2] for kv in cells[cid].get("style", "").split(";") if kv)
-            x, y, w, _ = rects[cid]
-            rects[cid] = (x, y, w, float(st.get("size") or 40))
+    pools = {c.get("parent") for c in cells.values() if "swimlane" in style_map(c.get("style") or "")}
+    lists = {cid for cid, c in cells.items() if cid not in pools
+             and any(k in (c.get("style") or "") for k in ("stackLayout", "tableLayout"))}
+    rects = {k: r for k, r in rects.items() if not lists & ancestors(cells, k) and not hidden(cells, k)}
     raw_rects = rects
     rects = {k: r for k, r in rects.items() if "seqDecor=1" not in (cells[k].get("style") or "")}
     containers = {c.get("parent") for c in cells.values()} - lists - lifelines
+    containers = {k for k in containers if k not in rects or is_frame(cells[k].get("style"))}
+    # 背景に敷いた四角は、線のつながる箱を載せているものだけを枠とみなす（絵や番号を載せただけの箱は、線が貫けば崩れ）
+    linked = {c.get(k) for c in cells.values() if c.get("edge") == "1" for k in ("source", "target")} & set(rects)
+    containers |= {k for k in set(a.frames.split(",")) & set(rects) if any(encloses(rects[k], rects[o]) for o in linked)}
+    groups_only = {k for k in containers if k in rects and "group" in style_map(cells[k].get("style") or "")}
 
     edges = {}
     for cid, c in cells.items():
@@ -763,7 +809,7 @@ def main():
     for cid, (c, segs) in edges.items():
         pts = merge_straight([segs[0][0]] + [t for _, t in segs]) if segs else []
         inner = list(zip(pts, pts[1:]))[1:-1]   # 端の線分（出入口の直線）は短くてよい
-        if c.get("source") != c.get("target") and any(
+        if (not c.get("source") or c.get("source") != c.get("target")) and any(
                 0.5 < abs(p[0] - q[0]) + abs(p[1] - q[1]) < MIN_JOG for p, q in inner):
             problems.append(f"JOG      線「{cid}」に小さな段差がある。両端の箱の中心を線の向きにそろえる")
 
@@ -772,7 +818,7 @@ def main():
         c1, s1 = edges[e1]
         for e2 in ids[i + 1:]:
             c2, s2 = edges[e2]
-            if c1.get("source") == c2.get("source") or c1.get("target") == c2.get("target"):
+            if any(c1.get(k) and c1.get(k) == c2.get(k) for k in ("source", "target")):
                 continue  # 同じ箱からの分岐・同じ箱への合流は重なってよい
             run = max((collinear_overlap(x, y) for x in s1 for y in s2), default=0.0)
             if run >= MIN_OVERLAP:
@@ -817,7 +863,7 @@ def main():
             if any(clip(s, t, hb, 1.0) for s, t in segs):
                 problems.append(f"HEADER   線「{cid}」が枠「{vid}」の見出し（{'帯' if lane else '文字'}）を横切っている")
 
-    for vid in containers:
+    for vid in containers - groups_only:
         if vid not in rects:
             continue
         x, y, w, h = rects[vid]
@@ -866,7 +912,7 @@ def main():
                                 f"箱「{vid}」を{fmt_moves(box_moves(lb, r))} 動かすと外れる")
 
     frames = {cid: r for cid, r in raw_rects.items() if "umlFrame" in (cells[cid].get("style") or "")}
-    frames.update({cid: rects[cid] for cid in containers if cid in rects})
+    frames.update({cid: rects[cid] for cid in containers - groups_only if cid in rects})
     for cid, lb in labels.items():
         for fid, r in frames.items():
             if straddles(lb, r):
@@ -894,7 +940,7 @@ def main():
         lb = label_box(groups[vid])
         if not lb:
             continue
-        why = overflow(c, r, lb)
+        why = overflow(c, turned(c, r), lb)   # 文字は、回す前の向きの箱に入る
         if why:
             problems.append(f"OVERFLOW 箱「{vid}」: {why}")
         if not outside_label(style_map(c.get("style") or "")):

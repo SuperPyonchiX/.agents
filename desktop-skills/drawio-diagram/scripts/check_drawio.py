@@ -3,7 +3,7 @@
 
 検査項目:
   ERROR  XML として読めない / mxfile・diagram・mxGraphModel が無い
-  ERROR  mxCell の id 重複、parent・source・target が存在しない id を指す
+  ERROR  mxCell の id 重複、parent・source・target が存在しない id を指す、線に source か target が無い
   ERROR  vertex に mxGeometry が無い、幅・高さが 0 以下
   ERROR  同じ親の中で vertex 同士が重なっている（コンテナと中身の関係は除く）
   ERROR  スイムレーン・見出し付きコンテナの見出し帯に中の箱がかぶっている
@@ -11,7 +11,7 @@
           ラベルのあるコンテナは、上端から TITLE_BAND px を見出しの1行と余白とみなす）
   ERROR  edge のラベルに labelBackgroundColor が無い（線とラベルが重なる）
   ERROR  --spec の要件にある箱・置き場所・線が図に無い
-  ERROR  ページ名・ラベルが文字化けしている（「??」の連続や U+FFFD。UTF-8 以外で保存したときに起きる）
+  ERROR  ページ名・ラベルが文字化けしている（U+FFFD か、日本語の残っていない文字列の「??」。UTF-8 以外で保存したときに起きる）
   WARN   vertex のラベルが空（コンテナ・テキストなしの装飾は除外できないので目安）
 
 使い方:
@@ -35,6 +35,7 @@ spec.json の形（D0 で書く。id は .drawio の mxCell の id と一致さ�
 終了コード: 0 = ERROR なし（WARN はあってよい） / 1 = ERROR あり / 2 = 引数の誤り・ファイルが読めない
 依存: 標準ライブラリのみ
 """
+import argparse
 import base64
 import json
 import re
@@ -88,11 +89,19 @@ def overlaps(a, b):
     return ax < bx + bw and bx < ax + aw and ay < by + bh and by < ay + ah
 
 
+def encloses(a, b):
+    """a が b を丸ごと囲んでいるか（背景に敷いた四角と、その上に載せた箱）"""
+    return (a[0] <= b[0] and a[1] <= b[1] and a[0] + a[2] >= b[0] + b[2] and a[1] + a[3] >= b[1] + b[3]
+            and a[2] * a[3] > b[2] * b[3])
+
+
 def garbled(text):
-    return bool(text) and ("�" in text or "??" in text)
+    """日本語が ? に置き換わったか。置き換わったラベルに日本語は残らない。演算子の ?? （x ?? 0、a ??= b）は除く"""
+    return bool(text) and ("�" in text or ("??" in text and text.isascii()
+                                           and not re.search(r"[\w)\]]\s*\?\?=?\s+[\w(]", text)))
 
 
-def check_model(page, model):
+def check_model(page, model, frames=()):
     errors, warns = [], []
     if garbled(page):
         errors.append(f"ページ名「{page}」が文字化けしている。ファイルを UTF-8 で保存し直す")
@@ -122,6 +131,9 @@ def check_model(page, model):
             ref = c.get(attr)
             if ref is not None and ref not in ids:
                 errors.append(f"[{page}] {cid} の {attr}=\"{ref}\" が存在しない")
+        lost = [a for a in ("source", "target") if not c.get(a)] if c.get("edge") == "1" else []
+        if lost:
+            errors.append(f"[{page}] 線「{cid}」に {'・'.join(lost)} が無い（箱につながっていない）")
     for cid, c in ids.items():
         if garbled(c.get("value")):
             errors.append(f"[{page}] {cid} のラベル「{c.get('value')[:20]}」が文字化けしている。UTF-8 で保存し直す")
@@ -146,11 +158,12 @@ def check_model(page, model):
         by_parent.setdefault(c.get("parent"), []).append(cid)
     decor = ("seqDecor=1", "orthogonalPerimeter")   # シーケンス図の枠・ガード・活性区間は重なってよい
     for siblings in by_parent.values():
-        siblings = [v for v in siblings if not any(d in vertices[v].get("style", "") for d in decor)]
+        siblings = [v for v in siblings if not any(d in vertices[v].get("style", "") for d in decor)
+                    and "group" not in style_map(vertices[v].get("style", ""))]
         for i, a in enumerate(siblings):
             for b in siblings[i + 1:]:
                 ra, rb = rect(vertices[a]), rect(vertices[b])
-                if ra and rb and overlaps(ra, rb):
+                if ra and rb and overlaps(ra, rb) and not (a in frames and encloses(ra, rb) or b in frames and encloses(rb, ra)):
                     errors.append(f"[{page}] vertex「{a}」と「{b}」が重なっている")
     for cid, c in vertices.items():
         parent = ids.get(c.get("parent"))
@@ -294,22 +307,23 @@ for _stream in (sys.stdout, sys.stderr):
 
 
 def main(argv):
-    args = argv[1:]
-    spec_path = None
-    if len(args) == 3 and args[1] == "--spec":
-        spec_path = args[2]
-    elif len(args) != 1:
-        print(__doc__)
-        return 2
+    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    p.add_argument("drawio")
+    p.add_argument("--spec")
+    p.add_argument("--frames", default="", help="枠とみなす四角の id（カンマ区切り）。verify.py --base が渡す")
     try:
-        models = load_models(args[0])
-        spec = json.load(open(spec_path, encoding="utf-8")) if spec_path else None
+        a = p.parse_args(argv[1:])
+    except SystemExit as e:
+        return e.code
+    try:
+        models = load_models(a.drawio)
+        spec = json.load(open(a.spec, encoding="utf-8-sig")) if a.spec else None
     except (OSError, ET.ParseError, ValueError, zlib.error) as e:
         print(f"ERROR  読めない: {e}")
         return 2
     errors, warns = [], []
     for page, model in models:
-        e, w = check_model(page, model)
+        e, w = check_model(page, model, a.frames.split(","))
         errors += e
         warns += w
     if spec is not None:

@@ -731,8 +731,8 @@ def main(argv=None):
     ap.add_argument("--scale", type=float, default=2, help="PNG の倍率（既定 2）")
     try:
         args = ap.parse_args(argv)
-    except SystemExit:
-        return 2
+    except SystemExit as e:
+        return e.code
     try:
         models = load_models(args.drawio)
     except (OSError, ValueError) as e:

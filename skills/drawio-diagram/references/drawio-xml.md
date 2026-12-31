@@ -172,6 +172,6 @@ THROUGH（線が箱を突き抜ける）・OVERLAP（別々の線が重なる）
 
 ## 日本語
 
-- **ファイルは UTF-8 で保存する。** PowerShell の `Set-Content` や `>` は既定で UTF-8 以外になり、日本語が `?` に化ける。ファイル書き込み用のツールがあればそれで書き、シェルで書くなら Python の `open(..., encoding="utf-8")` を使う。PowerShell 5.1 の `-Encoding utf8` は BOM 付きになるので使わない（`check_drawio.py` が文字化けを ERROR にする）
+- **ファイルは UTF-8 で保存する。** PowerShell の `Set-Content` や `>` は既定で UTF-8 以外になり、日本語が `?` に化ける（`check_drawio.py` が ERROR にする）。ファイル書き込み用のツールがあればそれで書き、シェルで書くなら Python の `open(..., encoding="utf-8")` を使う。
 - ラベルに日本語をそのまま書いてよい。XML の特殊文字（`&` `<` `>` `"`）だけ `&amp;` `&lt;` `&gt;` `&quot;` にする
 - 改行は `html=1` のもとで `&lt;br&gt;` と書く
