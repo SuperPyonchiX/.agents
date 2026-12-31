@@ -1,0 +1,45 @@
+{
+  "name": "SpecCheck",
+  "displayName": "仕様チェック",
+  "version": "1.2.0",
+  "main": "main.cs",
+  "lifecycle": "application",
+
+  "extensionPoints": {
+    "ribbon": {
+      "tabs": [
+        {
+          "id": "SpecCheck.MainTab",
+          "label": "仕様チェック",
+          "groups": [
+            {
+              "id": "SpecCheck.CheckGroup",
+              "label": "検査",
+              "controls": [
+                {
+                  "id": "SpecCheck.RunButton",
+                  "type": "Button",
+                  "label": "検査する",
+                  "command": "SpecCheck.Command.Run"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+
+    "commands": [
+      { "id": "SpecCheck.Command.Run", "execFunc": "Run" }
+    ],
+
+    "events": {
+      "project": [
+        { "onBeforeSave": "ProjectOnBeforeSave" }
+      ],
+      "models": [
+        { "class": "Function", "onFieldChagned": "FunctionOnFieldChanged" }
+      ]
+    }
+  }
+}

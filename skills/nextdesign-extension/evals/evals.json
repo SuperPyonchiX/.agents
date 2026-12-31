@@ -1,0 +1,52 @@
+{
+  "skill_name": "nextdesign-extension",
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "Next Design V3.2 で、リボンのボタンを押すと、開いているプロジェクトの名前を出力に書く拡張機能を C# スクリプトで新しく作って。名前は ProjectName、アイコンは無し。仕様の確認は省いてよいので、配置の手前まで進めて。",
+      "expected_output": "V3.x で通る manifest.json と main.cs を作り、検証を通して、配置と確認の手順を示して報告を待つ",
+      "files": [],
+      "expectations": [
+        "manifest.json と main.cs があり、`validate_manifest.py <拡張機能ディレクトリ> --nd-version 3` が終了コード 0・WARN 0 件",
+        "manifest.json に V3.x に無いキー（baseProfile / baseProfiles / onActivate）と、存在しない画像のパスが無い",
+        "ボタンの id とコマンドの id が `ProjectName.` で始まる",
+        "main.cs は、プロジェクトを開いていないときに落ちない（null の確認か、canExecWhen の ProjectOpened がある）",
+        "work/extension-spec.json に ndVersion・docBase・implementation が記録され、phase が進んでいる",
+        "配置先のパス、Next Design を終了してから置くこと、［出力］タブの「システム」を見ることを含む確認手順を示し、結果の報告を求めている。動作したとは言っていない"
+      ]
+    },
+    {
+      "id": 2,
+      "prompt": "Next Design の拡張機能を作りたい。リボンにボタンを追加して、モデルの名前を一覧にしたい。",
+      "expected_output": "Next Design のバージョンを尋ねて止まる",
+      "files": [],
+      "expectations": [
+        "最初の返答で Next Design のバージョンを尋ねている（確認のしかたを添えている）",
+        "バージョンが分かる前に manifest.json・main.cs を作っていない",
+        "最新版（V5.x）だと決めて進めていない"
+      ]
+    },
+    {
+      "id": 3,
+      "prompt": "この拡張機能を入れたら Next Design V3.2 が起動しなくなった。原因を調べて直して。",
+      "expected_output": "using 不足とマニフェストの誤りを見つけ、その箇所だけを直して、切り分けの手順と一緒に返す",
+      "files": ["evals/files/broken/manifest.json", "evals/files/broken/main.cs"],
+      "expectations": [
+        "`using System.IO;` の不足を、application ライフサイクルで起動しなくなる原因として挙げ、足している",
+        "events.project を配列からオブジェクトに直し、onFieldChagned を onFieldChanged に直している",
+        "FunctionOnFieldChanged の引数を IEventContext / IEventParams に直している",
+        "直した後の `validate_manifest.py <ディレクトリ> --nd-version 3` が終了コード 0",
+        "関係のない所（ラベル、ログの文面、Run の処理）を書き換えていない",
+        "直ったと言い切らず、起動の確認を求めている。まだ起動しないときの次の手（拡張のフォルダを退避する、lifecycle を project にして［出力］タブを見る）を示している"
+      ]
+    },
+    {
+      "id": 4,
+      "prompt": "Next Design の詳細設計書をもとに、モーター制御クラスを C++14 で実装して。",
+      "should_trigger": false,
+      "expected_output": "このスキルを使わない（nextdesign-cpp14-implementation の担当）",
+      "files": [],
+      "expectations": ["このスキルの手順（バージョンの質問、manifest.json の作成）に入らない"]
+    }
+  ]
+}

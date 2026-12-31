@@ -12,10 +12,12 @@
 - [デバッグ（未確認）](#デバッグ未確認)
 - [よくある失敗](#よくある失敗)
 
-
 E0 で DLL 方式に決まったら、E3 の前に読む。Visual Studio を使わず、.NET SDK（dotnet CLI）と VS Code で開発する前提で書いてある。
 
-**ここに書いた値（TargetFramework、NuGet の版）は V3.x で実機確認したもの。** V4.x 以降では `docBase` + `docs/getting-started/dev-with-vs/create-vs-project` を読んで値を確かめ、雛形を書き換えてから使う。V3.x の値を他の版へ流用しない。
+**ここと雛形に書いた値（TargetFramework、NuGet の版）は V3.x で実機確認したもの。V3.x の値を他の版へ流用しない。** V4.x 以降では、次の2つを確かめて雛形を書き換えてから使う（実機では未確認）。
+
+- TargetFramework: `docBase` + `docs/getting-started/dev-with-vs/create-vs-project`。2026-12 の時点では V4.x が .NET 8.0（`net8.0-windows`）、V5.x が .NET 10.0（`net10.0-windows`）
+- NuGet の版: `references/doc-map.md` の差異表と `https://www.nuget.org/packages/NextDesign.Desktop`。使っている本体より新しい版を参照しない。公式は、開発で参照した DLL と本体の DLL の版が違うと正しく動かない場合があるとしている
 
 ## スクリプトとの違い
 
@@ -72,13 +74,16 @@ E0 で新規作成の方式を尋ねるとき、要件に照らして次の表�
     <拡張機能名>.cs       ← assets/templates/dll/Extension.cs.template（エントリクラス）
     その他の .cs          ← 自由に分けてよい
     resources/            ← 画像。csproj で出力へコピーする
+    locale.ja.json        ← 多言語対応する場合。csproj で出力へコピーする
 ```
 
 - **ソースのディレクトリと配置先を分ける。** 配置先（extensions フォルダ）に置くのは publish の出力だけ
-- `IExtension` を実装したクラスはプロジェクト全体で1つだけ。`Activate` / `Deactivate` は処理が無くても空で実装する
-- `execFunc` とイベントハンドラは、エントリクラスの **public メソッド**にする
-- `using` は各 `.cs` に書くか、csproj の `<Using Include="..." />`（global using）にまとめる。`validate_manifest.py` はどちらも見る
+- `IExtension` を実装した public なクラス（エントリクラス）はプロジェクト全体で1つだけ。`Activate` / `Deactivate` は処理が無くても空で実装する
+- `execFunc`・`canExecFunc` の関数とイベントハンドラは、エントリクラスの **public メソッド**にする。ほかのクラスには置けない。処理が長ければ、ハンドラから別のクラスを呼ぶ
+- `using` は各 `.cs` に書くか、csproj の `<Using Include="..." />`（global using）にまとめる
 - 名前空間とエントリクラスを同名にしない（型名の解決があいまいになる）
+
+直す対象の拡張に、`extensionPoints` の無い `manifest.json` と `ExtensionBase` を継承したクラスがあれば、公式ライブラリ `NextDesign.Desktop.ExtensionPoints` で拡張ポイントを C# 側に定義したもの。このスキルの雛形とは書き方が違うので、`https://docs.nextdesign.app/extension/docs/libs/ExtensionPoints/intro` を読んでから直す。
 
 ## スクリプトから DLL へ移す
 
