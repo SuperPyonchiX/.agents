@@ -62,11 +62,17 @@ def probe(path: str | Path) -> dict:
             fr = s.get("avg_frame_rate") or s.get("r_frame_rate") or "0/1"
             num, _, den = fr.partition("/")
             fps = float(num) / float(den or 1) if float(den or 1) else 0.0
-            out["video"] = {"width": int(s.get("width", 0)), "height": int(s.get("height", 0)),
-                            "fps": round(fps, 3), "codec": s.get("codec_name")}
+            w, h = int(s.get("width", 0)), int(s.get("height", 0))
+            rot = next((d["rotation"] for d in s.get("side_data_list", []) if "rotation" in d), 0)
+            if abs(int(rot)) % 180 == 90:
+                w, h = h, w  # ffmpeg は回転を当てて読むので、出来上がりの向きで持つ
+            out["video"] = {"width": w, "height": h,
+                            "fps": round(fps, 3), "codec": s.get("codec_name"),
+                            "duration": float(s["duration"]) if s.get("duration") else None}
         elif s.get("codec_type") == "audio" and out["audio"] is None:
             out["audio"] = {"sample_rate": int(s.get("sample_rate", 0)),
-                            "channels": int(s.get("channels", 0)), "codec": s.get("codec_name")}
+                            "channels": int(s.get("channels", 0)), "codec": s.get("codec_name"),
+                            "duration": float(s["duration"]) if s.get("duration") else None}
     return out
 
 
@@ -106,12 +112,26 @@ def measure_loudness(path: str, af_prefix: str = "") -> dict:
             "true_peak": grab(r"Peak:\s+(-?[\d.]+) dBFS")}
 
 
+def read_text(path: str | Path, what: str) -> str:
+    """UTF-8（BOM 付きも可）で読む。読めなければ理由を出して終了コード 2"""
+    try:
+        return Path(path).read_text(encoding="utf-8-sig")
+    except OSError as e:
+        die(f"{what}を読めない: {e}", 2)
+    except UnicodeDecodeError:
+        die(f"{what}が UTF-8 ではない: {path}。UTF-8 で保存し直す", 2)
+
+
+def read_json(path: str | Path, what: str):
+    try:
+        return json.loads(read_text(path, what))
+    except json.JSONDecodeError as e:
+        die(f"{what}を読めない: {path}: {e}", 2)
+
+
 def load_edl(path: str | Path) -> tuple[dict, Path]:
     path = Path(path)
-    try:
-        edl = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError) as e:
-        die(f"EDL を読めない: {path}: {e}", 2)
+    edl = read_json(path, "EDL ")
     base = path.resolve().parent
     for key in ("sources", "clips"):
         if key not in edl:
@@ -124,6 +144,14 @@ def src_path(edl: dict, base: Path, key: str) -> Path:
         die(f"sources に無い素材キー: {key}", 2)
     p = Path(edl["sources"][key])
     return p if p.is_absolute() else base / p
+
+
+def keys_of(edl: dict, base: Path, path: str) -> set[str]:
+    """分析・文字起こしの元になった素材 path を指している sources のキー（フォルダを移していたらファイル名で合わせる）"""
+    files = {k: src_path(edl, base, k) for k in edl["sources"]}
+    want = Path(path)
+    return ({k for k, p in files.items() if p.resolve() == want.resolve()}
+            or {k for k, p in files.items() if p.name == want.name})
 
 
 def out_spec(edl: dict, first_video: dict | None) -> dict:
@@ -204,11 +232,12 @@ def fmt_ts(sec: float) -> str:
     return f"{h:02d}:{m:02d}:{s:02d},{ms:03d}"
 
 
-def parse_srt(text: str) -> list[dict]:
+def parse_srt(text: str, bad: list[str] | None = None) -> list[dict]:
+    """字幕の並びにする。時刻の行が読めないまとまりは飛ばし、bad を渡されていれば「何番目か・1行目」を足す"""
     items = []
     blocks = re.split(r"\r?\n\s*\r?\n", text.strip().lstrip("\ufeff"))
     pat = re.compile(r"(\d+):(\d+):(\d+)[,.](\d+)\s*-->\s*(\d+):(\d+):(\d+)[,.](\d+)")
-    for b in blocks:
+    for n, b in enumerate(blocks, 1):
         lines = b.splitlines()
         for j, line in enumerate(lines):
             m = pat.search(line)
@@ -218,6 +247,9 @@ def parse_srt(text: str) -> list[dict]:
                 en = g[4] * 3600 + g[5] * 60 + g[6] + g[7] / 1000
                 items.append({"start": st, "end": en, "lines": [x for x in lines[j + 1:] if x.strip()]})
                 break
+        else:
+            if bad is not None and lines:
+                bad.append(f"{n} 番目「{' / '.join(lines)[:40]}」")
     return items
 
 

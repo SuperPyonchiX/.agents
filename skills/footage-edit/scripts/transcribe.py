@@ -27,14 +27,14 @@ import ffutil  # noqa: E402
 
 
 def from_srt(src: str, srt: str) -> dict:
-    try:
-        text = Path(srt).read_text(encoding="utf-8-sig")
-    except OSError as e:
-        ffutil.die(f"SRT を読めない: {e}", 2)
+    bad: list[str] = []
     segs = [{"start": round(i["start"], 3), "end": round(i["end"], 3),
-             "text": "".join(i["lines"]), "words": []} for i in ffutil.parse_srt(text)]
+             "text": "".join(i["lines"]), "words": []}
+            for i in ffutil.parse_srt(ffutil.read_text(srt, "SRT "), bad)]
     if not segs:
         ffutil.die("SRT に字幕が1件も無い", 2)
+    if bad:
+        print(f"注意: 時刻の行が読めない字幕を {len(bad)} 件飛ばした: " + "、".join(bad[:5]))
     return {"source": src, "language": None, "engine": "srt", "segments": segs}
 
 

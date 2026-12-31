@@ -9,8 +9,9 @@
 規則（根拠は references/editing-principles.md の「無音とフィラー」）:
   - 発話区間の前に --pad-in、後ろに --pad-out 秒を残す（息継ぎと語尾の余韻を切らない）
   - 残す区間どうしの隙間が --merge-gap 秒未満ならつなげる（細切れのカットは不自然な詰め方になる）
-  - transcript に単語の時刻があれば、--fillers に一致する単語を切り取る
-  - --min-clip 秒未満になった区間は捨てる
+  - transcript に単語の時刻があれば、--fillers に一致する単語を切り取る（「え」「ー」のように割れていても、
+    続けて読んで一致すれば切る）
+  - --min-clip 秒未満になった区間は捨てる。ただし言葉が入っている区間は、短くても残す
   - 同じ素材のクリップが続く境目（ジャンプカット）では、--punch-in の倍率と等倍を交互に当てる。
     0 または 1 を渡すと当てない
 
@@ -22,7 +23,6 @@
 from __future__ import annotations
 
 import argparse
-import json
 import os
 import re
 import sys
@@ -37,6 +37,24 @@ _PUNCT = re.compile(r"[\s、。,.!?！？「」…]+$|^[\s、。,.!?！？「」
 
 def norm_word(w: str) -> str:
     return _PUNCT.sub("", w.strip())
+
+
+def filler_spans(words: list[dict], fillers: set[str]) -> list[tuple[int, int]]:
+    """フィラーに当たる単語の番号の範囲 (最初, 最後)。4語までを続けて読み、いちばん長く一致したものを採る"""
+    out, i = [], 0
+    while i < len(words):
+        hit, text = None, ""
+        for j in range(i, min(i + 4, len(words))):
+            if j > i and words[j]["start"] - words[j - 1]["end"] > 0.1:
+                break
+            text += norm_word(words[j]["word"])
+            if text in fillers:
+                hit = j
+        if hit is not None and words[hit]["end"] - words[i]["start"] >= 0.12:
+            out.append((i, hit))
+            i = hit
+        i += 1
+    return out
 
 
 def subtract(intervals: list[list[float]], cuts: list[list[float]]) -> list[list[float]]:
@@ -76,10 +94,9 @@ def main() -> int:
     a = ap.parse_args()
 
     try:
-        ana = json.loads(Path(a.analysis).read_text(encoding="utf-8"))
-        src = ana["sources"][a.source]
-    except (OSError, json.JSONDecodeError, KeyError, IndexError) as e:
-        ffutil.die(f"analysis.json を読めない、または --source が範囲外: {e}", 2)
+        src = ffutil.read_json(a.analysis, "analysis.json ")["sources"][a.source]
+    except (KeyError, IndexError, TypeError) as e:
+        ffutil.die(f"analysis.json の形が違う、または --source が範囲外: {e!r}", 2)
     total = src["duration"]
     if not src.get("audio"):
         ffutil.die("主素材に音声が無いので無音で切れない。EDL は手で書く（references/edl-format.md）", 2)
@@ -92,21 +109,20 @@ def main() -> int:
         else:
             keep.append([s2, e2])
 
-    filler_cuts = []
+    filler_cuts, spoken = [], []   # spoken: フィラーでない単語の真ん中の時刻
     if a.transcript:
-        try:
-            tr = json.loads(Path(a.transcript).read_text(encoding="utf-8"))
-        except (OSError, json.JSONDecodeError) as e:
-            ffutil.die(f"transcript.json を読めない: {e}", 2)
+        tr = ffutil.read_json(a.transcript, "transcript.json ")
         fillers = {f.strip() for f in a.fillers.split(",") if f.strip()}
         for seg in tr.get("segments", []):
-            for w in seg.get("words") or []:
-                if norm_word(w["word"]) in fillers and w["end"] - w["start"] >= 0.12:
-                    filler_cuts.append([w["start"] + 0.02, w["end"] - 0.02])
+            words = seg.get("words") or []
+            spans = filler_spans(words, fillers)
+            filler_cuts += [[words[i]["start"] + 0.02, words[j]["end"] - 0.02] for i, j in spans]
+            cut = {k for i, j in spans for k in range(i, j + 1)}
+            spoken += [(w["start"] + w["end"]) / 2 for k, w in enumerate(words) if k not in cut and norm_word(w["word"])]
         if not any(seg.get("words") for seg in tr.get("segments", [])):
             print("注意: transcript に単語の時刻が無いので、フィラーは切っていない")
     pieces = subtract(keep, filler_cuts)
-    pieces = [p for p in pieces if p[1] - p[0] >= a.min_clip]
+    pieces = [p for p in pieces if p[1] - p[0] >= a.min_clip or any(p[0] <= t <= p[1] for t in spoken)]
     if not pieces:
         ffutil.die("残す区間が0個になった。--noise を上げて analyze.py をやり直すか、--min-clip を下げる", 2)
 
