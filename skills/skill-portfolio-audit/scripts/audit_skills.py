@@ -7,7 +7,7 @@ A1（機械検査）で実行する。1スキル単位の検証（validate_skill
 
     python audit_skills.py <skills-dir> [-o work/audit-report.json]
                            [--validator <validate_skill.py のパス>]
-                           [--readme <README.md のパス>]
+                           [--readme <README.md のパス>] [--compare <前回の audit-report.json>]
 
 検査するもの:
     1. frontmatter       name とディレクトリ名の一致、description の200文字以内と山括弧
@@ -15,13 +15,14 @@ A1（機械検査）で実行する。1スキル単位の検証（validate_skill
     2. 個別検証の集約    --validator を渡すと各スキルに対して実行し、結果を1表にまとめる
     3. 発火競合          description のトリガー文言と特徴語が重なるスキルのペアを候補として出す
     4. 棲み分け宣言      競合候補が互いの description で名指しの振り分けをしているか
-    5. README 突合       --readme を渡すと収録スキル表と実体、および表中の行数を突き合わせる
+    5. README 突合       --readme を渡すと収録スキル表（「N行」の列がある表）と実体・行数を突き合わせる
                          .gitignore で除外されたスキルは、表に無くても不備として扱わない
+    6. 前回との差        --compare を渡すと、内容ハッシュが変わったファイルを列挙する
 
 終了コード:
     0  ERROR なし（WARN のみの場合も 0）
     1  ERROR あり
-    2  引数の指定ミス
+    2  引数の指定ミス、前回の JSON が読めない
 
 競合候補の判定は機械の目安でしかない。採否は A2 でエージェントが判断する。
 依存は標準ライブラリのみ。
@@ -41,6 +42,7 @@ DESC_LIMIT = 1024         # Agent Skills 仕様の上限
 NAME_LIMIT = 64
 IGNORED_DIRS = {"synced"}  # スキル置き場の外のものが着地するディレクトリ
 SKILL_BODY_LIMIT = 500
+JUDGE_LIMIT = 12          # A2 で判定する競合候補の上限（SKILL.md の A2 と合わせる）
 
 JACCARD_THRESHOLD = 0.18  # 特徴語の重なりで競合候補とみなす下限
 TRIGGER_MIN_LEN = 6       # 部分一致で同一トリガーとみなす最短長
@@ -146,8 +148,8 @@ def load_skill(skills_dir, name, rep):
     try:
         with open(path, "r", encoding="utf-8") as f:
             text = f.read()
-    except OSError as e:
-        rep.error(where, "読み込めない (%s)" % e)
+    except (OSError, UnicodeError) as e:
+        rep.error(where, "読み込めない。UTF-8 で保存し直すこと (%s)" % e)
         return None
 
     top, meta = parse_frontmatter(text)
@@ -160,7 +162,6 @@ def load_skill(skills_dir, name, rep):
         "name": name,
         "declared_name": top.get("name", ""),
         "description": top.get("description", ""),
-        "web_description": meta.get("web-description", ""),
         "lines": body_lines,
         "path": where,
     }
@@ -180,20 +181,11 @@ def load_skill(skills_dir, name, rep):
         if "<" in desc or ">" in desc:
             rep.error(where, "description に山括弧が含まれる。仕様で弾かれる")
 
-    # claude.ai の上限。200文字を超えてよいのは、metadata.web-description を持つ
-    # git 管理外の取り込みスキルだけ（pack_skill.py の判定条件と同じ）
-    web = skill["web_description"]
-    if desc and len(desc) > WEB_DESC_LIMIT:
-        if not web:
-            rep.error(where, "description が %d 文字。上限 %d 文字。"
-                             "pack_skill.py が止まり、claude.ai へ配布できない"
-                      % (len(desc), WEB_DESC_LIMIT))
-        elif len(web) > WEB_DESC_LIMIT or "<" in web or ">" in web:
-            rep.error(where, "description が %d 文字で、代わりの metadata.web-description も"
-                             "上限 %d 文字超過か山括弧を含む" % (len(desc), WEB_DESC_LIMIT))
-    elif web:
-        rep.warn(where, "description が %d 文字以内なので metadata.web-description は要らない。削除すること"
-                 % WEB_DESC_LIMIT)
+    if len(desc) > WEB_DESC_LIMIT:  # claude.ai の上限（pack_skill.py の判定条件と同じ）
+        rep.error(where, "description が %d 文字。上限 %d 文字。"
+                         "pack_skill.py が止まり、claude.ai へ配布できない" % (len(desc), WEB_DESC_LIMIT))
+    if meta.get("web-description"):
+        rep.warn(where, "metadata.web-description は廃止した。削除すること")
 
     if body_lines > SKILL_BODY_LIMIT:
         rep.warn(where, "SKILL.md が %d 行。%d 行を超えたら references/ に分割すること"
@@ -337,7 +329,7 @@ def check_readme(readme_path, skills_dir, skills, rep):
     try:
         with open(readme_path, "r", encoding="utf-8") as f:
             lines = f.read().splitlines()
-    except OSError as e:
+    except (OSError, UnicodeError) as e:
         rep.error(readme_path, "読み込めない (%s)" % e)
         return None
 
@@ -348,7 +340,9 @@ def check_readme(readme_path, skills_dir, skills, rep):
             continue
         name = m.group(1)
         lm = README_LINES_RE.search("|" + m.group(2))
-        listed[name] = int(lm.group(1)) if lm else None
+        if not lm:
+            continue  # 「N行」の無い行は収録表の行ではない（載せ先の表など）
+        listed[name] = int(lm.group(1))
 
     actual = {s["name"]: s["lines"] for s in skills}
     ignored = git_ignored(skills_dir, set(actual))
@@ -356,7 +350,7 @@ def check_readme(readme_path, skills_dir, skills, rep):
     missing_in_repo = sorted(set(listed) - set(actual))
     line_mismatch = []
     for name, n in listed.items():
-        if n is None or name not in actual:
+        if name not in actual:
             continue
         if actual[name] != n:
             line_mismatch.append({"skill": name, "readme": n, "actual": actual[name]})
@@ -390,17 +384,18 @@ def dump(report, rep):
     print("スキル %d 件" % len(report["skills"]))
     if report.get("changed_files") is not None:
         print("前回からの変更 %d 件（削除を含む）" % len(report["changed_files"]))
-    over = [s["name"] for s in report["skills"]
-            if len(s["description"]) > WEB_DESC_LIMIT and not s["web_description"]]
+    over = [s["name"] for s in report["skills"] if len(s["description"]) > WEB_DESC_LIMIT]
     if over:
         print("  description %d 文字超過: %s" % (WEB_DESC_LIMIT, ", ".join(over)))
     if report["conflicts"]:
         print("競合候補 %d 組（A2 で1組ずつ判断すること）" % len(report["conflicts"]))
-        for c in report["conflicts"][:10]:
+        for c in report["conflicts"][:JUDGE_LIMIT]:
             declared = [k for k, v in c["declares_boundary"].items() if v]
             print("  %-24s %-24s score=%.2f trig=%d 棲み分け宣言=%s"
                   % (c["pair"][0], c["pair"][1], c["score"], len(c["shared_triggers"]),
                      ",".join(declared) if declared else "なし"))
+        if len(report["conflicts"]) > JUDGE_LIMIT:
+            print("  ほか %d 組（JSON の conflicts にある。未判定として報告すること）" % (len(report["conflicts"]) - JUDGE_LIMIT))
     else:
         print("競合候補 0 組")
     ignored = (report.get("readme") or {}).get("git_ignored") or []

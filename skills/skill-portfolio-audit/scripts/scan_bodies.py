@@ -104,8 +104,8 @@ def main(argv):
     ap.add_argument("--skills", help="対象スキル名をカンマ区切りで絞る")
     try:
         args = ap.parse_args(argv)
-    except SystemExit:
-        return 2
+    except SystemExit as e:  # --help は 0、引数の誤りは 2
+        return e.code
     if not os.path.isdir(args.skills_dir):
         print("ERROR  %s: ディレクトリがない" % args.skills_dir)
         return 2
