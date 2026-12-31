@@ -23,12 +23,14 @@ openpyxl は数式の値を計算しないので、書いた数式が正しく�
     errors         エラーのセル（先頭50件）[{sheet, cell, error, formula}]
     error_summary  エラーの種類ごとの件数
     uncalculated   再計算後も計算結果を持たない数式セルの数。0 でなければ再計算が効いていない（engine を変えて試す）
+    circular       循環参照のセル（シートごとに1つ。office エンジンのときだけ調べる）
 
 終了コード:
-    0  エラーなし（uncalculated も 0）
-    1  エラーのセルがある、または uncalculated が 0 でない
-    2  引数の指定ミス、入力が存在しない、.xlsx / .xlsm 以外
-    3  再計算に使えるエンジンが無い、再計算に失敗した、または時間切れ（10分）
+    0  エラーなし（uncalculated も 0、circular も空）
+    1  エラーのセルか循環参照がある、または uncalculated が 0 でない
+    2  引数の指定ミス、入力が存在しない、.xlsx / .xlsm 以外、パスワード付き
+    3  再計算に使えるエンジンが無い、再計算に失敗した（ほかの Excel で開いていて保存できない場合を含む）、
+       または時間切れ（10分）
 
 依存: 標準ライブラリのみ。再計算には LibreOffice か Windows の MS Excel が要る
 """
@@ -58,6 +60,7 @@ CACHED_VALUE_RE = re.compile(rb"(<f\b[^>]*/>|<f\b[^>]*>[^<]*</f>)<v>[^<]*</v>")
 
 PS_EXCEL = r"""
 $ErrorActionPreference = 'Stop'
+[Console]::OutputEncoding = [Text.Encoding]::UTF8
 $app = New-Object -ComObject Excel.Application
 try {
   $app.AutomationSecurity = 3  # マクロを実行しない
@@ -65,7 +68,15 @@ try {
   $app.DisplayAlerts = $false
   $book = $app.Workbooks.Open($env:RECALC_PATH, 0, $false)
   try {
+    # 読み取り専用で開いたブックの Save は、エラーも出さずに何もしない
+    if ($book.ReadOnly) { throw '読み取り専用で開かれた。ほかの Excel で開いていないか、読み取り専用の属性が付いていないかを確かめる' }
     $app.CalculateFull()
+    if (-not $app.Iteration) {
+      foreach ($ws in $book.Worksheets) {
+        $c = $ws.CircularReference
+        if ($c) { "CIRCULAR`t" + $ws.Name + "`t" + $c.Address($false, $false) }
+      }
+    }
     $book.Save()
   } finally { $book.Close($false) }
 } finally { $app.Quit() }
@@ -86,13 +97,15 @@ def find_soffice():
 
 
 def recalc_office(path):
+    """path を Excel で再計算して保存する。循環参照のセルの一覧を返す。失敗したら None。"""
     env = dict(os.environ, RECALC_PATH=str(path))
     r = subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", PS_EXCEL],
-                       capture_output=True, text=True, env=env, timeout=TIMEOUT)
+                       capture_output=True, text=True, encoding="utf-8", errors="replace",
+                       env=env, timeout=TIMEOUT)
     if r.returncode != 0:
         sys.stderr.write(r.stdout + r.stderr)
-        return False
-    return True
+        return None
+    return ["!".join(line.split("\t")[1:]) for line in r.stdout.splitlines() if line.startswith("CIRCULAR\t")]
 
 
 def strip_cached_values(src, dst):
@@ -151,7 +164,8 @@ def scan(calculated):
                     formula = None
                     if fe is not None:
                         formulas += 1
-                        if ve is None:
+                        # openpyxl は未計算の数式に空の <v> を書く。空文字を返す数式（t="str"）とは区別する
+                        if ve is None or (not ve.text and el.get("t") != "str"):
                             uncalculated += 1
                         if fe.text:
                             formula = "=" + fe.text
@@ -186,25 +200,33 @@ def main():
         print(".xlsx / .xlsm のみ対応", file=sys.stderr)
         return 2
 
+    with open(src, "rb") as f:
+        if f.read(8) == b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1":   # 保護されたブックは zip ではなく複合ファイル
+            print("パスワードか権限で保護されていて開けない: %s" % src, file=sys.stderr)
+            return 2
+
+    circular = []
     is_windows = platform.system() == "Windows" and shutil.which("powershell")
     soffice = find_soffice() if args.engine in ("auto", "soffice") and not args.write_back else None
     if args.write_back and not is_windows:
         print("--write-back は Windows の MS Excel でのみ使える", file=sys.stderr)
         return 3
 
-    with tempfile.TemporaryDirectory() as work:
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as work:
         try:
             if args.write_back:
                 engine = "office"
-                calculated = src if recalc_office(src) else None
+                circular = recalc_office(src)
+                calculated = src if circular is not None else None
             elif soffice:
                 engine = "soffice"
                 calculated = recalc_soffice(soffice, src, work)
             elif args.engine in ("auto", "office") and is_windows:
                 engine = "office"
                 calculated = Path(work) / src.name
-                shutil.copy2(src, calculated)
-                if not recalc_office(calculated):
+                shutil.copyfile(src, calculated)     # copy2 は読み取り専用の属性まで写す
+                circular = recalc_office(calculated)
+                if circular is None:
                     calculated = None
             else:
                 print("再計算に使えるエンジンが無い（LibreOffice も Windows の MS Excel も使えない）", file=sys.stderr)
@@ -222,11 +244,11 @@ def main():
             return 3
 
     result = {"engine": engine, "formulas": formulas, "errors": errors,
-              "error_summary": dict(summary), "uncalculated": uncalculated}
+              "error_summary": dict(summary), "uncalculated": uncalculated, "circular": circular}
     print(json.dumps(result, ensure_ascii=False))
     if sum(summary.values()) > MAX_LISTED:
         print("エラーは %d 件。先頭 %d 件だけ列挙した" % (sum(summary.values()), MAX_LISTED), file=sys.stderr)
-    return 1 if summary or uncalculated else 0
+    return 1 if summary or uncalculated or circular else 0
 
 
 if __name__ == "__main__":

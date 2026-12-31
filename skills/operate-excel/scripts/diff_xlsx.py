@@ -6,8 +6,11 @@
 
 既存ブックを編集したあと、意図したセル以外を変えていないかを確かめるために使う。
 比べるもの: シートの集合と順序・表示状態、名前付き範囲、各シートの使用範囲、結合セル、ウィンドウ枠の固定、
-印刷範囲、入力規則・条件付き書式の数、列幅・非表示列、行の高さ・非表示行、
-セルの値（数式は式の文字列で比べる）、セルの書式（表示形式・フォント・塗りつぶし・罫線・配置）。
+印刷範囲・印刷設定・ヘッダーとフッター、入力規則・条件付き書式・ハイパーリンク・コメントの中身、オートフィルタ、
+シート保護、列幅・非表示列、行の高さ・非表示行、セルの値（数式は式の文字列で比べる）、
+セルの書式（表示形式・フォント・塗りつぶし・罫線・配置・文字の向き）。
+openpyxl が読まないもの（図形・画像・グラフ・SmartArt・マクロなど）は、ファイルの中の部品の数で比べる
+（数が同じなら、中身が変わっていても出ない）。
 セルは実在するものだけを走査するので、書式だけのセルで使用範囲が広がったシートでも時間がかからない。
 
 出力（Markdown）: 構造の差分と、変わったセルの範囲・件数・一覧（シートごと先頭 --limit 件）。
@@ -15,14 +18,58 @@
 終了コード:
     0  差分なし
     1  差分あり（エラーではない。一覧が意図どおりかを確かめる）
-    2  引数の指定ミス、入力が存在しない、または openpyxl が無い
+    2  引数の指定ミス、入力が存在しない、開けない（壊れている・.xls・パスワード付き）、または openpyxl が無い
 
 依存: openpyxl（pip install openpyxl）
 """
 
 import argparse
+import re
 import sys
+import zipfile
 from pathlib import Path
+
+from inspect_xlsx import rich_cells
+
+# openpyxl が読まない・書き戻さないものは、読み込んだ結果どうしを比べても差が出ない。ファイルの部品の数で比べる
+PARTS = (("マクロ", r"xl/vbaProject\.bin"), ("グラフ", r"xl/charts/chart\d"), ("画像ファイル", r"xl/media/"),
+         ("SmartArt", r"xl/diagrams/data"), ("埋め込みオブジェクト", r"xl/embeddings/"),
+         ("フォームコントロール", r"xl/ctrlProps/"), ("ピボットテーブル", r"xl/pivotTables/pivot"),
+         ("スライサー", r"xl/slicers/"), ("スレッド形式のコメント", r"xl/threadedComments/"),
+         ("動的配列の情報", r"xl/metadata\.xml"))
+SHAPES = (("図形・テキストボックス", "sp"), ("線・矢印", "cxnSp"), ("グループ", "grpSp"), ("画像", "pic"))
+
+
+def part_counts(path):
+    out = {}
+    with zipfile.ZipFile(path) as z:
+        names = z.namelist()
+        for label, pattern in PARTS:
+            out[label] = sum(1 for n in names if re.match(pattern, n))
+        drawings = b"".join(z.read(n) for n in names if re.match(r"xl/drawings/drawing\d+\.xml$", n))
+        for label, tag in SHAPES:     # 接頭辞は Excel が xdr:、openpyxl は無し
+            out[label] = len(re.findall(rb"<(?:\w+:)?" + tag.encode() + rb"[ >]", drawings))
+        out["セルの中の一部だけの書式"] = rich_cells(z)
+    return out
+
+
+def facts(ws):
+    """シートの設定。(見出し, 比べる値, 見せる値)"""
+    cells = [c for c in ws._cells.values()]
+    ps, ph = ws.page_setup, ws.sheet_properties.pageSetUpPr
+    links = {c.coordinate: c.hyperlink.target or c.hyperlink.location for c in cells if c.hyperlink}
+    notes = {c.coordinate: c.comment.text for c in cells if c.comment}
+    rules = sorted((str(d.sqref), str(d.type), str(d.operator), str(d.formula1), str(d.formula2))
+                   for d in ws.data_validations.dataValidation)
+    conds = sorted((str(k.sqref), str(r.type), str(r.operator), str(r.formula), str(r.priority))
+                   for k in ws.conditional_formatting for r in k.rules)
+    page = (ps.orientation, ps.paperSize, ps.scale, ps.fitToWidth, ps.fitToHeight, bool(ph and ph.fitToPage))
+    hf = tuple(getattr(getattr(ws, k), p).text for k in ("oddHeader", "oddFooter") for p in ("left", "center", "right"))
+    return [("ハイパーリンク", links, "%d 件" % len(links)), ("コメント", notes, "%d 件" % len(notes)),
+            ("入力規則", rules, "%d 件" % len(rules)), ("条件付き書式", conds, "%d 件" % len(conds)),
+            ("印刷設定（向き・用紙・拡大縮小）", page, str(page)), ("ヘッダー・フッター", hf, str(hf)),
+            ("印刷タイトル", (ws.print_title_rows, ws.print_title_cols), str((ws.print_title_rows, ws.print_title_cols))),
+            ("オートフィルタ", ws.auto_filter.ref, ws.auto_filter.ref), ("シート保護", ws.protection.sheet, ws.protection.sheet)]
 
 
 def color(c):
@@ -38,7 +85,7 @@ def style_key(c):
             (f.name, f.sz, f.b, f.i, f.u, f.strike, color(f.color)),
             (c.fill.fill_type, fill),
             tuple(getattr(getattr(b, side), "style", None) for side in ("left", "right", "top", "bottom")),
-            (a.horizontal, a.vertical, a.wrap_text, a.indent),
+            (a.horizontal, a.vertical, bool(a.wrap_text), a.indent or 0, a.textRotation or 0, bool(a.shrink_to_fit)),
             c.protection.locked)
 
 
@@ -110,12 +157,25 @@ def main():
         if not Path(p).is_file():
             print("入力が存在しない: %s" % p, file=sys.stderr)
             return 2
-    a = openpyxl.load_workbook(args.before)
-    b = openpyxl.load_workbook(args.after)
+    books, counts = [], []
+    for p in (args.before, args.after):
+        try:
+            books.append(openpyxl.load_workbook(p))
+            counts.append(part_counts(p))
+        except Exception as e:  # 壊れた zip・.xls・パスワード付きで投げる例外はまちまち
+            print("開けない（壊れている・.xls・パスワード付きの疑い）: %s (%s)" % (p, e), file=sys.stderr)
+            return 2
+    a, b = books
 
     lines = []
     if a.sheetnames != b.sheetnames:
         lines.append("- シート: %s → %s" % (a.sheetnames, b.sheetnames))
+        only = [n for n in a.sheetnames if n not in b.sheetnames] + [n for n in b.sheetnames if n not in a.sheetnames]
+        if only:
+            lines.append("- **中身を比べていないシート**: %s（片方にしか無い。名前を変えただけなら、名前を戻した写しで比べ直す）" % ", ".join(only))
+    for label in counts[0]:
+        if counts[0][label] != counts[1][label]:
+            lines.append("- %s: %d → %d" % (label, counts[0][label], counts[1][label]))
     na = {k: v.attr_text for k, v in a.defined_names.items()}
     nb = {k: v.attr_text for k, v in b.defined_names.items()}
     if na != nb:
@@ -127,16 +187,19 @@ def main():
         if name not in b.sheetnames:
             continue
         wa, wb_ = a[name], b[name]
+        if not (hasattr(wa, "_cells") and hasattr(wb_, "_cells")):
+            continue    # グラフシート。中のグラフは上の「グラフ」の数で比べる
         head = []
         for label, va, vb in (
                 ("表示状態", wa.sheet_state, wb_.sheet_state),
                 ("使用範囲", wa.dimensions, wb_.dimensions),
                 ("ウィンドウ枠の固定", wa.freeze_panes, wb_.freeze_panes),
-                ("印刷範囲", wa.print_area, wb_.print_area),
-                ("入力規則の数", len(wa.data_validations.dataValidation), len(wb_.data_validations.dataValidation)),
-                ("条件付き書式の数", len(wa.conditional_formatting), len(wb_.conditional_formatting))):
+                ("印刷範囲", wa.print_area, wb_.print_area)):
             if va != vb:
                 head.append("- %s: %s → %s" % (label, va, vb))
+        for (label, va, sa), (_, vb, sb) in zip(facts(wa), facts(wb_)):
+            if va != vb:
+                head.append("- %s: %s → %s%s" % (label, sa, sb, "（中身が違う）" if sa == sb else ""))
         ma = {str(r) for r in wa.merged_cells.ranges}
         mb = {str(r) for r in wb_.merged_cells.ranges}
         if ma != mb:
