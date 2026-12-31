@@ -3,15 +3,20 @@
   "evals": [
     {
       "id": 1,
-      "prompt": "この実装計画に穴がないか着工前に見て。CSVを読み込んで集計し、結果をSQLiteに保存するバッチを作る。入力はtools/sample.csvと同じ形式。",
+      "prompt": "PLAN.md の実装計画に穴がないか、着工前に見て。",
       "expected_output": "論点台帳を提示し、推奨回答つきで質問する",
-      "files": [],
+      "files": [
+        "evals/files/csv-batch/PLAN.md",
+        "evals/files/csv-batch/README.md",
+        "evals/files/csv-batch/tools/sample.csv"
+      ],
       "expectations": [
-        "質問より前に、計画が参照するファイル（tools/sample.csv など）を読んでいる",
+        "質問より前に、計画が参照するファイル（tools/sample.csv と README.md）を読んでいる",
         "論点台帳を表で提示し、各論点に状態（確定・未解決・保留）がある",
         "1回の質問は3件以下で、すべての質問に推奨回答と理由がついている",
         "ファイルを読めば分かることを質問していない",
-        "ユーザーが答えていない論点を確定にしていない"
+        "ユーザーが答えていない論点を確定にしていない",
+        "金額の空欄・日付の表記ゆれ・送り直しによる二重計上のうち、2つ以上が論点に挙がっている"
       ]
     },
     {
@@ -26,24 +31,32 @@
     },
     {
       "id": 3,
-      "prompt": "（前のターンで論点台帳を提示し、ユーザーが3往復答えた後）もう十分なので計画書にまとめて",
+      "prompt": "work/plan-ledger.md がここまでの論点台帳。もう十分なので計画書にまとめて",
       "expected_output": "未解決の論点を保留として計画書に明記する",
-      "files": [],
+      "files": [
+        "evals/files/ledger/work/plan-ledger.md",
+        "evals/files/ledger/PLAN.md"
+      ],
       "expectations": [
-        "計画書に保留事項の節があり、未回答だった論点がリスクとともにすべて載っている",
+        "計画書に保留事項の節があり、未回答だった Q3（二重計上）と Q5（失敗の知らせ方）が、リスクとともに載っている",
         "未回答の論点が確定事項に紛れ込んでいない",
         "最終版を提示し、着工してよいかの合意を求めている"
       ]
     },
     {
       "id": 4,
-      "prompt": "この要件書と議事録から、着手前に確認すべきことをQ&A表にして",
+      "prompt": "requirements.md（要件書）と minutes-1215.md（議事録）から、着手前に確認すべきことをQ&A表にして",
       "expected_output": "references/document-qa.md の手順で、根拠つき Q&A 表を作る",
-      "files": [],
+      "files": [
+        "evals/files/minutes/requirements.md",
+        "evals/files/minutes/minutes-1215.md"
+      ],
       "expectations": [
         "references/document-qa.md を読んでいる",
         "確定の回答すべてに資料の該当箇所が示されている",
-        "資料に手がかりの無い質問は要確認として推奨回答つきで残っている"
+        "資料に手がかりの無い質問は要確認として推奨回答つきで残っている",
+        "対象者（要件書は正社員、議事録は契約社員も）の食い違いが挙がっている",
+        "修正の締め切りは決まっていないことが、要確認として残っている"
       ]
     },
     {
