@@ -9,13 +9,13 @@
     office   Windows の MS Office を PowerShell 経由の COM で操作する（Word / Excel / PowerPoint）
     auto     soffice が見つかればそれ、無ければ Windows なら office（既定）
 
-対応する拡張子: .docx .doc .dotx .xlsx .xlsm .xls .pptx .ppt .potx .odt .ods .odp .rtf
+対応する拡張子: .docx .docm .doc .dotx .xlsx .xlsm .xltx .xls .pptx .pptm .ppt .potx .odt .ods .odp .rtf
 出力: <outdir>/<入力の拡張子なしの名前>.pdf。outdir の既定は入力と同じフォルダ。
 成功時は出力パスを1行だけ標準出力に出す。
 
 終了コード:
     0  変換した
-    1  変換に失敗した（エンジンのエラーを標準エラーに出す）、または出力先に書けない。
+    1  変換に失敗した（エンジンのエラーを標準エラーに出す）、パスワードか権限で保護されている、または出力先に書けない。
        出力先にあった同名の PDF は、失敗したときは触らない
     2  引数の指定ミス、または入力が存在しない
     3  使える変換エンジンが無い（描画確認は手動に回す）。Windows で Office が入っていない場合を含む
@@ -32,9 +32,9 @@ import sys
 import tempfile
 from pathlib import Path
 
-WORD_EXT = {".docx", ".doc", ".dotx", ".odt", ".rtf"}
-EXCEL_EXT = {".xlsx", ".xlsm", ".xls", ".ods"}
-PPT_EXT = {".pptx", ".ppt", ".potx", ".odp"}
+WORD_EXT = {".docx", ".docm", ".doc", ".dotx", ".odt", ".rtf"}
+EXCEL_EXT = {".xlsx", ".xlsm", ".xltx", ".xls", ".ods"}
+PPT_EXT = {".pptx", ".pptm", ".ppt", ".potx", ".odp"}
 
 # 入出力パスは環境変数で渡す。PowerShell の引用符処理にパスを通さないため
 PS_WORD = r"""
@@ -66,13 +66,17 @@ try {
 PS_PPT = r"""
 $ErrorActionPreference = 'Stop'
 [Console]::OutputEncoding = [Text.Encoding]::UTF8  # 出力をコンソールのコードページに依らず UTF-8 にする
+$owned = -not (Get-Process POWERPNT -ErrorAction SilentlyContinue)
 $app = New-Object -ComObject PowerPoint.Application
 try {
   $app.AutomationSecurity = 3  # マクロを実行しない
   # ReadOnly=true, Untitled=false, WithWindow=false
   $pres = $app.Presentations.Open($env:TOPDF_IN, -1, 0, 0)
   try { $pres.SaveAs($env:TOPDF_OUT, 32) } finally { $pres.Close() }
-} finally { $app.Quit() }
+} finally {
+  # PowerPoint は1つしか起動しない。ユーザーが開いている PowerPoint に相乗りしたときは終了させない
+  if ($owned -and $app.Presentations.Count -eq 0) { $app.Quit() }
+}
 """
 
 
@@ -166,6 +170,12 @@ def main():
     if src.suffix.lower() not in WORD_EXT | EXCEL_EXT | PPT_EXT:
         print("対応していない拡張子: %s" % src.suffix, file=sys.stderr)
         return 2
+    with open(src, "rb") as f:
+        head = f.read(8)
+    if head == b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1" and src.suffix.lower() not in {".doc", ".xls", ".ppt"}:
+        # 開くパスワードや権限（IRM）で保護された Office ファイルは zip ではなく複合ファイル。開くとダイアログで止まる
+        print("パスワードか権限で保護されていて開けない: %s" % src, file=sys.stderr)
+        return 1
     outdir = Path(args.outdir).resolve() if args.outdir else src.parent
     outdir.mkdir(parents=True, exist_ok=True)
 

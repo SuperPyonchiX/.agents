@@ -78,6 +78,8 @@ def read(path, password=None):
     if reader.is_encrypted:
         if not reader.decrypt(password or ""):
             return None
+        if password is None:     # 開けるが、印刷・編集だけを制限した PDF。書き出すと制限が外れる
+            print("注意: 印刷・編集が制限された PDF: %s。出力には制限が残らない。ユーザーに伝える" % path, file=sys.stderr)
     return reader
 
 
@@ -457,7 +459,9 @@ def main():
     except ImportError:
         print("pypdf が必要: pip install pypdf", file=sys.stderr)
         return 2
-    inputs = args.inputs if args.cmd == "merge" else [args.input]
+    inputs = list(args.inputs) if args.cmd == "merge" else [args.input]
+    if args.cmd == "stamp":
+        inputs.append(args.stamp)
     for src in inputs:
         if not Path(src).is_file():
             print("入力が存在しない: %s" % src, file=sys.stderr)
@@ -466,6 +470,8 @@ def main():
     if out and any(Path(out).resolve() == Path(s).resolve() for s in inputs):
         print("出力を入力と同じパスにしない", file=sys.stderr)
         return 2
+    if out:
+        Path(out).resolve().parent.mkdir(parents=True, exist_ok=True)
     handler = {
         "merge": cmd_merge, "split": cmd_split, "rotate": cmd_rotate, "stamp": cmd_stamp,
         "encrypt": cmd_encrypt, "decrypt": cmd_decrypt,
@@ -480,6 +486,9 @@ def main():
     except ValueError as e:
         print(e, file=sys.stderr)
         return 2
+    except OSError as e:   # 出力先を別のアプリで開いている・書き込めない
+        print("書き出せない: %s" % e, file=sys.stderr)
+        return 1
     except DependencyError:
         # AES の暗号化・復号は pypdf 単体ではできない
         print("AES の暗号化・復号には cryptography が必要: pip install cryptography", file=sys.stderr)

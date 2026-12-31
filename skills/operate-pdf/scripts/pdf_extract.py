@@ -199,6 +199,11 @@ def cmd_tables(reader, args, path):
 
 
 def cmd_images(reader, args, path):
+    try:
+        import PIL  # noqa: F401  pypdf が画像を取り出すのに使う
+    except ImportError:
+        print("images には Pillow が必要: pip install pillow", file=sys.stderr)
+        return 2
     outdir = Path(args.outdir)
     outdir.mkdir(parents=True, exist_ok=True)
     count = 0
@@ -246,6 +251,22 @@ def main():
     except ImportError:
         print("pypdf が必要: pip install pypdf", file=sys.stderr)
         return 2
+    from pypdf.errors import DependencyError
+    try:
+        return run(args, path)
+    except DependencyError:      # AES は開くときにも、中身を読む途中でも起きる
+        print("AES で暗号化された PDF を読むには cryptography が必要: pip install cryptography。"
+              "入れられなければ pdf_to_png.py で画像にして読む", file=sys.stderr)
+        return 2
+    except OSError as e:
+        print("書き出せない: %s" % e, file=sys.stderr)
+        return 1
+
+
+def run(args, path):
+    out = getattr(args, "out", None)
+    if out:
+        Path(out).resolve().parent.mkdir(parents=True, exist_ok=True)
     try:
         reader = open_reader(path)
     except BrokenPdf as e:
