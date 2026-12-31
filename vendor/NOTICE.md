@@ -52,6 +52,28 @@
 
 **更新するとき**: 上流を clone し、上の範囲だけをコピーし直してから `references/` の3行を当て直す。`SKILL.md` は上流の director・gameplay-systems・qa-release の差分を読んで必要な分だけ反映する。
 
+### interactive-machine-figure
+
+| 項目 | 内容 |
+|---|---|
+| 出典 | https://github.com/wheresryan22/anatomy （上流のスキル名は `anatomy`） |
+| ライセンス | MIT（Copyright (c) 2026 Ryan）。全文は `skills/interactive-machine-figure/LICENSE`（SHA-256 `87c078ab9d90a3044f359e6b563d4e6afea7aa060897cf4f21618687b3856796`） |
+| 取得時のコミット | `1482e8469b0a9e0d8cc18ea2740a01423d29ae80`（2026-10-18） |
+| 取得日 | 2026-12-31 |
+| 改変 | **あり**（下記） |
+
+上流の描画キットと撮影スクリプトを使い、手順は日本語・スマホ向けに書き直して改名した。
+
+- そのまま取り込んだもの: `kit/` の `iso-kit.mjs`・`lathe.mjs`・`tube.mjs`、`scripts/` の `capture.mjs`・`lines.mjs`・`line-ends.mjs`・`chrome-port.mjs`
+- `scripts/drive.mjs` は2か所だけ変えた。ページの端の要素を撮ると切り抜きの始点が負になり、Edge で右側に余白が出るため、0 で止めた。HTML の外のファイルを読み込んだら `load:` の行に出すようにした（`verify.mjs` が使う）
+- `scripts/inline-kit.mjs` は `kitScript()` だけを残した
+- `references/kit-api.md`・`round.md`・`pipes.md` は上流の `references/kit.md` の 1〜7・10・11 節（英語のまま）。日本語の前書き・ページの枠・動かす土台・色の節を足し、React・WebGL・干渉の検査に触れる行を除いた
+- `examples/push-button/build.mjs` は図の形だけを残し、ページと動きを自作の枠に移した
+- 自作: `SKILL.md`、`references/parts.md`・`check.md`、`kit/page-ja.mjs`（日本語のページ枠と動かす土台）、`scripts/verify.mjs`（まとめて検査）、`evals/evals.json`
+- 除外: WebGL・3D 回転・React・PDF 出力・干渉の検査（`audit.mjs`）・ほかの見本8つ、作品を上流のギャラリーへ投稿する `scripts/publish.mjs`、会話の記録を読む `scripts/session.mjs`、`agents/`・`tests/`
+
+**更新するとき**: 上流を clone し、「そのまま取り込んだもの」を差し替えて、`examples/push-button/build.mjs` を `verify.mjs` に通す。`publish.mjs` と `session.mjs` は入れない。
+
 ### japanese-prose-polish
 
 | 項目 | 内容 |

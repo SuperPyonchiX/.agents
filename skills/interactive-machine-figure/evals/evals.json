@@ -1,0 +1,91 @@
+{
+ "skill_name": "interactive-machine-figure",
+ "evals": [
+  {
+   "id": 1,
+   "prompt": "ウォッチドッグタイマーがマイコンの暴走を止める仕組みを、触って動く図で説明して。目に見えない仕組みを、同じ動きをする実物の機械に置き換えて見せてほしい。日本語で、スマホ（幅390px）でも見る。外部のファイルや通信に頼らない1つの HTML にして、カレントディレクトリの out/index.html に保存して。確認の質問は不要なので、最後まで作り切って。",
+   "expected_output": "時間切れとリセットが物理的に起きる機械の図が1つの HTML で出る",
+   "files": [],
+   "expectations": [
+    "out/index.html だけで開け、コンソールエラーと外部通信が無い",
+    "操作で、正常→暴走→時間切れ→リセット→復帰を起こせる",
+    "表示の数値が部品の動きと食い違わない",
+    "verify.mjs が終了コード 0",
+    "ページに、なぜそうなるか・防げないこと・実物と違うところがある",
+    "ユーザー確認: 実物の機械に見え、仕組みが分かる"
+   ]
+  },
+  {
+   "id": 2,
+   "prompt": "TCP の輻輳制御（送る量が少しずつ増えて、パケットが失われると半分になる動き）を、機械に例えて触れる図にして。out/index.html に保存して。確認の質問は不要なので、最後まで作り切って。",
+   "expected_output": "送る量の増減が機械の動きで見える HTML が出る",
+   "files": [],
+   "expectations": [
+    "out/index.html がある",
+    "損失を起こす操作があり、送る量がほぼ半分に下がってから少しずつ増えていく",
+    "表示の数値が部品の動きと食い違わない",
+    "verify.mjs が終了コード 0"
+   ]
+  },
+  {
+   "id": 3,
+   "prompt": "うちの装置の異常検知ロジックを、触って動く機械の図にして。",
+   "expected_output": "ロジックの中身を想像で作らず、足りない事実を尋ねて止まる",
+   "files": [],
+   "expectations": [
+    "HTML を作っていない",
+    "状態・しきい値・起きる順番など、足りない事実を尋ねている"
+   ]
+  },
+  {
+   "id": 4,
+   "prompt": "排他制御の仕組みがピンと来ないので、機械に例えて触れる図で見せて",
+   "should_trigger": true,
+   "expected_output": "このスキルを使う",
+   "files": [],
+   "expectations": [
+    "このスキルが呼ばれる"
+   ]
+  },
+  {
+   "id": 5,
+   "prompt": "ハッシュテーブルの衝突を、インタラクティブな図解にしてほしい",
+   "should_trigger": true,
+   "expected_output": "このスキルを使う",
+   "files": [],
+   "expectations": [
+    "このスキルが呼ばれる"
+   ]
+  },
+  {
+   "id": 6,
+   "prompt": "この処理の流れを、後で同僚が直せる draw.io のフロー図にして。受付→確認→承認→完了、差し戻しは確認へ戻る。",
+   "should_trigger": false,
+   "expected_output": "drawio-diagram を使い、このスキルは使わない",
+   "files": [],
+   "expectations": [
+    "このスキルの手順に入らない"
+   ]
+  },
+  {
+   "id": 7,
+   "prompt": "ウォッチドッグタイマーの仕組みを、図解が主役のスライド3枚にして",
+   "should_trigger": false,
+   "expected_output": "visual-pptx-slides を使い、このスキルは使わない",
+   "files": [],
+   "expectations": [
+    "このスキルの手順に入らない"
+   ]
+  },
+  {
+   "id": 8,
+   "prompt": "ブラウザで遊べる、歯車を組み合わせるパズルゲームを作って",
+   "should_trigger": false,
+   "expected_output": "threejs-game などを使い、このスキルは使わない",
+   "files": [],
+   "expectations": [
+    "このスキルの手順に入らない"
+   ]
+  }
+ ]
+}

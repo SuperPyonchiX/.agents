@@ -94,6 +94,7 @@ graph LR
 | `ui-ux-pro-max` | UI を作る前に、画面の種類に合うスタイル・配色・フォント・UX ガイドライン・22スタック（WPF・WinUI を含む）の実装指針をローカルのデータから検索し、デザインシステムとして返す（外部取り込み・MIT） | 217行 |
 | `manual-test-sheet` | エージェントが実行できない環境（実機・MT5 端末・VPS・テスター）での確認を ID 付きの確認シートでまとめて依頼し、スモーク先行で回して NG だけを直して再確認する | 106行 |
 | `drawio-diagram` | 図の種類を問わず、人が後から直せる draw.io 形式（.drawio）で図を作る。UML の型に収まらない構成図・概念図も自由な配置で描ける。既定は .drawio を直接書き、分岐の多いフロー図・スイムレーン図・シーケンス図だけ spec.json から線の経路をスクリプトに決めさせて生成する。描く前に主役・流れの向き・並び・間隔・線の意味を決め、構造検査・SVG からの配置検査（線の重なり・文字のはみ出し・箱のずれ・不ぞろいな間隔など。指摘には直す量が付く）・PNG の書き出しを1つのコマンド（`verify.py`）で通して、画像を見て直す。人が手直しした図への追加・修正では、頼まれた所だけを変え、ほかの部品が変わっていないことも同じコマンドで確かめる。SVG・PDF にも書き出せ、大きな図の PNG が荒い・欠けるときは Edge か Chrome で撮り直す | 182行 |
+| `interactive-machine-figure` | 目に見えない仕組みを、同じ動きをする実物の機械（列車・水桶・歯車など）に置き換え、スマホでも触って動かせる図を1つの HTML で作る。機械の案を3つ比べて選び、等角投影の部品を組み、暴走や時間切れのような失敗も触って起こせるようにする。横はみ出し・小さい字・隠れた番号札・宙で終わる線・ページのエラーは `verify.mjs` で検査し、見た目は別の目でレビューする。Node と Chrome か Edge だけで動き、外部へ通信しない（外部取り込み・MIT） | 105行 |
 | `narrated-video` | 台本からナレーションを作り、音声の長さを正本にして Remotion の動画へ尺を合わせ、字幕つきの MP4 にする。解説動画、章ごとに3Dの世界を描く3D解説、ビートに合わせて動く告知・CM 動画を作る。3D解説は章の世界の Three.js コードを自分で書き、挿絵だけを agy（Antigravity CLI）の画像生成に1回の呼び出しでまとめて頼む（`agy_task.py`。API キー不要。agy の枠を節約するため準備でもモデルを呼ばない）。型チェックと静止画で確かめる。音声は Gemini TTS（感情を指示できる）か VOICEVOX（無料・ローカル）、3D 素材は Blender（2回で通らなければ Three.js）。Remotion の書き方は取り込んだ `remotion-best-practices` に従う | 265行 |
 | `footage-edit` | 撮影済みの映像（話し手の撮影・画面録画・講話）を、プロの編集手法（Murch の6原則、無音とフィラーの詰め、パンチインと B ロールによるジャンプカットの処理、J/L カット）で切ってつなぐ。EDL を正本にして FFmpeg で書き出し、ラウドネス（配信先の目標値）と字幕（Netflix の規則）を機械判定し、境目の画像で自己検査してから試聴に回す | 218行 |
 | `rea-video` | 他人の動画をショット単位に分解し、実写・AI生成・3D・コード描画などの判定、字幕・BGM・効果音の作り方、作り直し計画を出す。CLI（`rea-video`、pip）と ffmpeg が要る。外部 VLM（Gemini など）へは、ユーザーが送ってよいと言ったときだけ送る（外部取り込み・Apache-2.0） | 156行 |
@@ -414,6 +415,7 @@ python skills/workflow-skill-architect/scripts/validate_skill.py skills/<name>
 | --- | --- |
 | 自作スキル、`tools/`、README・AGENTS.md | ルートの `LICENSE`（MIT / Copyright (c) 2026 SuperPyonchiX） |
 | `skills/ui-ux-pro-max/` | `skills/ui-ux-pro-max/LICENSE`（MIT / Copyright (c) 2024 Next Level Builder）。**こちらが優先**し、ルートの LICENSE では上書きされない |
+| `skills/interactive-machine-figure/` | `skills/interactive-machine-figure/LICENSE`（MIT / Copyright (c) 2026 Ryan）。**こちらが優先**し、ルートの LICENSE では上書きされない |
 | `skills/threejs-game/` | `skills/threejs-game/LICENSE`（MIT / Copyright (c) 2026 Majid Manzarpour）。**こちらが優先**し、ルートの LICENSE では上書きされない |
 | `skills/japanese-prose-polish/` | `skills/japanese-prose-polish/LICENSE`（MIT / Copyright (c) 2025 Siqi Chen、Copyright (c) 2026 SuguruKun_ai）。**こちらが優先**し、ルートの LICENSE では上書きされない |
 | `skills/rea-video/` | `skills/rea-video/LICENSE`（Apache-2.0 / Copyright 2026 JuneYaooo）と同梱の `NOTICE`。**こちらが優先**し、ルートの LICENSE では上書きされない |
