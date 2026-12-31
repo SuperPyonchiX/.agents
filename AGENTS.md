@@ -3,7 +3,7 @@
 ## このリポジトリについて
 
 Agent Skills（`SKILL.md`）の**実体置き場**であり、アプリケーションコードではない。
-成果物はすべて Markdown とそれを補助するスクリプトで、ビルドもテストスイートも存在しない。
+成果物は Markdown とそれを補助するスクリプトで、ビルドは無い。スクリプトには回帰テストがある（「変更後に必ず実行すること」）。
 
 ```
 skills/<skill-name>/SKILL.md   ← 各スキルの本体
@@ -23,7 +23,7 @@ skills/<skill-name>/SKILL.md   ← 各スキルの本体
 - **`description` には「何をするか」と「いつ使うか」を両方書く。** 発火判断の唯一の材料であり、「いつ使うか」がないと拾われない。1024文字以内、山括弧は使わない。
 - **`description` は 200 文字以内にする。** claude.ai（WEB版）の上限で、全スキル分が毎セッション読み込まれる固定費でもある。超えると `validate_skill.py` が ERROR にする。「〜といった話が出たら明示的な言及がなくても使う」の類の定型句は書かず「〜で使う」で止める。他スキルへの名指しは、実際に取り違えが起きる相手だけに1文で書く。
 - 本文は500行以内。超えたら `references/` に分割し、SKILL.md からは索引として参照する。
-- **`metadata.web-description`（CLI 用と WEB 用で description を分ける旧方式）は使わない。** 2026-10-03 に description を200文字以内の1本へ統一した。WEB配布用 zip は `python tools/pack_skill.py --all` で作り、SKILL.md はそのまま入る。
+- **`metadata.web-description`（CLI 用と WEB 用で description を分ける旧方式）は使わない。** アップロード用の zip にも SKILL.md をそのまま入れる。
 - 指示は命令形で書く。完了条件は判定可能な形にする（「確認する」ではなく「一覧を提示し確認を得たこと」）。想定外時の戻り条件と、抜け道を塞ぐ禁止事項も書く。
 
 ## ファイル配置の規約
@@ -98,14 +98,14 @@ MIT / BSD / Apache-2.0 の条件は著作権表示とライセンス全文を残
 - **改変してよい。** ただし移植性の規約は取り込んだスキルにも適用する。Claude Code 独自拡張（`agents/` のサブエージェント定義など）は `references/` の手順へ移し替えてから取り込む
 - **記述言語の規約（日本語）は取り込んだスキルの本文には適用しない。** 上流との差分を無用に増やす。ただし `description` だけは日本語で書く。発火は日本語の依頼で起きる
 
-## desktop-skills/（claude.ai・M365 Copilot 用の書き換え版）
+## desktop-skills/（アップロード用の書き換え版）
 
-- `skills/` のスキルを claude.ai・M365 Copilot のサンドボックス（PC のファイル・手元の CLI に触れない。M365 は通信もインストールも不可）で動かすために書き換えた版を置く。書き換えが要らないものは置かず、`skills/` から直接 zip にする
-- `name` とディレクトリ名は `skills/` 側と同じにする。description は200文字以内（両方に通る）
+- `skills/` のスキルを claude.ai・M365 Copilot・Gemini・ChatGPT のサンドボックス（PC のファイル・手元の CLI に触れない。claude.ai 以外は通信もインストールも不可）で動かすために書き換えた版を置く。書き換えが要らないものは置かず、`skills/` から直接 zip にする
+- `name` とディレクトリ名は `skills/` 側と同じにする。description は200文字以内（どの載せ先にも通る）
 - `skills/` 側を直したら、`desktop-skills/` 側に同じ直しが要るかを確かめる
 - `upload/` のアップロード用 zip に入っているスキル（`desktop-skills/upload.json`）を直したら、`python tools/pack_skill.py --upload` で作り直して同じコミットに入れる
 - `scripts/ja_font.py` と `assets/fonts/`（同梱の和文フォント）は drawio-diagram・visual-pptx-slides・markdown-doc に同じものを置いている。直すときは3か所をそろえる
-- 検証は `validate_skill.py` に加えて `python desktop-skills/workflow-skill-architect/scripts/check_platform.py desktop-skills/<name> --target both` を通す
+- 検証は `validate_skill.py` に加えて `python desktop-skills/workflow-skill-architect/scripts/check_platform.py desktop-skills/<name> --target all` を通す
 
 ## 変更後に必ず実行すること
 
@@ -114,6 +114,15 @@ python skills/workflow-skill-architect/scripts/validate_skill.py skills/<name>
 ```
 
 終了コード0（合格）になるまで直す。**ERROR が残ったままコミットしない。**
+
+`scripts/` か `tools/` を直したら、回帰テストを終了コード0にする。どのスキルがどのクラスかは、ファイルの冒頭の対応表にある。
+
+```bash
+python tools/test_skill_audit_regressions.py <クラス名>   # 直したスキルの分
+python tools/test_skill_audit_regressions.py -j 4         # 全部（約1分）。コミットの前に1回
+```
+
+直した不具合は、入力ごとテストに足す。SKILL.md の行数や動きが変わったら、README の「収録スキル」の表も直す（ずれは `skill-portfolio-audit` が出す）。
 
 `skills/<name>/evals/evals.json` があるスキルを直したら、**全ケースを回して前回合格のケースが落ちていないこと**を確かめる（退行チェック）。無いスキルを直すときは、今回直す振る舞いをケースにして作る。手順は `workflow-skill-architect` の「改修時の入口」。
 
@@ -136,4 +145,4 @@ python skills/workflow-skill-architect/scripts/validate_skill.py skills/<name>
 
 ## 人間向けの運用手順
 
-セットアップ、トラブルシューティング、チーム展開への移行手順は @README.md にある。
+セットアップ、トラブルシューティング、アップロード、チーム展開への移行手順は `README.md` にある。必要なときに読む。
