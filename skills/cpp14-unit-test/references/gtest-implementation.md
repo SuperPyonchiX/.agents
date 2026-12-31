@@ -45,13 +45,16 @@ TEST_F(MotorControllerTest, UT_MotorController_SetSpeed_003)
     ASSERT_TRUE(sut_.Initialize());
 
     // Act: 入力 — 上限値 kMaxSpeed
-    const bool result = sut_.SetSpeed(MotorController::kMaxSpeed);
+    constexpr std::int32_t max_speed{MotorController::kMaxSpeed};
+    const bool result = sut_.SetSpeed(max_speed);
 
     // Assert: 期待結果 — true、かつ目標値が反映される
     EXPECT_TRUE(result);
-    EXPECT_EQ(MotorController::kMaxSpeed, sut_.GetTargetSpeed());
+    EXPECT_EQ(max_speed, sut_.GetTargetSpeed());
 }
 ```
+
+クラスの中の `static constexpr` の定数は、上のように手元の変数に写してから使う。`EXPECT_EQ` は引数を参照で受けるので、`EXPECT_EQ(MotorController::kMaxSpeed, …)` と直接書くと、C++14 では定数の定義がクラスの外に要り、GCC で `undefined reference` になる（MSVC と、C++17 以降では出ない）。
 
 事前条件の成立は `ASSERT_*` で書く（成立しなければ以降の検証に意味がないため）。本題の検証は `EXPECT_*` で書く（複数の期待結果をまとめて確認できる）。
 
@@ -143,16 +146,22 @@ set(CMAKE_CXX_STANDARD 14)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
-add_compile_options(-Wall -Wextra -Werror)
+if(MSVC)
+  set(<project>_warnings /W4 /WX /utf-8)   # ソースが Shift_JIS なら /utf-8 を外す
+else()
+  set(<project>_warnings -Wall -Wextra -Werror)
+endif()
 
 # 製品コード（テストから参照するためライブラリにする）
 add_library(<project>_lib STATIC src/motor_controller.cpp ...)
 target_include_directories(<project>_lib PUBLIC include)
+target_compile_options(<project>_lib PRIVATE ${<project>_warnings})
 
 enable_testing()
-find_package(GTest REQUIRED)          # 見つからない場合は FetchContent で取得する
+find_package(GTest REQUIRED)          # 見つからない場合は、下の FetchContent に置き換える
 
 add_executable(<project>_test test/test_motor_controller.cpp ...)
+target_compile_options(<project>_test PRIVATE ${<project>_warnings})
 target_link_libraries(<project>_test PRIVATE <project>_lib GTest::gtest_main GTest::gmock)
 
 include(GoogleTest)
@@ -163,7 +172,20 @@ gtest_discover_tests(<project>_test)
 
 - 製品コードは**ライブラリにしてから**テストとリンクする。テスト実行ファイルに `.cpp` を直接並べない
 - `gtest_discover_tests` を使う。`add_test` に手で1件ずつ書かない
-- `find_package(GTest REQUIRED)` が失敗する環境では `FetchContent_Declare` で取得する。どちらを使ったかは完了報告に書く
+- MSVC の `/utf-8` は、BOM の無い UTF-8 のソースに日本語があるときに要る。無いと Shift_JIS として読まれ、警告 C4819 が `/WX` で止まる
+- 警告の指定は自分のターゲットだけに付ける。`add_compile_options` で全体に付けると、取得した GoogleTest のビルドまで警告で止まることがある
+- `find_package(GTest REQUIRED)` が失敗する環境では、次の形で取得する。どちらを使ったかは完了報告に書く
+
+  ```cmake
+  include(FetchContent)
+  FetchContent_Declare(googletest
+    GIT_REPOSITORY https://github.com/google/googletest.git
+    GIT_TAG        v1.16.0)               # C++14 で使える最後の系列。1.17 から C++17 が要る
+  set(gtest_force_shared_crt ON CACHE BOOL "" FORCE)   # Windows で製品側と実行時ライブラリをそろえる
+  FetchContent_MakeAvailable(googletest)
+  ```
+
+  出典: [1.16.0](https://github.com/google/googletest/releases/tag/v1.16.0)・[1.17.0](https://github.com/google/googletest/releases/tag/v1.17.0) のリリースノート
 
 ### カバレッジ
 
@@ -198,6 +220,7 @@ cmake --build build
 ctest --test-dir build --output-on-failure
 ```
 
+Visual Studio のように1つのビルド先に複数の構成を持つときは、構成を `cmake --build build --config Debug` と `ctest --test-dir build -C Debug --output-on-failure` で選ぶ（`CMAKE_BUILD_TYPE` は使われない）。
 
 結果のログを保存して検査にかける。
 

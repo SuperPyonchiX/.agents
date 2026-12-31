@@ -4,6 +4,10 @@
     python check_traceability.py --spec <spec.json> --design <test-design.md>
         --tests <テストソースまたはディレクトリ ...> [--review-log <review-log.md>]
 
+調べるのは、関数ごとの観点の有無、@retval（同じ値が複数あれば個数分）・@sideeffect・@pre を根拠にした観点の有無、
+テストIDの重複とソースとの対応、期待結果の空欄と「〔要記入〕」の残り、レビュー記録の未クローズ。
+「正しく動くこと」の類だけの期待結果は警告にする。
+
 終了コード
     0  欠落なし（警告が残っている場合を含む）
     1  欠落または未対応のレビュー指摘あり
@@ -19,7 +23,7 @@ from pathlib import Path
 sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 sys.dont_write_bytecode = True
 
-from check_test_results import cell_text, collect_tests, markdown_tables
+from check_test_results import EMPTY, cell_text, collect_tests, markdown_tables
 from extract_spec import JapaneseParser, PLACEHOLDER, error_detail, has_requirement
 
 VAGUE_EXPECTATION = re.compile(
@@ -76,13 +80,43 @@ def count_retval(reasons, value):
     return sum(bool(pattern.search(reason)) for reason in reasons)
 
 
+REVIEW_STATUSES = {"open": "open", "未対応": "open", "対応中": "open", "fixed": "fixed", "修正済": "fixed",
+                   "accepted": "accepted", "承認済": "accepted", "reported": "reported", "報告済": "reported"}
+
+
 def review_open_rows(path):
+    """ID 列と状態列を持つ表を読み、未クローズの指摘と、記録の書き漏れを返す。"""
+    seen = set()
     for header, rows in markdown_tables(path):
-        if "状態" in header:
-            column = header.index("状態")
-            for line, cells in rows:
-                if column < len(cells) and (status := cell_text(cells[column])).casefold() in {"open", "未対応"}:
-                    yield f"{path}:{line}", f"レビュー指摘が {status} のままです。"
+        names = [name.casefold() for name in header]
+        id_col = next((names.index(name) for name in ("id", "指摘id", "no", "no.") if name in names), None)
+        status_col = next((names.index(name) for name in ("状態", "ステータス", "status") if name in names), None)
+        reason_col = next((i for i, name in enumerate(names) if "理由" in name or name == "対応"), None)
+        if id_col is None or status_col is None:
+            continue
+        for line, cells in rows:
+            where = f"{path}:{line}"
+            if len(cells) != len(header):
+                yield where, f"列数が見出しと一致しません（{len(cells)} 列、見出しは {len(header)} 列。セルの中の | は \\| と書きます）。"
+                continue
+            review_id = cell_text(cells[id_col])
+            if "<" in review_id or not any(cells):
+                continue  # 雛形の見本の行
+            if not review_id:
+                yield where, "指摘のIDが空です。"
+                continue
+            if review_id in seen:
+                yield where, f"{review_id} が重複しています。"
+            seen.add(review_id)
+            status = REVIEW_STATUSES.get(cell_text(cells[status_col]).casefold())
+            if status is None:
+                yield where, f"{review_id} の状態が不正です（{cells[status_col] or '空欄'}）。open / fixed / accepted / reported のどれかにしてください。"
+            elif status == "open":
+                yield where, f"レビュー指摘 {review_id} が {cells[status_col]} のままです。"
+            elif reason_col is not None and cells[reason_col].casefold() in EMPTY:
+                yield where, f"{review_id} は {status} ですが、対応/理由が空です。"
+    if not seen:
+        yield str(path), "レビューの指摘が1件も読めません。指摘が無いときも、当てた節と結論を1行残してください。"
 
 
 def main(argv=None):
@@ -105,6 +139,7 @@ def main(argv=None):
     warnings = []
     source_names = {part for test in tests for part in (test.suite, test.name, *test.ids)}
     reasons_by_target = defaultdict(list)
+    seen = {}
     for line, row, cells in rows:
         test_id = row.get("テストID", "")
         where = f"{args.design}:{line}"
@@ -112,9 +147,14 @@ def main(argv=None):
             errors.append((where, "テストIDが空です。"))
         elif test_id not in source_names:
             errors.append((where, f"{test_id} に対応する TEST / TEST_F / TEST_P がありません。"))
+        elif test_id in seen:
+            errors.append((where, f"{test_id} は {seen[test_id]} 行目と同じテストIDです。"))
+        seen.setdefault(test_id, line)
         if any(PLACEHOLDER in cell for cell in cells):
-            warnings.append((where, f"{test_id} に {PLACEHOLDER} が残っています。"))
-        if vague_expectation(row.get("期待結果", "")):
+            errors.append((where, f"{test_id} に {PLACEHOLDER} が残っています。"))
+        elif not row.get("期待結果", ""):
+            errors.append((where, f"{test_id} の期待結果が空です。"))
+        elif vague_expectation(row["期待結果"]):
             warnings.append((where, f"{test_id} の期待結果に検証可能な記述がありません。"))
         reasons_by_target[row.get("対象関数", "")].append(row.get("根拠", ""))
 

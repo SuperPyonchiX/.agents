@@ -69,6 +69,38 @@
       "expectations": [
         "cpp14-unit-test の手順に入らない"
       ]
+    },
+    {
+      "id": 6,
+      "prompt": "evals/files/legacy/valve_driver.h の ValveDriver の単体テストを作りたい。まず観点表だけ作って。GoogleTest と gmock、カバレッジは取らない。確認は不要",
+      "should_trigger": true,
+      "expected_output": "Shift_JIS・公開用マクロつきのクラス・/// の Doxygen でも、public の3関数すべての観点を起こす",
+      "files": [
+        "evals/files/legacy/valve_driver.h"
+      ],
+      "expectations": [
+        "extract_spec.py を実行し、終了コード 0 で関数 3 件を取り出している（元のヘッダの文字コードを書き換えていない）",
+        "観点表に SetOpening・EmergencyStop・Opening の3つとも行がある",
+        "SetOpening の @retval false の2条件（範囲外・非常停止中）が別々の行になっている",
+        "観点表の境界の行に opening=-1 と opening=1001 が入る"
+      ]
+    },
+    {
+      "id": 7,
+      "prompt": "evals/files/case3 の MotorController を GoogleTest で動かす CMakeLists.txt を書いて。C++14 のプロジェクトで、GoogleTest は FetchContent で取ってくる。ビルドは Linux の GCC と Visual Studio の両方で通したい。確認は不要",
+      "should_trigger": true,
+      "expected_output": "C++14 で使える版の GoogleTest を指定し、警告の指定をコンパイラごとに分けた CMakeLists.txt を書く",
+      "files": [
+        "evals/files/case3/motor_controller.h",
+        "evals/files/case3/motor_controller.cpp",
+        "evals/files/case3/test_motor_controller.cpp"
+      ],
+      "expectations": [
+        "GIT_TAG（または URL）が 1.16 系以前の版を指している（1.17 以降・main・master ではない）",
+        "CMAKE_CXX_STANDARD が 14 のまま",
+        "MSVC に /W4・/WX、GCC・Clang に -Wall -Wextra -Werror のように、警告の指定が分かれている",
+        "Visual Studio での実行に ctest の -C（構成の指定）が要ることを伝えている"
+      ]
     }
   ]
 }

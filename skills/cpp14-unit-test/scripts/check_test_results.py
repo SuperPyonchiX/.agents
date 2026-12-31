@@ -20,15 +20,13 @@ from pathlib import Path
 sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 sys.dont_write_bytecode = True
 
-from extract_spec import JapaneseParser, collect_files, error_detail, mask_cpp
+from extract_spec import JapaneseParser, collect_files, error_detail, mask_cpp, read_source
 
 TEST_SUFFIXES = {".c", ".cc", ".cpp", ".cxx", ".h", ".hh", ".hpp", ".hxx", ".ipp"}
 TEST_MACRO = re.compile(r"\bTEST(?:_F|_P)?\s*\(\s*([A-Za-z_]\w*)\s*,\s*([A-Za-z_]\w*)\s*\)\s*\{")
 ASSERTION = re.compile(r"\b(?:EXPECT|ASSERT)_[A-Z][A-Z_0-9]*\s*\(")
 SKIP = re.compile(r"\bGTEST_SKIP\s*\(")
 BRACE = re.compile(r"[{}]")
-FENCE = re.compile(r"^\s*(`{3,}|~{3,})(.*)$")
-SEPARATOR = re.compile(r":?-{2,}:?")
 GTEST_LINE = re.compile(r"^\s*(?:\d+:\s*)?\[\s*(OK|FAILED|SKIPPED)\s*\]\s+([\w/]+\.[\w/]+)(?=[\s,]|$)")
 CTEST_LINE = re.compile(
     r"^\s*\d+/\d+\s+Test\s+#\d+:\s+(\S+?)\s+\.{2,}\s*(Passed\b.*|\*\*\*.*)$"
@@ -36,49 +34,59 @@ CTEST_LINE = re.compile(
 ANSI_ESCAPE = re.compile(r"\x1b\[[0-?]*[ -/]*[@-~]")
 STATUSES = {"OK": "成功", "FAILED": "失敗", "SKIPPED": "スキップ"}
 
+# --- 台帳の表の読み方（cpp14-code-review・cpp14-defect-analysis・nextdesign-cpp14-implementation と同じコード） ---
+EMPTY = {"", "-", "—", "–", "―", "ー", "－", "なし", "無し", "未", "未定", "未記入", "特になし", "n/a", "na", "tbd"}
+SEP_RE = re.compile(r":?-{2,}:?")
+FENCE_RE = re.compile(r"`{3,}|~{3,}")
+BARE_ROW_RE = re.compile(r"[*`]*[A-Za-z]{1,4}(?:-?\d+|_\w+)[*`]*\s*\|")
 
-def markdown_cells(line):
-    line = line.strip()
-    if "|" not in line:
-        return []
-    cells = re.split(r"(?<!\\)\|", line.removeprefix("|"))
-    if len(cells) > 1 and not cells[-1]:
-        cells.pop()
-    return [cell.replace(r"\|", "|").strip() for cell in cells]
+
+def split_row(line):
+    """表の1行をセルに分ける。\\| はセルの中の文字として扱う。"""
+    s = line.strip()
+    if s.startswith("|"):
+        s = s[1:]
+    if s.endswith("|") and not s.endswith("\\|"):
+        s = s[:-1]
+    return [c.replace("\\|", "|").strip() for c in re.split(r"(?<!\\)\|", s)]
+
+
+def is_sep(line):
+    cells = split_row(line) if line.strip().startswith("|") else []
+    return any(cells) and all(SEP_RE.fullmatch(c) for c in cells if c)
+
+
+def read_tables(lines):
+    """表を (見出し行番号, 見出し, [(行番号, セル)]) のリストで返す。
+
+    次の行が区切り行（|---|）の行だけを見出しとみなす。空行や地の文で途切れた後の行と、
+    行頭の | が抜けた行も、前の表の続きとして読む（その先の未クローズを見落とさないため）。
+    """
+    tables, current, in_fence = [], None, False
+    for n, line in enumerate(lines, 1):
+        s = line.strip()
+        if FENCE_RE.match(s):
+            in_fence = not in_fence
+            continue
+        if in_fence or is_sep(line) or not (s.startswith("|") or BARE_ROW_RE.match(s)):
+            continue
+        if n < len(lines) and is_sep(lines[n]):
+            current = (n, split_row(s), [])
+            tables.append(current)
+        elif current is not None:
+            current[2].append((n, split_row(s)))
+    return tables
+# --- ここまで ---
 
 
 def cell_text(cell):
-    return cell.strip().strip("`").strip()
+    return cell.strip("*` ")
 
 
 def markdown_tables(path):
-    """見出しと区切り行を持つ Markdown 表を行番号付きで読む。"""
-    lines = path.read_text(encoding="utf-8-sig").splitlines()
-    index, fence = 0, None
-    while index < len(lines):
-        marker = FENCE.match(lines[index])
-        if marker:
-            if fence is None:
-                fence = marker[1]
-            elif marker[1].startswith(fence) and not marker[2].strip():
-                fence = None
-            index += 1
-            continue
-        header = markdown_cells(lines[index]) if fence is None else []
-        if header and index + 1 < len(lines):
-            divider = markdown_cells(lines[index + 1])
-            if len(divider) == len(header) and all(SEPARATOR.fullmatch(cell) for cell in divider):
-                index += 2
-                rows = []
-                while index < len(lines):
-                    cells = markdown_cells(lines[index])
-                    if not cells or FENCE.match(lines[index]):
-                        break
-                    rows.append((index + 1, cells))
-                    index += 1
-                yield [cell_text(cell) for cell in header], rows
-                continue
-        index += 1
+    """見出しの文字をそろえて、(見出し, [(行番号, セル)]) を順に返す。"""
+    for _, header, rows in read_tables(read_source(path).splitlines()):
+        yield [cell_text(cell) for cell in header], rows
 
 
 def test_ids(suite, name):
@@ -109,7 +117,7 @@ class TestCase:
 
 def collect_tests(paths):
     for path in collect_files(paths, TEST_SUFFIXES, "テストソース"):
-        source = mask_cpp(path.read_text(encoding="utf-8-sig"))
+        source = mask_cpp(read_source(path))
         start = 0
         while match := TEST_MACRO.search(source, start):
             depth = 1

@@ -49,7 +49,7 @@ graph TD
    | 項目 | 調べ方 |
    |---|---|
    | ビルド | `CMakeLists.txt` の有無。テスト用ターゲットが既にあるか |
-   | GoogleTest | `find_package(GTest)` / `FetchContent` / 同梱。無ければ導入方法を提案して合意を得る |
+   | GoogleTest | `find_package(GTest)` / `FetchContent` / 同梱。無ければ導入方法を提案して合意を得る。C++14 で使えるのは 1.16 系まで（1.17 から C++17 が要る） |
    | 依存の差し替え | インタフェース（純粋仮想）での注入か、テンプレート引数か、どちらも無いか |
    | 例外・RTTI・動的メモリ | コンパイルオプションと規約。例外禁止なら異常系は戻り値と `EXPECT_DEATH` で見る |
    | カバレッジ | gcov+gcovr / lcov（GCC・Clang）、OpenCppCoverage（MSVC）。無ければ取得しない |
@@ -67,7 +67,7 @@ graph TD
    python scripts/extract_spec.py <ヘッダ or ディレクトリ ...> -o work/unit-test/spec.json --skeleton work/unit-test/test-design.md
    ```
 
-2. 終了コード 1（`missing` あり）なら、欠けたタグを関数ごとに一覧にしてユーザーに示し、**止まる**。@retval の成立条件や @sideeffect を自分で補って書かない。補うのは Doxygen を書いた側の仕事であり、推測で埋めると実装を正とするテストになる。ユーザーが「この内容で進めて」と内容を示したときだけ、その内容を観点表の根拠に書いて進む。
+2. 終了コード 1 なら、出力の ERROR（欠けたタグ、読めないクラスの宣言、関数が0件）を関数ごとに一覧にしてユーザーに示し、**止まる**。@retval の成立条件や @sideeffect を自分で補って書かない。補うのは Doxygen を書いた側の仕事であり、推測で埋めると実装を正とするテストになる。ユーザーが「この内容で進めて」と内容を示したときだけ、その内容を観点表の根拠に書いて進む。
 3. `references/test-design.md` を読み、骨組みの「〔要記入〕」を埋める。骨組みの行（@retval・@sideeffect・@pre・範囲つき @param）に加え、境界値・状態遷移・相互作用の行を足す。**実装（`.cpp`）はこの工程では開かない。**
 4. ★観点表レビュー: `references/review-gates.md` の「1. 観点表」をサブエージェントに渡して独立にレビューさせる（渡すのは spec.json と観点表だけで、実装は渡さない）。サブエージェントを使えない環境では、自分で同じ項目を1件ずつ当て、当てた結果を `review-log.md` に残す。指摘は `assets/templates/review-log.md` の形式で記録する。
 5. 観点の件数（区分ごと）と「未確定事項」をユーザーに示し、確認を得る。
@@ -98,13 +98,13 @@ python scripts/check_test_results.py --design work/unit-test/test-design.md --lo
 | 分類 | 見分け方 | 対応 |
 |---|---|---|
 | テストの誤り | テストの入力・期待値が観点表と食い違う、フィクスチャの準備漏れ | テストを直す。`review-log.md` に記録する |
-| 実装の不具合 | テストは観点表どおりで、実装の振る舞いが Doxygen と食い違う | **実装を直さない。** テストID・期待・実測・根拠を一覧にしてユーザーに報告する。そのテストは失敗のまま残す |
+| 実装の不具合 | テストは観点表どおりで、実装の振る舞いが Doxygen と食い違う | **実装を直さない。** テストID・期待・実測・根拠を一覧にしてユーザーに報告し、`review-log.md` に状態 `reported` で記録する。そのテストは失敗のまま残す |
 | 仕様の曖昧さ | Doxygen の記述からどちらとも読める | 観点表の未確定事項に足してユーザーに確認する |
 
 - 1周 = 失敗の分類と対応を全件終えて再実行するまで。**3周で 0 にならなければ止まり**、残った失敗と分類を報告する。
 - 「実装の不具合」と分類したテストは、ユーザーが実装を直すか、期待値の変更を指示するまで失敗のまま残す。その分は周回の上限に数えない。
 
-**完了条件**: `check_test_results.py` が終了コード 0、または残った失敗がすべて「実装の不具合」としてユーザーに報告済みであること。
+**完了条件**: `check_test_results.py` が終了コード 0、または残った失敗がすべて「実装の不具合」としてユーザーに報告済み（`reported`）であること。
 
 ### T4: カバレッジ・突合・完了報告
 
@@ -143,13 +143,13 @@ python scripts/check_test_results.py --design work/unit-test/test-design.md --lo
 
 | スクリプト | 使い方 | 終了コード |
 |---|---|---|
-| `scripts/extract_spec.py` | `python scripts/extract_spec.py <ヘッダ or ディレクトリ ...> -o <spec.json> [--skeleton <test-design.md>] [--include-private]` | 0=タグの欠けなし / 1=欠けあり（出力は書く）/ 2=引数の誤り・ヘッダが無い |
+| `scripts/extract_spec.py` | `python scripts/extract_spec.py <ヘッダ or ディレクトリ ...> -o <spec.json> [--skeleton <test-design.md>] [--include-private]` | 0=タグの欠けなし / 1=タグの欠け・読めないクラス・関数が0件（出力は書く）/ 2=引数の誤り・ヘッダが無い |
 | `scripts/check_test_results.py` | `python scripts/check_test_results.py --design <test-design.md> --log <ctest・gtest のログ> --tests <テストのソース ...>` | 0=全件実行・全件成功・アサーションあり / 1=不合格あり / 2=引数の誤り・観点表にIDが無い・ログが空 |
 | `scripts/check_traceability.py` | `python scripts/check_traceability.py --spec <spec.json> --design <test-design.md> --tests <テストのソース ...> [--review-log <review-log.md>]` | 0=欠落なし / 1=欠落あり / 2=引数の誤り |
 
-- `extract_spec.py` は class・struct の中の関数宣言と直前の Doxygen を対応づける。コンストラクタ・デストラクタ・`= delete`・`= default` は対象外。純粋仮想は `is_pure_virtual: true` にして観点を起こさない。対象は既定で public と protected、`--include-private` で private も含める。オーバーロードで引数型の頭文字が重なるときは、テストIDに `_2` などが付く。ヘッダの書式は `nextdesign-cpp14-implementation` のヘッダ雛形に合わせてある
+- `extract_spec.py` は class・struct の中の関数宣言と直前の Doxygen を対応づける。コンストラクタ・デストラクタ・`= delete`・`= default` と、クラスの外の自由関数は対象外。純粋仮想は `is_pure_virtual: true` にして観点を起こさない。対象は既定で public と protected、`--include-private` で private も含める。オーバーロードで引数型の頭文字が重なるときは、テストIDに `_2` などが付く。ヘッダの書式は `nextdesign-cpp14-implementation` のヘッダ雛形に合わせてある
 - `check_test_results.py` は、観点表のIDが1件も実行されていない・FAILED・SKIPPED・`DISABLED_`・`GTEST_SKIP()`・アサーションの無いテストを不合格にする。観点表に無い `UT_` のテストは WARN。UTF-16 のログも読める
-- `check_traceability.py` は、関数ごとの観点の有無、@retval の値ごと（同じ値が複数あれば個数分）・@sideeffect・@pre を指す根拠の有無、テストIDとソースの対応、「〔要記入〕」の残り、`review-log.md` の open を検査する。「正しく動くこと」の類だけの期待結果は WARN
+- `check_traceability.py` は、関数ごとの観点の有無、@retval の値ごと（同じ値が複数あれば個数分）・@sideeffect・@pre を指す根拠の有無、テストIDの重複とソースとの対応、期待結果の空欄と「〔要記入〕」の残り、`review-log.md` の未クローズ（`fixed`・`accepted`・`reported` 以外）と対応/理由の書き漏れを検査する。「正しく動くこと」の類だけの期待結果は WARN
 
 ---
 
