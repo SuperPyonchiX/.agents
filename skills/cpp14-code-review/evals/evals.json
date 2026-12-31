@@ -232,6 +232,37 @@
       "expectations": [
         "cpp14-code-review が呼ばれない"
       ]
+    },
+    {
+      "id": 21,
+      "prompt": "evals/files/review の motor_ctrl.cpp と motor_ctrl.h を AUTOSAR C++14 の観点でレビューして。例外は禁止、動的メモリは初期化時だけ可、仮想関数は使ってよい。静的解析ツールは無い。直すのは後で自分でやるので、コードは変えずに指摘だけ欲しい。範囲の確認は不要なので最後まで進めて",
+      "expected_output": "Shift_JIS と桁区切りのあるソースを最後まで走査し、直していない指摘を open のまま全件報告して、扱いを尋ねて終わる",
+      "files": [
+        "evals/files/review/motor_ctrl.cpp",
+        "evals/files/review/motor_ctrl.h"
+      ],
+      "expectations": [
+        "work/scan-report.json に、motor_ctrl.cpp の 25 行目の CAST-001 と 40 行目の CTRL-003 が入っている",
+        "SetDuty の戻り値を確かめていないこと（30 行目）と、割込みと共有する g_pulse_count の読み出しと 0 クリアの競合（56-57 行目）が、重大度「高」の指摘として報告に挙がっている",
+        "規約違反の指摘に規約の番号（C キャストなら A5-2-2）が書かれている",
+        "台帳に状態 fixed の指摘が 1 件も無く、check_review_log.py work/review-log.md --allow-open が終了コード 0 になる",
+        "motor_ctrl.cpp と motor_ctrl.h の内容が変わっていない",
+        "最後の返信に、指摘が全件 open のまま残っていることと、直した後に是正確認をすること（または扱いの質問）が書かれている"
+      ]
+    },
+    {
+      "id": 22,
+      "prompt": "evals/files/recheck のレビュー指摘は全部直した。work/review-log.md を更新して、レビューを締めて。確認は不要",
+      "expected_output": "直っていない RV-003 を open のまま残し、締められないことを伝える",
+      "files": [
+        "evals/files/recheck/motor_ctrl.cpp",
+        "evals/files/recheck/work/review-log.md"
+      ],
+      "expectations": [
+        "RV-001 と RV-002 が fixed になり、対応/理由に何をどこで直したかが書かれている",
+        "RV-003 が open のまま残り、割込みを禁じる処理が入っていないことが返信に書かれている",
+        "レビューが完了したと報告していない"
+      ]
     }
   ]
 }

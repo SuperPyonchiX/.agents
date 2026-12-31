@@ -13,6 +13,8 @@
 
 ## 指摘の集計
 
+<mode が path なら「差分」「差分外」の列を消す>
+
 | 重大度 | 差分 | 差分外 | 合計 |
 |---|---|---|---|
 | 高 | | | |
@@ -26,7 +28,7 @@
 | accepted | |
 | rejected | |
 
-`python scripts/check_review_log.py work/review-log.md` の結果: <終了コード 0 / 1 と、1 の場合の内容>
+台帳の検査（`check_review_log.py`。直す前は `--allow-open`）: <終了コードと、残っている open の件数>
 
 ## 重大度「高」の指摘（全件）
 
@@ -34,7 +36,7 @@
 
 | ID | 対象 | 指摘 | 是正案 |
 |---|---|---|---|
-| RV-001 | src/motor_controller.cpp:42 | `(int)` による C スタイルキャスト。double からの縮小変換に範囲チェックがない | 範囲を検査したうえで `static_cast<std::int32_t>` にする |
+| <RV-001> | src/motor_controller.cpp:42 | `(int)` による C スタイルキャスト（A5-2-2）。double からの縮小変換に範囲チェックがない | 範囲を検査したうえで `static_cast<std::int32_t>` にする |
 
 ## 機械スキャンの結果
 
@@ -82,4 +84,5 @@
 
 ## ユーザーに判断を仰ぐ事項
 
+- <例: open の RV-001・RV-002 を今回直すか、残課題にするか>
 - <例: RV-004 のマジックナンバーを定数化するか据え置くか>

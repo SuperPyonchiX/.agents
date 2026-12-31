@@ -25,8 +25,9 @@ import re
 import sys
 from datetime import datetime
 
-CPP_SUFFIXES = (".c", ".cc", ".cpp", ".cxx", ".c++", ".h", ".hh", ".hpp", ".hxx", ".h++", ".inl", ".ipp")
-HEADER_SUFFIXES = (".h", ".hh", ".hpp", ".hxx", ".h++", ".inl", ".ipp")
+HEADER_SUFFIXES = (".h", ".hh", ".hpp", ".hxx", ".h++", ".inl", ".ipp", ".tpp", ".tcc")
+CPP_SUFFIXES = (".c", ".cc", ".cpp", ".cxx", ".c++") + HEADER_SUFFIXES
+SKIP_DIRS = {".git", "build", "out", "node_modules"}
 
 # 関数定義の走査で名前として拾ってはいけない予約語
 CONTROL_KEYWORDS = {
@@ -79,93 +80,22 @@ class Finding(object):
 # 前処理: コメントと文字列・文字リテラルを空白に潰す（行・桁の構造は保つ）
 # --------------------------------------------------------------------------
 
+RE_LITERAL = re.compile(
+    r"(?P<comment>//(?:\\\r?\n|[^\r\n])*|/\*[\s\S]*?\*/)"
+    r'|\b(?:u8|u|U|L)?R"(?P<delim>[^\s()\\]{0,16})\([\s\S]*?\)(?P=delim)"'
+    r'|(?:\b(?:u8|u|U|L))?"(?:\\[\s\S]|[^"\\\r\n])*"'
+    r"|(?<!\w)(?:u8|u|U|L)?'(?:\\[\s\S]|[^'\\\r\n])*'")
+
+
 def strip_code(text):
-    """コメントと文字列リテラルを空白に置換した文字列を返す。改行は保持する。"""
-    out = []
-    i = 0
-    n = len(text)
-    state = "code"  # code / line_comment / block_comment / string / char / raw
-    raw_delim = ""
-    while i < n:
-        ch = text[i]
-        nxt = text[i + 1] if i + 1 < n else ""
-        if state == "code":
-            if ch == "/" and nxt == "/":
-                state = "line_comment"
-                out.append("  ")
-                i += 2
-                continue
-            if ch == "/" and nxt == "*":
-                state = "block_comment"
-                out.append("  ")
-                i += 2
-                continue
-            if ch == "R" and nxt == '"':
-                # 生文字列リテラル R"delim( ... )delim"
-                j = text.find("(", i + 2)
-                if j != -1:
-                    raw_delim = text[i + 2:j]
-                    state = "raw"
-                    out.append(" " * (j - i + 1))
-                    i = j + 1
-                    continue
-            if ch == '"':
-                state = "string"
-                out.append(" ")
-                i += 1
-                continue
-            if ch == "'":
-                state = "char"
-                out.append(" ")
-                i += 1
-                continue
-            out.append(ch)
-            i += 1
-            continue
-
-        if state == "line_comment":
-            if ch == "\n":
-                state = "code"
-                out.append("\n")
-            else:
-                out.append(" ")
-            i += 1
-            continue
-
-        if state == "block_comment":
-            if ch == "*" and nxt == "/":
-                state = "code"
-                out.append("  ")
-                i += 2
-                continue
-            out.append("\n" if ch == "\n" else " ")
-            i += 1
-            continue
-
-        if state == "raw":
-            closing = ")" + raw_delim + '"'
-            if text.startswith(closing, i):
-                state = "code"
-                out.append(" " * len(closing))
-                i += len(closing)
-                continue
-            out.append("\n" if ch == "\n" else " ")
-            i += 1
-            continue
-
-        # string / char
-        if ch == "\\":
-            out.append("  ")
-            i += 2
-            continue
-        if (state == "string" and ch == '"') or (state == "char" and ch == "'"):
-            state = "code"
-            out.append(" ")
-            i += 1
-            continue
-        out.append("\n" if ch == "\n" else " ")
-        i += 1
-    return "".join(out)
+    """コメントとリテラルの中身を空白にする。リテラルは前後の引用符だけ残す。"""
+    def blank(m):
+        body = re.sub(r"[^\r\n]", " ", m.group())
+        if m.group("comment") is not None:
+            return body
+        q = m.group()[-1]
+        return q + body[1:-1] + q
+    return RE_LITERAL.sub(blank, text)
 
 
 class Source(object):
@@ -233,10 +163,12 @@ def split_top_level(text, sep=","):
 # 構造の抽出（クラス / 関数 / switch）
 # --------------------------------------------------------------------------
 
-RE_CLASS = re.compile(r"\b(class|struct)\s+(?:[A-Z_][A-Z0-9_]*\s+)?([A-Za-z_]\w*)\s*(final\s*)?(:[^{;]*)?\{")
-RE_CALL = re.compile(r"([A-Za-z_~][A-Za-z0-9_]*)\s*\(")
+# 名前の前の属性・alignas・公開用マクロと、名前の後の特殊化の引数を読み飛ばす
+RE_CLASS = re.compile(r"\b(class|struct)\s+(?:(?:\[\[[^\]]*\]\]|alignas\s*\([^()]*\)|[A-Z_][A-Z0-9_]*(?:\([^()]*\))?(?=\s+[A-Za-z_]))\s*)*"
+                      r"([A-Za-z_]\w*)\s*(?:<[^{};]*>\s*)?(final\s*)?(:(?!:)[^{;]*)?\{")
+RE_CALL = re.compile(r"([A-Za-z_~][A-Za-z0-9_]*|\boperator\s*(?:\(\s*\)|\[\s*\]|[^\w\s()]{1,3}))\s*\(")
 RE_SWITCH = re.compile(r"\bswitch\s*\(")
-RE_QUALIFIER = re.compile(r"\s*(const|volatile|noexcept|override|final|mutable|&&|&|throw\s*\(\s*\)|->[^{;]*)")
+RE_QUALIFIER = re.compile(r"\s*(const|volatile|noexcept(?:\s*\([^()]*(?:\([^()]*\)[^()]*)*\))?|override|final|mutable|&&|&|throw\s*\(\s*\)|->[^{;]*)")
 
 
 def find_classes(src):
@@ -348,9 +280,11 @@ def scan_labels_at_depth1(src, body_start, body_end):
 # --------------------------------------------------------------------------
 
 RE_C_CAST = re.compile(
-    r"(?<![A-Za-z0-9_)\]])\(\s*((?:const\s+|volatile\s+|unsigned\s+|signed\s+|struct\s+|enum\s+)*"
-    r"[A-Za-z_]\w*(?:\s*::\s*\w+)*)\s*((?:\*|&)*)\s*\)\s*(?=[A-Za-z_(\-+~!&*])"
-)
+    r"(?<![A-Za-z0-9_)\]>])\(\s*"
+    r"((?:(?:const|volatile|unsigned|signed|struct|enum|long|short)\s+)*"
+    r"[A-Za-z_]\w*(?:\s*::\s*\w+)*(?:\s*<[^<>;(){}]*>)?(?:\s+(?:const|volatile|int|long|char))*)"
+    r"\s*((?:[*&]\s*(?:const\b\s*)?)*)\)\s*(?=[\w(\-+~!&*\"'.])")
+RE_NOT_CAST_HEAD = re.compile(r"\b(?:if|while|for|switch|catch|sizeof|alignof|alignas|decltype|typeid|noexcept)\s*$")
 RE_NULL = re.compile(r"\bNULL\b")
 RE_USING_NS = re.compile(r"\busing\s+namespace\b")
 RE_C_ALLOC = re.compile(r"(?<![.\w>])\b(malloc|calloc|realloc|free)\s*\(")
@@ -364,19 +298,76 @@ RE_PLAIN_INT = re.compile(r"\b(?:unsigned\s+|signed\s+)?\b(int|long|short|char)\
 RE_LONE_UNSIGNED = re.compile(r"\bunsigned\b(?!\s*(int|long|short|char))")
 RE_FLOAT_CMP = re.compile(r"(?:(?<![\w.])\d+\.\d*[fF]?|(?<![\w.])\.\d+[fF]?|\b\d+[eE][+-]?\d+[fF]?)\s*[=!]=|"
                           r"[=!]=\s*(?:(?<![\w.])\d+\.\d*[fF]?|(?<![\w.])\.\d+[fF]?|\b\d+[eE][+-]?\d+[fF]?)")
-RE_MAGIC = re.compile(r"(?<![\w.\"'])(0[xX][0-9a-fA-F]+|\d+\.\d+|\d+)(?![\w.])")
-RE_CONST_DEF = re.compile(r"\b(const|constexpr|enum|#\s*define|static\s+const)\b")
+RE_MAGIC = re.compile(r"(?<![\w.\"'])((?:0[xX][0-9a-fA-F']+|0[bB][01']+|\d[\d']*\.?[\d']*(?:[eE][+-]?\d+)?)(?:[uUlL]{1,3}|[fF])?)(?![\w.])")
+RE_MAIN = re.compile(r"\bmain\s*\(")
+RE_CONST_DEF = re.compile(r"\b(?:constexpr|enum)\b|#\s*define\b")
+RE_CONST_INIT = re.compile(r"^\s*(?:(?:static|inline|extern)\s+)*(?:const\b[^=({]*|[\w:<>]+\s+const\s+)\b(\w+)\s*(?:\[[^\]]*\]\s*)*[=({](.*)$")
+RE_CONST_NAME = re.compile(r"k[A-Z]\w*|[A-Z][A-Z0-9_]*")
 RE_THROW_TRY = re.compile(r"\b(throw|try|catch)\b")
 RE_NEW = re.compile(r"\bnew\b(?!\s*\))")
 RE_DELETE = re.compile(r"(?<![=]\s)\bdelete\b")
 RE_RTTI = re.compile(r"\b(dynamic_cast|typeid)\b")
 RE_CTRL_HEAD = re.compile(r"(?<![\w.])\b(if|for|while)\s*\(")
-RE_TERMINATOR = re.compile(r"\b(break|return|throw|continue|goto)\b")
+RE_ELSE = re.compile(r"\belse\b(?!\s*(?:if\b|\{))")
+RE_LABEL_END = re.compile(r"(?<!:):(?!:)")
+RE_JUMP = re.compile(r"(?:break|return|throw|continue|goto)\b|\[\[\s*(?:\w+::)?fallthrough\b")
 RE_FALLTHROUGH_NOTE = re.compile(r"fall\s*-?\s*thro?ugh|意図的に落と|フォールスルー", re.IGNORECASE)
 
 NON_TYPE_LEADS = {"return", "if", "while", "for", "switch", "case", "sizeof", "else",
                   "do", "and", "or", "not", "new", "delete", "throw", "catch", "using",
                   "typedef", "namespace", "public", "private", "protected", "operator"}
+
+
+def defines_constant(line):
+    """値に名前を付けている行か。const の付いた計算の途中（const auto x = n / 100U）は、定義ではなく使用とみなす。"""
+    if RE_CONST_DEF.search(line):
+        return True
+    m = RE_CONST_INIT.match(line)
+    if not m or RE_CONST_NAME.fullmatch(m[1]):
+        return bool(m)
+    names = re.findall(r"(?<![\w.'])[A-Za-z_]\w*\b(?!\s*\{)", re.sub(r"\b\w+_cast\s*<[^>]*>|\b\w+\s*::", " ", m[2]))
+    return all(RE_CONST_NAME.fullmatch(n) or n.endswith("_t") or n in ("true", "false", "sizeof") for n in names)
+
+
+def is_plain_number(lit):
+    """0・1・2（0U・1.0F・0x2 などの書き方を含む）は定数化を求めない。"""
+    s = lit.replace("'", "").lower()
+    try:
+        if s.startswith("0x"):
+            return int(s.rstrip("ul"), 16) <= 2
+        if s.startswith("0b"):
+            return int(s.rstrip("ul"), 2) <= 2
+        return float(s.rstrip("ulf")) in (0.0, 1.0, 2.0)
+    except ValueError:
+        return False
+
+
+def match_backward(text, end, open_ch, close_ch):
+    """text[end] が close_ch のとき、対応する open_ch の位置を返す。見つからなければ -1。"""
+    depth = 0
+    for i in range(end, -1, -1):
+        depth += {close_ch: 1, open_ch: -1}.get(text[i], 0)
+        if depth == 0:
+            return i
+    return -1
+
+
+def always_leaves(body, before_else=False):
+    """case の本体が、最後の文で必ず抜けるか。if は else まで全部の枝が抜けるときだけ抜けるとみなす。"""
+    body = body.rstrip()
+    if not body.endswith("}"):
+        return bool(RE_JUMP.match(re.split(r"[;{}]", body.rstrip(";"))[-1].strip()))
+    start = match_backward(body, len(body) - 1, "{", "}")
+    head = body[:max(start, 0)].rstrip()
+    if start == -1 or not always_leaves(body[start + 1:-1]):
+        return False
+    if head.endswith("else"):
+        return always_leaves(head[:-4], before_else=True)
+    if before_else and head.endswith(")"):  # if (…) { … } else の、if の側
+        cond = head[:match_backward(head, len(head) - 1, "(", ")")].rstrip()
+        cond = re.sub(r"\bif$", "", cond).rstrip()
+        return always_leaves(cond[:-4], before_else=True) if cond.endswith("else") else True
+    return not head or head[-1] in ";}:"  # ただのブロック
 
 
 def _looks_like_type(token, ptr):
@@ -407,15 +398,22 @@ def rule_line_regexes(src, findings):
             token, ptr = m.group(1).strip(), m.group(2).strip()
             if token == "void" and not ptr:
                 continue  # 未使用引数の抑止。組込みでは正当
+            if RE_NOT_CAST_HEAD.search(cline[:m.start()]):
+                continue  # if (Enabled) DoWork(); の条件や sizeof (T)
             if not _looks_like_type(token, ptr):
                 continue
-            findings.append(Finding("CAST-001", "high", src.path, lineno, raw, "C スタイルキャスト"))
+            words = re.split(r"[\s:<]+", token)
+            sure = bool(ptr) or any(w in BUILTIN_TYPES or w.endswith("_t") for w in words)
+            if not sure and cline[m.end():m.end() + 1] in tuple("*&+-"):
+                continue  # (Offset) - x のような括弧つきの式
+            findings.append(Finding("CAST-001", "high" if sure else "medium", src.path, lineno, raw, "C スタイルキャスト"))
 
         if RE_NULL.search(cline):
             findings.append(Finding("BAN-001", "high", src.path, lineno, raw, "NULL の使用。nullptr を使う"))
 
-        if src.is_header and RE_USING_NS.search(cline):
-            findings.append(Finding("BAN-002", "high", src.path, lineno, raw, "ヘッダ内の using namespace"))
+        if RE_USING_NS.search(cline):
+            findings.append(Finding("BAN-002", "high", src.path, lineno, raw,
+                                    "using namespace" + ("（ヘッダ。取り込んだ側にも広がる）" if src.is_header else "")))
 
         m = RE_C_ALLOC.search(cline)
         if m:
@@ -447,7 +445,7 @@ def rule_line_regexes(src, findings):
             continue
 
         if RE_PLAIN_INT.search(cline) or RE_LONE_UNSIGNED.search(cline):
-            if "main(" not in cline and "argv" not in cline:
+            if not RE_MAIN.search(cline) and "argv" not in cline:
                 findings.append(Finding("TYPE-001", "medium", src.path, lineno, raw,
                                         "可変幅の整数型。<cstdint> の固定幅型を検討する"))
 
@@ -455,10 +453,10 @@ def rule_line_regexes(src, findings):
             findings.append(Finding("TYPE-002", "medium", src.path, lineno, raw,
                                     "浮動小数点の等値比較"))
 
-        if not RE_CONST_DEF.search(cline) and "#include" not in cline:
+        if not defines_constant(cline) and "#include" not in cline:
             for m in RE_MAGIC.finditer(cline):
                 lit = m.group(1)
-                if lit in ("0", "1", "2", "0x0", "0X0", "0x1", "0X1"):
+                if is_plain_number(lit):
                     continue
                 findings.append(Finding("MNT-002", "medium", src.path, lineno, raw,
                                         "マジックナンバー: %s" % lit))
@@ -472,14 +470,12 @@ def rule_braces(src, findings):
         lineno = src.line_of(m.start())
         if src.clean_line(lineno).strip().startswith("#"):
             continue
-        # do { ... } while (...); の while は対象外
-        if m.group(1) == "while":
-            head = text[:m.start()].rstrip()
-            if head.endswith("}"):
-                continue
         popen = m.end() - 1
         pclose = match_forward(text, popen, "(", ")")
         if pclose == -1:
+            continue
+        # do { ... } while (...); の while は対象外
+        if m.group(1) == "while" and text[:m.start()].rstrip().endswith("}") and text[pclose + 1:].lstrip()[:1] == ";":
             continue
         i = pclose + 1
         while i < len(text) and text[i] in " \t\r":
@@ -495,6 +491,11 @@ def rule_braces(src, findings):
                 continue
         findings.append(Finding("CTRL-003", "high", src.path, lineno, src.raw_line(lineno),
                                 "%s の本体がブレースで囲まれていない" % m.group(1)))
+    for m in RE_ELSE.finditer(text):
+        lineno = src.line_of(m.start())
+        if not src.clean_line(lineno).strip().startswith("#"):
+            findings.append(Finding("CTRL-003", "high", src.path, lineno, src.raw_line(lineno),
+                                    "else の本体がブレースで囲まれていない"))
 
 
 def rule_switch(src, findings):
@@ -508,18 +509,13 @@ def rule_switch(src, findings):
         for idx in range(1, len(labels)):
             prev_off = labels[idx - 1][1]
             cur_off = labels[idx][1]
-            segment = text[prev_off:cur_off]
-            body = segment.split(":", 1)[1] if ":" in segment else ""
-            if not body.strip():
-                continue  # case を並べているだけ。フォールスルーではない
-            if RE_TERMINATOR.search(body):
-                continue
+            body = (RE_LABEL_END.split(text[prev_off:cur_off], maxsplit=1) + [""])[1]
+            if not body.strip() or always_leaves(body):
+                continue  # case を並べているだけ、または必ず抜ける
             cur_line = src.line_of(cur_off)
-            note_window = "\n".join(src.lines[max(0, cur_line - 3):cur_line])
-            if RE_FALLTHROUGH_NOTE.search(note_window):
-                continue
+            noted = RE_FALLTHROUGH_NOTE.search("\n".join(src.lines[max(0, cur_line - 3):cur_line]))
             findings.append(Finding("CTRL-004", "medium", src.path, cur_line, src.raw_line(cur_line),
-                                    "case のフォールスルー。意図するならコメントで明示する"))
+                                    "次の case へ落ちる" + ("（意図したものとコメントがある。残すなら逸脱の承認が要る）" if noted else "")))
 
 
 def rule_classes(src, findings):
@@ -564,8 +560,8 @@ def rule_classes(src, findings):
             if pclose == -1:
                 continue
             params = [p for p in split_top_level(text[popen + 1:pclose]) if p and p != "void"]
-            if len(params) != 1:
-                continue
+            if not params or any("=" not in p for p in params[1:]):
+                continue  # 引数1つで呼べるものだけ（2つ目からは既定値つき）
             p = params[0]
             if re.search(r"%s\s*(const\s*)?(&&|&)" % esc, p) or re.search(r"const\s+%s\s*&" % esc, p):
                 continue  # コピー / ムーブコンストラクタ
@@ -593,7 +589,7 @@ def rule_functions(src, findings, max_lines):
     text = src.clean
     for name, _params, body_start, body_end, lineno in find_functions(src):
         body = text[body_start:body_end]
-        if re.search(r"(?<![\w.>:])%s\s*\(" % re.escape(name), body):
+        if not name.startswith("operator") and re.search(r"(?:(?<![\w.>:])|(?<=\bthis->))%s\s*\(" % re.escape(name), body):
             findings.append(Finding("FUNC-001", "medium", src.path, lineno, src.raw_line(lineno),
                                     "直接再帰。スタック使用量が静的に見積もれるか確認する"))
         length = src.line_of(body_end) - src.line_of(body_start) + 1
@@ -628,13 +624,30 @@ def rule_policy(src, findings, policy):
             findings.append(Finding("POL-003", conf, src.path, lineno, raw, "RTTI の使用"))
 
 
-def scan_file(path, policy, max_lines):
+def read_text(path):
+    """UTF-8・Shift_JIS・UTF-16（PowerShell 5.1 の > で作ったログ）を読む。"""
     try:
-        with open(path, "r", encoding="utf-8", errors="replace") as f:
-            text = f.read()
+        with open(path, "rb") as f:
+            data = f.read()
     except OSError as e:
         raise RuntimeError("読み込めない: %s (%s)" % (path, e))
-    src = Source(path, text)
+    if data[:2] in (b"\xff\xfe", b"\xfe\xff"):
+        encodings = ("utf-16",)
+    else:
+        encodings = ("utf-8-sig", "cp932")
+    for enc in encodings:
+        try:
+            text = data.decode(enc)
+            break
+        except UnicodeDecodeError:
+            continue
+    else:
+        text = data.decode("utf-8", errors="replace")
+    return text.replace("\r\n", "\n").replace("\r", "\n")
+
+
+def scan_file(path, policy, max_lines):
+    src = Source(path, read_text(path))
     findings = []
     rule_line_regexes(src, findings)
     rule_braces(src, findings)
@@ -649,26 +662,27 @@ def scan_file(path, policy, max_lines):
 # 外部ツールのログ取り込み
 # --------------------------------------------------------------------------
 
-RE_TIDY = re.compile(r"^(?P<file>[^:\s][^:]*):(?P<line>\d+):(?:\d+:)?\s*"
+RE_TIDY = re.compile(r"^(?P<file>(?:[A-Za-z]:)?[^:\s][^:]*):(?P<line>\d+):(?:\d+:)?\s*"
                      r"(?P<sev>error|warning|note|info|remark):\s*(?P<msg>.*?)\s*(?:\[(?P<check>[^\]]+)\])?$",
                      re.IGNORECASE)
 
 
-def load_tool_log(path):
+def load_tool_log(path, targets):
+    """clang-tidy は絶対パスで書くので、対象ファイルと同じものなら対象側のパスにそろえる（差分内かどうかを見るため）。"""
+    known = {file_key(t): t for t in targets}
     findings = []
-    with open(path, "r", encoding="utf-8", errors="replace") as f:
-        for line in f:
-            m = RE_TIDY.match(line.rstrip("\n"))
-            if not m:
-                continue
-            sev = m.group("sev").lower()
-            if sev == "note":
-                continue
-            conf = "high" if sev == "error" else "medium"
-            fd = Finding(m.group("check") or "external", conf, m.group("file"),
-                         int(m.group("line")), m.group("msg"), m.group("msg"))
-            fd.source = os.path.basename(path)
-            findings.append(fd)
+    text = read_text(path)
+    for line in text.split("\n"):
+        m = RE_TIDY.match(line)
+        if not m or m.group("sev").lower() == "note":
+            continue
+        conf = "high" if m.group("sev").lower() == "error" else "medium"
+        name = known.get(file_key(m.group("file")), m.group("file"))
+        fd = Finding(m.group("check") or "external", conf, name, int(m.group("line")), m.group("msg"), m.group("msg"))
+        fd.source = os.path.basename(path)
+        findings.append(fd)
+    if not findings and text.strip():
+        print("WARN   %s から1件も取り込めない。指摘が本当に 0 件か、形式が違うかをログの中身で確かめること" % path, file=sys.stderr)
     return findings
 
 
@@ -676,47 +690,57 @@ def load_tool_log(path):
 # 対象の収集
 # --------------------------------------------------------------------------
 
+def file_key(path):
+    """同じファイルかを比べるためのキー（./ や絶対パス、大文字小文字の書き方の違いをならす）。"""
+    return os.path.normcase(os.path.realpath(path))
+
+
 def collect_targets(paths):
-    out = []
+    """(走査するファイル, 名指しされたが走査しないファイル, 走査しなかったフォルダ) を返す。"""
+    out, skipped, skipped_dirs = {}, [], []
     for p in paths:
         if os.path.isfile(p):
-            out.append(p)
+            if p.lower().endswith(CPP_SUFFIXES):
+                out.setdefault(file_key(p), os.path.normpath(p))
+            else:
+                skipped.append(p)
         elif os.path.isdir(p):
             for root, dirs, files in os.walk(p):
-                dirs[:] = [d for d in dirs if d not in (".git", "build", "out", "node_modules")]
-                for name in sorted(files):
+                skipped_dirs += [os.path.join(root, d) for d in dirs if d in SKIP_DIRS and d != ".git"]
+                dirs[:] = sorted(d for d in dirs if d not in SKIP_DIRS)
+                for name in files:
                     if name.lower().endswith(CPP_SUFFIXES):
-                        out.append(os.path.join(root, name))
+                        out.setdefault(file_key(os.path.join(root, name)), os.path.normpath(os.path.join(root, name)))
         else:
             raise RuntimeError("対象が存在しない: %s" % p)
-    return out
+    return sorted(out.values()), skipped, skipped_dirs
 
 
 def load_scope(path):
-    with open(path, "r", encoding="utf-8") as f:
+    """(scope, 対象ファイル, {ファイル: 変更行の範囲}) を返す。"""
+    with open(path, "r", encoding="utf-8-sig") as f:
         scope = json.load(f)
     files = []
     changed = {}
+    missing = []
     for entry in scope.get("files", []):
-        if isinstance(entry, str):
-            files.append(entry)
-        else:
-            fp = entry.get("path")
-            if not fp:
-                continue
-            files.append(fp)
-            ranges = entry.get("changed_lines") or []
-            changed[fp.replace(os.sep, "/")] = [tuple(r) for r in ranges if len(r) == 2]
+        entry = {"path": entry} if isinstance(entry, str) else entry
+        fp = entry.get("path")
+        if not fp:
+            continue
+        files.append(fp)
+        if "changed_lines" not in entry and fp.lower().endswith(CPP_SUFFIXES):
+            missing.append(fp)
+        changed[file_key(fp)] = [tuple(r) for r in entry.get("changed_lines") or [] if len(r) == 2]
+    if scope.get("mode") == "diff" and missing:
+        raise RuntimeError("mode が diff なのに changed_lines が無い: %s（消しただけのファイルは [] と書く）" % ", ".join(missing))
     return scope, files, changed
 
 
 def is_in_diff(mode, changed, path, line):
     if mode != "diff":
         return None
-    ranges = changed.get(path.replace(os.sep, "/"))
-    if not ranges:
-        return False
-    return any(lo <= line <= hi for lo, hi in ranges)
+    return any(lo <= line <= hi for lo, hi in changed.get(file_key(path), []))
 
 
 def main(argv):
@@ -741,7 +765,7 @@ def main(argv):
     diff_base = None
     policy = {}
     changed = {}
-    targets = []
+    files = []
 
     try:
         if args.scope:
@@ -749,15 +773,11 @@ def main(argv):
             mode = scope.get("mode", "path")
             diff_base = scope.get("diff_base")
             policy = scope.get("policy", {}) or {}
-            targets.extend(collect_targets(files))
-        if args.paths:
-            targets.extend(collect_targets(args.paths))
+        targets, skipped, skipped_dirs = collect_targets(files + args.paths)
     except (OSError, ValueError, RuntimeError) as e:
         sys.stderr.write("エラー: %s\n" % e)
         return 1
 
-    targets = sorted(set(os.path.normpath(t) for t in targets))
-    targets = [t for t in targets if t.lower().endswith(CPP_SUFFIXES)]
     if not targets:
         sys.stderr.write("エラー: C/C++ の対象ファイルが1件もない\n")
         return 1
@@ -767,7 +787,7 @@ def main(argv):
         for path in targets:
             findings.extend(scan_file(path, policy, args.max_function_lines))
         for log in args.tidy_log:
-            findings.extend(load_tool_log(log))
+            findings.extend(load_tool_log(log, targets))
     except (OSError, RuntimeError) as e:
         sys.stderr.write("エラー: %s\n" % e)
         return 1
@@ -808,6 +828,10 @@ def main(argv):
             return 1
 
     print("走査ファイル: %d 件 / mode=%s" % (len(targets), mode))
+    if skipped:
+        print("走査しない（C/C++ の拡張子でない）: %d 件 %s" % (len(skipped), ", ".join(skipped[:5])))
+    if skipped_dirs:
+        print("走査しないフォルダ: %s" % ", ".join(skipped_dirs[:5]))
     print("候補: high %d / medium %d / policy %d（うち外部ツール由来 %d）"
           % (summary["high"], summary["medium"], summary["policy"], summary["external"]))
     if mode == "diff":

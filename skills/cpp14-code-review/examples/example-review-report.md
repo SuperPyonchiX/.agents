@@ -21,20 +21,18 @@
 
 | 状態 | 件数 |
 |---|---|
-| open | 0 |
+| open | 8 |
 | fixed | 0 |
 | accepted | 1 |
-| rejected | 8 |
+| rejected | 10 |
 
-※ 指摘 9 件のうち 8 件は `open` としてユーザーに提示したのち、修正方針の合意を得て `fixed` に更新済み。
-
-`python scripts/check_review_log.py work/review-log.md` の結果: 終了コード 0
+台帳の検査（`check_review_log.py --allow-open`）: 終了コード 0、open 8 件（RV-001〜RV-008）。コードはまだ直していないので、`fixed` は 0 件のまま報告する。
 
 ## 重大度「高」の指摘（全件）
 
 | ID | 対象 | 指摘 | 是正案 |
 |---|---|---|---|
-| RV-001 | src/motor_controller.cpp:42 | `(int)raw` は double からの縮小変換で、`raw` が `INT32_MAX` を超えると未定義動作になる（CAST-001） | 範囲を検査したうえで `static_cast<std::int32_t>` にする |
+| RV-001 | src/motor_controller.cpp:42 | `(int)raw` は double からの縮小変換で、`raw` が `INT32_MAX` を超えると未定義動作になる（CAST-001 / A5-2-2） | 範囲を検査したうえで `static_cast<std::int32_t>` にする |
 | RV-002 | src/motor_controller.cpp:58 | `SetSpeed()` の戻り値を確認せずに次へ進んでいる。設定失敗時も回転指令が出るため、意図しない速度で動作する | 戻り値が false なら `Stop()` して早期 return する |
 | RV-007 | src/motor_controller.cpp:210（**差分外**） | 割込みハンドラと共有する `g_sensor_raw` が `volatile` のみで、32bit 読み出しの原子性が保証されていない | 割込み禁止区間で読むか、二重読み出しで一致を確認する。**別課題として起票を提案** |
 
@@ -53,7 +51,7 @@
 - `MNT-002` のうち 3 件はビットシフト量とレジスタのビット位置で、定数化しても意味が増えない
 - 外部ツールの 2 件は生成コード（`build/gen/`）に対する指摘で、レビュー対象外
 
-静的解析ツール: clang-tidy 18.1（`autosar-*`, `cert-*` チェッカ有効）
+静的解析ツール: clang-tidy 18.1（`cert-*`・`hicpp-*`・`cppcoreguidelines-*`。AUTOSAR 専用のチェッカは clang-tidy に無いので、AUTOSAR への適合はこの結果では判断していない）
 取り込んだ指摘: 7 件
 
 ## 目視レビューの観点別所見
@@ -83,5 +81,7 @@
 
 ## ユーザーに判断を仰ぐ事項
 
+- 差分の指摘 6 件（RV-001〜RV-006）を今回直すか。少なくとも重大度「高」の RV-001・RV-002 は、マージの前に直すことを勧める
 - RV-007（差分外・重大度「高」）を今回の修正に含めるか、別課題として起票するか
+- RV-008（差分外・中）を残課題にしてよいか
 - `Shutdown()` の呼び出し元をレビュー範囲に追加するか

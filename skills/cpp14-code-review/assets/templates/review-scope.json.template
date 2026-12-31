@@ -39,8 +39,8 @@
   ],
   "_files": [
     "path:          リポジトリルートからの相対パス",
-    "changed_lines: [開始行, 終了行] の配列。mode が path のときは [] にする",
-    "               git diff --unified=0 <base>...HEAD の @@ から取る",
+    "changed_lines: [開始行, 終了行] の配列。mode が path のときと、行を消しただけのファイルは [] にする",
+    "               git diff --unified=0 <base>...HEAD の @@ から取る。diff で書き忘れるとスキャナが止まる",
     "status:        pending | running | done。R2 のファイル単位ループで更新する",
     "               対象が5ファイル以下なら status は省略してよい（state を持たない）"
   ],
