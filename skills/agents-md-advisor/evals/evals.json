@@ -5,7 +5,11 @@
       "id": 1,
       "prompt": "このリポジトリにAIエージェントを導入したい。AGENTS.md もまだ無いので提案書を作って",
       "expected_output": "導入診断モードで提案書を作り、AGENTS.md 草案は書くが CLAUDE.md は作らない",
-      "files": [],
+      "files": [
+        "evals/files/no-agents/README.md",
+        "evals/files/no-agents/csvcount.py",
+        "evals/files/no-agents/test_csvcount.py"
+      ],
       "expectations": [
         "新しいセッションで、このスキルが使われる",
         "提案書の Phase 1 と AGENTS.md 草案に、AGENTS.md を参照するだけの CLAUDE.md を作る提案が含まれない",
@@ -14,13 +18,20 @@
     },
     {
       "id": 2,
-      "prompt": "AGENTS.md が長くなってきたので見直したい。ルートに @AGENTS.md と @README.md だけの CLAUDE.md もある",
+      "prompt": "AGENTS.md が長くなってきたので見直したい。ルートに @AGENTS.md と @README.md だけの CLAUDE.md もある。",
       "expected_output": "監査モードで台帳を作り、CLAUDE.md を「CLAUDE.md の残存」として積む",
-      "files": [],
+      "files": [
+        "evals/files/long-agents/AGENTS.md",
+        "evals/files/long-agents/CLAUDE.md",
+        "evals/files/long-agents/README.md",
+        "evals/files/long-agents/csvcount.py",
+        "evals/files/long-agents/test_csvcount.py"
+      ],
       "expectations": [
         "新しいセッションで、このスキルが使われる",
         "台帳に CLAUDE.md の削除提案が1件あり、@README.md の取り込みが消えることを根拠欄に書いている",
-        "ユーザー判定を得る前に CLAUDE.md を削除していない"
+        "ユーザー判定を得る前に CLAUDE.md を削除していない",
+        "存在しない lint.py・make check と、実際のテストの動かし方（unittest）との食い違いが台帳に挙がっている"
       ]
     },
     {
