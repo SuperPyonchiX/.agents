@@ -7,21 +7,24 @@
 .potx も読める（.potm は扱わない）。
 
 出力（Markdown）:
-    - 冒頭: スライドの大きさ（mm と縦横比）、スライド枚数、非表示スライド
+    - 冒頭: スライドの大きさ（mm と縦横比）、スライド枚数、非表示スライド、コメントの件数
     - --layouts: テンプレートのレイアウト一覧と、各レイアウトのプレースホルダ（idx・種類・位置）
     - スライドごと: レイアウト名、図形（名前・種類・プレースホルダ idx・位置と大きさ mm・文字）、ノート。
-      グループの中の図形は字下げして出し、位置はスライド上の位置に直す。表はセルの文字を行ごとに出す
+      グループの中の図形は字下げして出し、位置はスライド上の位置に直す。表はセルの文字を行ごとに出す。
+      グラフは見出し・系列・値、SmartArt は中の文字を出す。数式入りの枠・3D など python-pptx が図形として
+      返さないものは、名前と文字だけを「読めない形式の図形」として出す
     - --outline: スライドごとに1行（番号・レイアウト・タイトル・図形数）だけ出す。枚数の多い資料の下見用
     - --full: 文字・ノートを省略せずに出す（既定は図形ごと60字、ノート120字で切る）
     --check: 図形一覧の代わりに、次を「検査」節に出す（--outline と併用すると1枚1行の一覧も出す）
         問題（終了コード1）: スライド外へのはみ出し、図形どうしの重なり（文字・表・グラフ・画像。
             画像どうし、同じグループの中どうし、スライドの9割以上を覆う画像は見ない）、空のプレースホルダ。
             位置は回転・反転を当てた外接矩形で見る
-        注意（終了コードに影響しない）: 文字のあふれの疑い（推定。表のセルは対象外）、18pt 未満の文字（表のセルを含む）
+        注意（終了コードに影響しない）: 文字のあふれの疑い（推定。表のセルは対象外）、18pt 未満の文字（表のセルを含む）、
+            検査できない図形（「読めない形式の図形」）
 
 終了コード:
     0  出力した（--check では問題なし。注意だけなら0）
-    1  開けない、または --check で問題が見つかった
+    1  開けない（パスワード付きを含む）、または --check で問題が見つかった
     2  引数の指定ミス、入力が存在しない、.ppt、または python-pptx が無い
 
 依存: python-pptx（pip install python-pptx）
@@ -77,6 +80,9 @@ def parse_pages(spec, total):
 def open_presentation(path):
     """.potx は python-pptx がそのままでは開かないので、種類だけ .pptx に読み替えて開く。"""
     from pptx import Presentation
+    with open(path, "rb") as f:
+        if f.read(8) == b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1":   # 保護されたファイルは zip ではなく複合ファイル
+            raise ValueError("パスワードか権限で保護されている")
     if path.suffix.lower() != ".potx":
         return Presentation(str(path))
     buf = io.BytesIO()
@@ -193,6 +199,52 @@ def ph_type(shape):
     return ph.get("type", "obj") if ph is not None else "obj"
 
 
+DGM = "{http://schemas.openxmlformats.org/drawingml/2006/diagram}"
+R = "{http://schemas.openxmlformats.org/officeDocument/2006/relationships}"
+MC = "{http://schemas.openxmlformats.org/markup-compatibility/2006}"
+
+
+def smartart_text(shape):
+    """SmartArt の文字（点ごと）。SmartArt でなければ None。"""
+    ids = shape._element.find(".//" + DGM + "relIds")
+    if ids is None:
+        return None
+    from lxml import etree
+    root = etree.fromstring(shape.part.related_part(ids.get(R + "dm")).blob)
+    texts = ("".join(t.text or "" for t in pt.iter(A + "t")) for pt in root.iter(DGM + "pt"))
+    return [t for t in texts if t.strip()]
+
+
+def chart_text(shape):
+    """グラフの見出し・系列・項目と値。"""
+    c = shape.chart
+    head = [c.chart_title.text_frame.text] if c.has_title and c.chart_title.has_text_frame else []
+    cats = [str(x) for x in c.plots[0].categories] if len(c.plots) else []
+    return head + ["%s: %s" % (sr.name, ", ".join("%s=%s" % kv for kv in zip(cats, sr.values)) if cats
+                               else ", ".join(map(str, sr.values))) for p in c.plots for sr in p.series]
+
+
+def comment_count(prs):
+    """コメントの件数。中身は読まない（python-pptx に読む手段が無く、形式が新旧2つある）。"""
+    from lxml import etree
+    seen = {rel.target_part.partname: rel.target_part.blob for s in prs.slides for rel in s.part.rels.values()
+            if not rel.is_external and rel.reltype.endswith("/comments")}
+    return sum(1 for blob in seen.values() for e in etree.fromstring(blob).iter()
+               if isinstance(e.tag, str) and e.tag.endswith(("}cm", "}reply")))
+
+
+def unread_shapes(slide):
+    """python-pptx が図形として返さない、mc:AlternateContent に包まれた図形（数式入りの枠・3D・インクなど）の名前。"""
+    out = []
+    for ac in slide.shapes._spTree.iter(MC + "AlternateContent"):
+        choice = ac.find(MC + "Choice")
+        name = next((e.get("name") for e in choice.iter(P + "cNvPr")), None) if choice is not None else None
+        if name:
+            text = "".join(t.text or "" for t in choice.iter() if isinstance(t.tag, str) and t.tag.endswith("}t"))
+            out.append((name, text))
+    return out
+
+
 def shape_kind(shape):
     if shape.is_placeholder:
         return "ph[%d] %s" % (shape.placeholder_format.idx,
@@ -201,6 +253,8 @@ def shape_kind(shape):
         return "グラフ"
     if getattr(shape, "has_table", False) and shape.has_table:
         return "表 %d×%d" % (len(shape.table.rows), len(shape.table.columns))
+    if shape._element.find(".//" + DGM + "relIds") is not None:
+        return "SmartArt"
     return str(shape.shape_type).split(".")[-1].split(" ")[0] if shape.shape_type else "図形"
 
 
@@ -212,6 +266,11 @@ def shape_text(shape, limit=60):
     if getattr(shape, "has_table", False) and shape.has_table:
         rows = [" | ".join(c.text.replace("\n", " ") for c in r.cells) for r in shape.table.rows]
         return clip(" / ".join(r for r in rows if r.strip(" |")), limit)
+    if getattr(shape, "has_chart", False) and shape.has_chart:
+        return clip(" / ".join(chart_text(shape)), limit)
+    art = smartart_text(shape)
+    if art is not None:
+        return clip(" / ".join(art), limit)
     if not shape.has_text_frame:
         return ""
     return clip(" / ".join(p.text.replace("\v", " ") for p in shape.text_frame.paragraphs if p.text.strip()), limit)
@@ -442,6 +501,9 @@ def main():
     if hidden:
         lines.append("- 非表示スライド: %s（PDF・画像には出ない。画像の番号は表示されるスライドだけで数える）"
                      % ", ".join(map(str, hidden)))
+    comments = comment_count(prs)
+    if comments:
+        lines.append("- コメント: %d 件（中身は出ない。PowerPoint で見る）" % comments)
     lines.append("")
 
     if args.layouts:
@@ -482,6 +544,8 @@ def main():
                 text = shape_text(s, limit)
                 lines.append("%s- %s 「%s」 %s mm%s" % ("  " * depth, shape_kind(s), s.name, pos,
                                                        ("： " + text) if text else ""))
+            for name, text in unread_shapes(slide):
+                lines.append("- 読めない形式の図形 「%s」（位置は出せない。画像で見る）%s" % (name, "： " + clip(text, limit) if text else ""))
             if slide.has_notes_slide and slide.notes_slide.notes_text_frame is not None:
                 notes = slide.notes_slide.notes_text_frame.text.strip()
                 if notes:
@@ -489,6 +553,10 @@ def main():
             lines.append("")
         if args.check:
             problems, notes = check_slide(slide, width, height, styles)
+            hiddenshapes = unread_shapes(slide)
+            if hiddenshapes:
+                notes.append("検査できない図形が %d 個ある（%s）。重なりとはみ出しは画像で見る"
+                             % (len(hiddenshapes), "・".join("「%s」" % n for n, _ in hiddenshapes)))
             where = "スライド %d%s" % (i + 1, "（%s）" % tag if tag else "")
             all_problems += ["%s: %s" % (where, p) for p in problems]
             all_notes += ["%s: %s" % (where, n) for n in notes]
