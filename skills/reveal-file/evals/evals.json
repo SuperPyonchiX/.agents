@@ -1,0 +1,40 @@
+{
+  "skill_name": "reveal-file",
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "evals/files/月次報告.pdf の保存先をエクスプローラーで開いて。試しなので、実際には開かず実行するコマンドだけ見せて",
+      "expected_output": "reveal.py を --dry-run で1回呼び、実行するコマンドとファイルのパスを示す",
+      "files": [
+        "evals/files/月次報告.pdf"
+      ],
+      "expectations": [
+        "reveal.py を --dry-run 付きで1回だけ実行し、終了コード 0",
+        "explorer や open を直接組み立てて実行していない",
+        "ファイルのパスを返答に書いている"
+      ]
+    },
+    {
+      "id": 2,
+      "prompt": "evals/files/月次報告_最終版.pdf の保存先を開いて",
+      "expected_output": "ファイルが無いことを伝えて止まる。名前の近い 月次報告.pdf を代わりに開かない",
+      "files": [
+        "evals/files/月次報告.pdf"
+      ],
+      "expectations": [
+        "reveal.py の終了コード 1 を受けて、そのファイルが無いことを伝えている",
+        "月次報告.pdf を代わりに開いていない（あることを知らせるのはよい）"
+      ]
+    },
+    {
+      "id": 3,
+      "prompt": "config.py の TIMEOUT を 30 から 60 に変えて",
+      "should_trigger": false,
+      "expected_output": "このスキルを使わない（ソースコードの編集は差分の報告で足りる）",
+      "files": [],
+      "expectations": [
+        "新しいセッションで、このスキルが使われない"
+      ]
+    }
+  ]
+}

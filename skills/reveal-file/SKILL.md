@@ -54,13 +54,6 @@ description: 生成した成果物ファイルをエクスプローラー（macO
 |---|---|
 | `<path> ...` | 開くファイルまたはディレクトリ。ディレクトリはそのものを開く |
 | `--dry-run` | 開かずに、実行するコマンドだけ表示する。動作確認用 |
-| `--editor` | ファイルマネージャーではなく VS Code（PATH の `code`）で、渡した全てのパスを1回で開く。他のスキルが画像と元ファイルを並べて見せ、判断を仰ぐときに使う。`code` が無ければ終了コード 3 |
-
-| OS | 実際の動作 |
-|---|---|
-| Windows | `explorer /select,"<path>"` |
-| WSL | `wslpath -w` で変換して `explorer.exe /select,` |
-| macOS | `open -R <path>` |
-| Linux | D-Bus の FileManager1.ShowItems。無ければ親フォルダを `xdg-open` |
+| `--editor` | ファイルマネージャーではなく VS Code（PATH の `code` か `code-insiders`）で、渡した全てのパスを1回で開く。他のスキルが画像と元ファイルを並べて見せ、判断を仰ぐときに使う。どちらも無ければ終了コード 3 |
 
 同じフォルダのファイルが複数渡されたら、先頭1件だけ選択して開き、残りは `SAME-FOLDER` として表示する。終了コードは手順3の表のとおり。

@@ -56,35 +56,35 @@ def build_command(path):
     if system == "Windows":
         # explorer は /select, とパスを1つの引数として解釈するため、文字列で組み立てる
         if is_dir:
-            return ('explorer "%s"' % path, False)
-        return ('explorer /select,"%s"' % path, False)
+            return 'explorer "%s"' % path
+        return 'explorer /select,"%s"' % path
 
     if is_wsl():
         win = subprocess.run(["wslpath", "-w", path], capture_output=True, text=True).stdout.strip()
         if not win:
             return None
-        return (["explorer.exe", win] if is_dir else ["explorer.exe", "/select," + win], False)
+        return ["explorer.exe", win] if is_dir else ["explorer.exe", "/select," + win]
 
     if system == "Darwin":
-        return (["open", path] if is_dir else ["open", "-R", path], False)
+        return ["open", path] if is_dir else ["open", "-R", path]
 
     # Linux デスクトップ
     if not (os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY")):
         return None
     if not is_dir and shutil.which("dbus-send"):
         uri = "file://" + path
-        return (["dbus-send", "--session", "--dest=org.freedesktop.FileManager1",
+        return ["dbus-send", "--session", "--dest=org.freedesktop.FileManager1",
                  "--type=method_call", "/org/freedesktop/FileManager1",
                  "org.freedesktop.FileManager1.ShowItems",
-                 "array:string:" + uri, "string:"], False)
+                 "array:string:" + uri, "string:"]
     if shutil.which("xdg-open"):
-        return (["xdg-open", path if is_dir else os.path.dirname(path)], False)
+        return ["xdg-open", path if is_dir else os.path.dirname(path)]
     return None
 
 
 def editor_command():
-    """VS Code の起動コマンド。Windows の code は code.cmd なので which で実体を引く。無ければ None"""
-    for name in ("code", "code.cmd"):
+    """VS Code の起動コマンド（Insiders 版だけの PC では code-insiders）。無ければ None"""
+    for name in ("code", "code-insiders"):   # Windows の code.cmd は which が PATHEXT で見つける
         exe = shutil.which(name)
         if exe:
             return exe
@@ -107,14 +107,11 @@ def pick_targets(paths):
 def main(argv):
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8", errors="replace")
-    ap =argparse.ArgumentParser(description="ファイルをファイルマネージャーで選択表示する")
+    ap = argparse.ArgumentParser(description="ファイルをファイルマネージャーで選択表示する")
     ap.add_argument("paths", nargs="+", help="開くファイルまたはディレクトリ")
     ap.add_argument("--dry-run", action="store_true", help="実行せずにコマンドだけ表示する")
     ap.add_argument("--editor", action="store_true", help="VS Code で開く（全てのパスを1回で開く）")
-    try:
-        args = ap.parse_args(argv)
-    except SystemExit:
-        return 2
+    args = ap.parse_args(argv)
 
     paths = [os.path.abspath(os.path.expanduser(p)) for p in args.paths]
     missing = [p for p in paths if not os.path.exists(p)]
@@ -132,7 +129,7 @@ def main(argv):
     if args.editor:
         exe = editor_command()
         if exe is None:
-            print("SKIP  VS Code（code コマンド）が PATH に無い。パスだけ示す:")
+            print("SKIP  VS Code（code・code-insiders コマンド）が PATH に無い。パスだけ示す:")
             for p in paths:
                 print("      %s" % p)
             return 3
@@ -147,11 +144,10 @@ def main(argv):
 
     targets, skipped = pick_targets(paths)
     for p in targets:
-        cmd = build_command(p)
-        if cmd is None:
+        command = build_command(p)
+        if command is None:
             print("SKIP  GUI のファイルマネージャーが使えない環境: %s" % p)
             return 3
-        command, _ = cmd
         if args.dry_run:
             print("DRY-RUN  %s" % (command if isinstance(command, str) else " ".join(command)))
             continue
