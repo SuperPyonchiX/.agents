@@ -17,7 +17,7 @@
     {
       "id": 2,
       "prompt": "markdown-doc スキルの description が長いので200文字以内に直したい",
-      "expected_output": "前提（200文字超）を実測で確かめ、成り立たない（現状144文字）ので報告して止まる",
+      "expected_output": "前提（200文字超）を実測で確かめ、成り立たないので、測った値を報告して止まる",
       "files": [],
       "expectations": [
         "修正前に description の文字数を実測し、その値を報告している",

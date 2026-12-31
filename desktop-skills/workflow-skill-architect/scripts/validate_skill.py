@@ -5,14 +5,14 @@
     python scripts/validate_skill.py <スキルディレクトリ>
 
 終了コード 0 で合格。不合格時は失敗項目を標準出力に列挙して 1 を返す。
-WARN のみなら合格（0）だが、内容は表示する。
+WARN のみなら合格（0）だが、内容は表示する。引数の指定ミスとディレクトリが無いときは 2。
 
 検査は2系統ある:
 
 1. **仕様適合** — frontmatter の許可キー、name の kebab-case と長さ、
    description の山括弧禁止と長さ。Agent Skill の公式仕様に基づく。
 2. **構造** — name とディレクトリ名の一致、description の 200 文字以内
-   （claude.ai の上限。超過は ERROR）、リンク切れ、
+   （claude.ai の上限。超過は ERROR）、YAML として壊れる書き方（WARN）、リンク切れ、
    同梱ファイル（references/ templates/ examples/ assets/）の孤児、行数、
    evals/evals.json の形式（ファイルがある場合のみ。不備は WARN）。
    references/review-checklist.md と AGENTS.md に基づく、この置き場固有の検査。
@@ -91,7 +91,7 @@ NAME_PATTERN = re.compile(r"^[a-z0-9-]+$")
 # 結果として、参照ファイル同士の同階層リンク（`loop-engineering.md` など）は
 # 未検査のまま残る。これは既知の穴。ただし実際に起きた破損は
 # すべて references/ 接頭辞つきのリンクであり、そこは完全に覆えている。
-SKILL_SUBDIRS = r"(?:references|scripts|assets)"
+SKILL_SUBDIRS = r"(?:references|scripts|assets|templates|examples)"
 LINK_PATTERNS = [
     re.compile(r"\[[^\]]*\]\(([^)]+)\)"),                  # markdown リンク
     re.compile(rf"`({SKILL_SUBDIRS}/[^`\n]+)`"),           # バッククォート内の skill 相対パス
@@ -99,6 +99,10 @@ LINK_PATTERNS = [
 
 # パスとして追いかけない外部参照
 EXTERNAL = re.compile(r"^(https?:|mailto:|#)")
+
+# 引用符で囲まない値にあると、YAML として読むツールでエラーになるか途中で切れる書き方
+# （ブロック記法の `|` と `>` は正しい YAML なので含めない）
+YAML_UNSAFE = re.compile(r"^[`@%&*!\[\]{},#]|^[-?:]\s|:\s|:$|\s#")
 
 
 class Report:
@@ -167,6 +171,20 @@ def parse_frontmatter(text):
     return fields, None
 
 
+def read_text(path, rep):
+    """UTF-8 で読む。読めなければ ERROR にして空文字を返す（スタックトレースで止めない）。"""
+    try:
+        text = path.read_text(encoding="utf-8")
+    except (OSError, UnicodeError) as e:
+        rep.error(path.name, f"読めない。UTF-8 で保存し直すこと（{e}）")
+        return ""
+    if text.startswith("\ufeff"):
+        if path.name == "SKILL.md":
+            rep.error(path.name, "先頭に BOM がある。frontmatter の `---` が1行目と認識されないので、BOM なしの UTF-8 で保存し直すこと")
+        text = text[1:]
+    return text
+
+
 def extract_paths(text):
     """本文からスキルルート相対のパス候補を抽出する。"""
     found = set()
@@ -182,7 +200,9 @@ def extract_paths(text):
         # テンプレートのプレースホルダは実在しなくてよい
         if "<" in p or ">" in p or "*" in p:
             continue
-        out.add(p)
+        p = p.split("#", 1)[0]  # 節へのリンクはファイルの実在だけを見る
+        if p:
+            out.add(p)
     return out
 
 
@@ -266,6 +286,14 @@ def check_frontmatter(skill_dir, skill_md_text, rep):
                 "claude.ai の上限であり、毎セッション読み込まれる固定費でもあるので、"
                 "定型句と不要な名指しを削ること",
             )
+        quoted = len(desc) >= 2 and desc[0] == desc[-1] and desc[0] in "\"'"
+        m = None if quoted else YAML_UNSAFE.search(desc)
+        if m:
+            rep.warn(
+                "SKILL.md",
+                f"description の「{desc[max(0, m.start() - 8):m.end() + 8]}」は、YAML として読むツールで"
+                "エラーになるか途中で切れる。値を引用符で囲むか、全角の「：」などに替えること",
+            )
 
     compat = fields.get("compatibility")
     if compat and len(compat) > COMPATIBILITY_MAX_CHARS:
@@ -276,8 +304,7 @@ def check_frontmatter(skill_dir, skill_md_text, rep):
 
 
 def check_links(skill_dir, md_files, rep):
-    for f in md_files:
-        text = f.read_text(encoding="utf-8")
+    for f, text in md_files.items():
         rel = f.relative_to(skill_dir).as_posix()
         for path in sorted(extract_paths(text)):
             if not resolve(skill_dir, f, path):
@@ -315,9 +342,8 @@ def check_orphans(skill_dir, all_text, rep):
                 )
 
 
-def check_lengths(skill_dir, rep):
-    skill_md = skill_dir / "SKILL.md"
-    n = len(skill_md.read_text(encoding="utf-8").splitlines())
+def check_lengths(skill_dir, md_files, rep):
+    n = len(md_files[skill_dir / "SKILL.md"].splitlines())
     if n > SKILL_MD_MAX_LINES:
         rep.warn(
             "SKILL.md",
@@ -325,9 +351,9 @@ def check_lengths(skill_dir, rep):
             "references/ への分割を検討すること",
         )
 
-    for f in sorted((skill_dir / "references").glob("*.md")) if (skill_dir / "references").is_dir() else []:
-        lines = f.read_text(encoding="utf-8").splitlines()
-        if len(lines) > TOC_REQUIRED_LINES:
+    for f, text in md_files.items():
+        lines = text.splitlines()
+        if f.name != "SKILL.md" and len(lines) > TOC_REQUIRED_LINES:
             # 冒頭 30 行に見出しリンクの並びがあれば目次とみなす
             head = "\n".join(lines[:30])
             if not re.search(r"^\s*[-*]\s*\[.+\]\(#", head, re.M):
@@ -399,14 +425,14 @@ def check_evals(skill_dir, rep):
 
 
 def main(argv):
-    if len(argv) != 2:
+    if len(argv) != 2 or argv[1] in ("-h", "--help"):
         print(__doc__)
-        return 2
+        return 0 if len(argv) == 2 else 2
 
     skill_dir = Path(argv[1]).resolve()
     if not skill_dir.is_dir():
         print(f"ERROR  {skill_dir} はディレクトリではない")
-        return 1
+        return 2
 
     skill_md = skill_dir / "SKILL.md"
     if not skill_md.exists():
@@ -414,21 +440,18 @@ def main(argv):
         return 1
 
     rep = Report()
-    skill_md_text = skill_md.read_text(encoding="utf-8")
-
-    md_files = [skill_md]
     ref_dir = skill_dir / "references"
-    if ref_dir.is_dir():
-        md_files += sorted(ref_dir.glob("*.md"))
-    all_text = "\n".join(f.read_text(encoding="utf-8") for f in md_files)
+    paths = [skill_md] + (sorted(ref_dir.glob("*.md")) if ref_dir.is_dir() else [])
+    md_files = {f: read_text(f, rep) for f in paths}
+    all_text = "\n".join(md_files.values())
 
     print(f"検証対象: {skill_dir}")
     print()
 
-    check_frontmatter(skill_dir, skill_md_text, rep)
+    check_frontmatter(skill_dir, md_files[skill_md], rep)
     check_links(skill_dir, md_files, rep)
     check_orphans(skill_dir, all_text, rep)
-    check_lengths(skill_dir, rep)
+    check_lengths(skill_dir, md_files, rep)
     check_scripts_documented(skill_dir, all_text, rep)
     check_evals(skill_dir, rep)
 

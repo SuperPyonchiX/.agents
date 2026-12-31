@@ -13,7 +13,7 @@ description: claude.ai・M365 Copilot に載せるスキル（SKILL.md）をワ�
 
 ## デスクトップ版について
 
-これは claude.ai（Web・デスクトップアプリ）と Microsoft 365 Copilot の中でスキルを作るための版。作ったスキルも同じ環境（claude.ai か M365）に載せる前提で、CLI 版（Claude Code など）とは次が違う。
+これは claude.ai（Web・デスクトップアプリ）・Microsoft 365 Copilot・Gemini アプリ・ChatGPT の中でスキルを作るための版。作ったスキルもこの4つのどれかに載せる前提で、CLI 版（Claude Code など）とは次が違う。
 
 1. **最初に載せ先を決める**（ステップ0）。制約・zip の形・スクリプトに使えるものが載せ先で変わる。
 2. **載せ先の制約を `scripts/check_platform.py` で検査し、`scripts/pack_desktop_skill.py` で zip にして渡す**（ステップ6・8）。
@@ -24,8 +24,7 @@ description: claude.ai・M365 Copilot に載せるスキル（SKILL.md）をワ�
 
 ## 全体の流れ
 
-0. **載せ先を決める** — claude.ai / M365 Copilot / 両方
-
+0. **載せ先を決める** — claude.ai / M365 Copilot / Gemini / ChatGPT（複数可）
 1. **意図をつかむ** — 何をさせたいのか、いつ発火させたいのか
 2. **ワークフロー構造を判定する** — 直列 / ループ / グラフ / ハイブリッド
 3. **必要な設計ドキュメントだけを読む** — 判定結果に応じて `references/` から
@@ -37,12 +36,12 @@ description: claude.ai・M365 Copilot に載せるスキル（SKILL.md）をワ�
 
 ## ステップ0: 載せ先を決める
 
-依頼から読み取れなければ1問だけ聞く（「claude.ai・M365 Copilot・両方のどれに載せますか」）。答えが無ければ、M365 の中で動いているなら m365、claude.ai の中なら claude-ai とする。`references/platform-constraints.md` を読み、載せ先の節の制約を設計の前提にする。特に M365 は次の2つで設計が変わる。
+依頼から読み取れなければ1問だけ聞く（「claude.ai・M365 Copilot・Gemini・ChatGPT のどれに載せますか。複数でもかまいません」）。答えが無ければ、いま動いている環境を載せ先にする。`references/platform-constraints.md` を読み、載せ先の節の制約を設計の前提にする。特に次の2つで設計が変わる。
 
-- **スクリプトは通信もインストールもできない。** 使えるのは標準ライブラリと preinstalled 一覧のパッケージだけ。外部の API やサービスが要る処理は、スクリプトではなく Copilot のコネクタに任せる手順にする
-- **本文は 20,000 字未満。** 長くなりそうなら最初から `references/` に分ける
+- **claude.ai 以外では、スクリプトは通信もインストールもできない。** 使えるのは標準ライブラリと、最初から入っているパッケージだけ。外部の API やサービスが要る処理は、スクリプトではなくその環境のコネクタ（プラグイン）に任せる手順にする
+- **M365 は本文 20,000 字未満。** 長くなりそうなら最初から `references/` に分ける
 
-完了条件: 載せ先（claude-ai / m365 / both）が決まり、platform-constraints.md のその節を読んだこと。
+完了条件: 載せ先（claude-ai / m365 / gemini / chatgpt のどれか、複数可）が決まり、platform-constraints.md のその節を読んだこと。
 
 **既存スキルを直すときは、ステップ1の前に次節「改修時の入口」を読む。** 依頼の前提が成り立たなければそこで止まる。新規作成の流れをそのまま当てると、直す前に通っていた振る舞いを壊しても気づけない。
 
@@ -111,6 +110,8 @@ SKILL.md 本文の推奨構成（`assets/templates/SKILL.template.md` をコピ�
 - ハマりどころ（実際に失敗したことだけを1件1〜2行で。新規作成で失敗がまだ無ければ節ごと省く）
 - 参照ファイルへのポインタ（**いつ読むかを添えて**）
 
+特定の環境でしか動かない手順（サブエージェント、特定の CLI など）を本文に埋め込まず、「使えるなら使う、無ければこうする」の形で書く。
+
 frontmatter の `description` は発火の唯一の手がかりなので、**何をするか + どんな場面で使うか**を両方書く。「どんな場面で」は、ユーザーが実際に使いそうな日本語の依頼文言を 3〜6 個列挙し「〜で使う」で止める。「〜といった話が出たら明示的な言及がなくても使う」の類の定型句は書かない。発火に寄与せず、全スキル分が毎セッション読み込まれる固定費だけが増える。**上限は 200 文字**（claude.ai の上限。`validate_skill.py` が超過を ERROR にする）。隣接スキルの名指しは、実際に取り違えが起きる相手だけに1文で書く。**英語は併記しない** — 日本語でしか依頼しないなら重複するだけで、発火に寄与せずコンテキストだけ食う。英語で依頼する運用があるとき、または description を語句一致で絞り込むツールを使うときに限り、英語の発火語と排他先を1文だけ足す。
 
 CLI 用と claude.ai 用で description を分けない。200 文字に収まらないときは、種別や方式の説明を本文へ移し、発火語を代表的なものに絞る。
@@ -155,10 +156,10 @@ python scripts/validate_skill.py <スキルディレクトリ>
 続けて載せ先の制約を検査する:
 
 ```
-python scripts/check_platform.py <スキルディレクトリ> --target <claude-ai|m365|both>
+python scripts/check_platform.py <スキルディレクトリ> --target <載せ先> [<載せ先> ...]
 ```
 
-ERROR は必ず直す。M365 の IMPORT・NETWORK の WARN は、そのスクリプトが M365 で動かないということなので、手順から外すか、コネクタに任せる手順に書き換える。EXT の WARN は拡張子を .md・.txt・.json などに変える。
+載せ先は `claude-ai` `m365` `gemini` `chatgpt`（4つとも載せるなら `all`）。ERROR は必ず直す。IMPORT・NETWORK の WARN は、そのスクリプトが載せ先で動かないということなので、手順から外すか、コネクタに任せる手順に書き換える。EXT の WARN は拡張子を .md・.txt・.json などに変える。
 
 続けて `references/review-checklist.md` を当てる。サブエージェントが使える環境では、この主観項目のレビューをサブエージェントに渡す。渡すのは生成したスキルのディレクトリと `references/review-checklist.md` のパスだけにし、設計の意図や判断の説明は渡さない。使えない環境では自分で当てる。ただし「評価ケース」の節はステップ7で `evals/evals.json` を保存してから当てる（新規作成ならこの時点では evals が無い。改修で evals が既にあれば、ここで当ててよい）。スクリプトが見ない主観項目がレビューの本体で、特に次の2つは落としやすい:
 
@@ -192,7 +193,7 @@ ERROR は必ず直す。M365 の IMPORT・NETWORK の WARN は、そのスクリ
 
 4. 保存したら `scripts/validate_skill.py` をもう一度実行し、`evals.json` の WARN を 0 件にする（ステップ6の時点では evals がまだ無いため）
 5. 全件を実行する。デスクトップ版では、新しいセッションを呼んでスキルを試すことができないので、ケースを2種類に分ける
-   - **成果物を作るケース**: 自分で SKILL.md を読み、作業フォルダで順に実行する。作ったスキルのフォルダには書き込ませない。スクリプトが動くか（M365 なら preinstalled だけで動くか）もここで確かめる
+   - **成果物を作るケース**: 自分で SKILL.md を読み、作業フォルダで順に実行する。作ったスキルのフォルダには書き込ませない。スクリプトが動くか（claude.ai 以外なら、最初から入っているものだけで動くか）もここで確かめる
    - **発火させる・させないケース**（`should_trigger`）: ここでは判定できない。`assets/templates/upload-test-sheet.md` をコピーして、ケースごとに1行の確認シートにする（アップロード後に、スキルを名指しせずに依頼し、使われたかを見てもらう）。M365 ならスキルの自動選択のオン・オフの確認も載せる。結果の表では「未確認（確認シートで依頼）」と書き、合格にしない
 6. 結果を「ケースID / 合否 / 根拠」の表で示す。**根拠は実物か検査の出力で示す。** 実行したモデルの「できました」は根拠にしない
 7. 不合格があれば直して、**全件**を回し直す。1件だけ見て直すと、そのケース専用の指示になる（`references/loop-engineering.md` の「評価ループ」）
@@ -201,12 +202,12 @@ ERROR は必ず直す。M365 の IMPORT・NETWORK の WARN は、そのスクリ
 
 完了条件: 成果物のケースの結果表を示し、不合格が 0 件か残った不合格をユーザーが了承したこと。発火のケースは確認シートに載っていること。2周続けて合否が動かなければ、指示の書き換えでは直らない問題（ケースの設計が悪い、扱えない要求）を疑い、ユーザーに相談する。
 
-採点の自動化・ベンチマーク・description の最適化まで踏み込むなら `skill-creator` に渡す（claude.ai には組み込みである。M365 には無い）。次節を読むこと。
+採点の自動化・ベンチマーク・description の最適化まで踏み込むなら `skill-creator` に渡す（claude.ai には組み込みである）。後の「skill-creator との役割分担」を読むこと。
 
 ## ステップ8: zip にして渡す
 
 ```
-python scripts/pack_desktop_skill.py <スキルディレクトリ> --target <claude-ai|m365|both> -o <出力先>
+python scripts/pack_desktop_skill.py <スキルディレクトリ> --target <載せ先> [<載せ先> ...] -o <出力先>
 ```
 
 1. ステップ6の `check_platform.py` が ERROR 0 件であることを確かめてから作る
@@ -214,6 +215,8 @@ python scripts/pack_desktop_skill.py <スキルディレクトリ> --target <cla
 3. アップロードの手順を1〜2行添える
    - claude.ai: Customize > Skills > 「+」> Upload a skill。同名のスキルがあれば先に削除してから上げる
    - M365 Copilot: Agents > More agents > Add の横の一覧 > Upload skill。宣言型エージェントに付けるなら Agent Builder の Configure > Skills > Add（1エージェント8スキルまで）
+   - Gemini アプリ: スキルの画面からアップロードする。スクリプト入りのスキルは Task モードでだけ動く
+   - ChatGPT: デスクトップアプリの Skills からアップロードする。スキルが読まれるのは Work モードだけ
 4. `evals/evals.json` は zip に入らない。次に直すときのために、スキルのフォルダ一式（evals を含む）も zip とは別に渡す
 
 完了条件: 載せ先ごとの zip と確認シートを渡し、アップロード手順を伝えたこと。
@@ -222,38 +225,9 @@ python scripts/pack_desktop_skill.py <スキルディレクトリ> --target <cla
 
 ## skill-creator との役割分担
 
-評価・改善用の `skill-creator` スキル（ツールごとに同名・同種のものがある）とは**競合しない。両方が発火するのが正常**で、どちらか一方を選ぶものではない。担当する軸が違う。
+評価・改善用の `skill-creator` スキル（ツールごとに同名・同種のものがある）とは**競合しない。両方が発火するのが正常**。こちらは構造（ループの終了条件、DAG 分解、状態管理、データ契約）を、向こうは測りながらの反復（採点、ベンチマーク、description の最適化、パッケージング）を受け持つ。
 
-| | このスキル | skill-creator |
-|---|---|---|
-| 担当 | **アーキテクチャ** — 制御フローをどう構造化するか | **プロセス** — 測りながら反復して良くするか |
-| 具体的には | ループの終了条件、DAG 分解、状態管理、データ契約 | テストケースの実行、採点とベンチマーク、description 最適化、パッケージング |
-| 主な出力 | 構造が明示された SKILL.md 一式 | 評価結果と、それに基づく改訂 |
-
-**両方が発火したら、順に使う。** 典型的な流れ:
-
-1. このスキルで構造を設計し、スキル一式を書く（ステップ1〜6）
-2. `skill-creator` の評価ループに渡し、テストケースを回して測る
-3. 結果を持ってこのスキルの観点で構造を直す（終了条件が緩い、ノードの粒度が悪い、等）
-4. 2〜3 を繰り返し、仕上がったら `skill-creator` でパッケージングする
-
-`evals/evals.json` は両者で同じ形式なので、こちらで作ったケースをそのまま渡せる。こちらはケースを手で回し、向こうは自動で回して採点・比較する。
-
-つまり **構造設計はこちら、評価インフラは向こう**。評価ループそのものの設計思想は `references/loop-engineering.md` の「評価ループ (eval-driven)」にあるので、渡す前に読んでおくと結果を解釈しやすい。
-
-片方しか無い状況でも困らないようにしてある。`skill-creator` が無ければステップ6の検証ループとステップ7の評価ケースで足りるし、逆に構造が単純なスキルなら `skill-creator` だけで完結する。
-
-## 実行環境による差分
-
-このスキルの `references/` は環境に依存しない。環境ごとに変わるのは次の3点だけで、いずれも**無ければ代替手段がある**。他の環境（Codex 等）へ持ち出すときはここだけ読み替えればよい。
-
-| 前提 | ある場合 | 無い場合 |
-|---|---|---|
-| サブエージェント | ステップ6の主観項目のレビューを渡す。グラフの独立ノードを並列実行する | レビューも自分で当てる。グラフはトポロジカル順の逐次実行として使う（`references/graph-engineering.md`） |
-| `skill-creator` | 評価・最適化・パッケージングを渡す | ステップ6の検証ループとステップ7の評価ケースで代替する |
-| `.skill` パッケージング | `skill-creator` の packaging スクリプトで生成する | ディレクトリのまま配置すれば動く。パッケージ化は必須ではない |
-
-スキルを書くときも同じ配慮をする。特定の環境でしか動かない手順を本文に埋め込まず、「使えるなら使う、無ければこうする」の形で書くこと。
+順は、こちらで設計して書く（ステップ1〜6）→ `skill-creator` に渡して測る → 結果を持ってこちらの観点で構造を直す。`evals/evals.json` は同じ形式なのでそのまま渡せる。`skill-creator` が無ければ、ステップ6の検証ループとステップ7の評価ケースで足りる。
 
 ---
 
@@ -277,15 +251,13 @@ python scripts/pack_desktop_skill.py <スキルディレクトリ> --target <cla
 
 ```
 python scripts/validate_skill.py <スキルディレクトリ>
-python scripts/check_platform.py <スキルディレクトリ> --target <claude-ai|m365|both>
-python scripts/pack_desktop_skill.py <スキルディレクトリ> --target <claude-ai|m365|both> [-o 出力先]
+python scripts/check_platform.py <スキルディレクトリ> --target <載せ先> [<載せ先> ...]
+python scripts/pack_desktop_skill.py <スキルディレクトリ> --target <載せ先> [<載せ先> ...] [-o 出力先]
 ```
 
-check_platform.py は載せ先の上限（name の形式、description の字数、M365 の本文 20,000 字・階層3・350 ファイル・容量・拡張子）を ERROR / WARN にし、M365 では preinstalled に無い import と通信・インストールの形跡を WARN にする。終了コード 0 = ERROR なし、1 = ERROR あり、2 = 引数の誤り・SKILL.md が無い。pack_desktop_skill.py は `<name>-claude-ai.zip`（ルートに `<name>/`）と `<name>-m365.zip`（ルートに SKILL.md。拡張子の無い LICENSE などは .txt を付ける）を作る。evals/ と feedback.md は入れない。終了コード 0 = 作った、2 = 引数の誤り・SKILL.md が無い・claude.ai 用で name とフォルダ名が違う。
+check_platform.py は、載せ先の上限（name・description・本文・階層・ファイル数・容量・拡張子）を ERROR / WARN に、載せ先で動かないスクリプトの書き方（入っていない import、通信やインストール）を WARN にする。終了コード 0 = ERROR なし、1 = ERROR あり、2 = 引数の誤り・SKILL.md が無いか読めない。pack_desktop_skill.py は載せ先ごとに `<name>-<載せ先>.zip` を作る（形の違いは platform-constraints.md）。evals/ と feedback.md は入れない。終了コード 0 = 作った、2 = 引数の誤り・SKILL.md が無い・出力先がスキルのフォルダの中・name とフォルダ名が違う（claude.ai・ChatGPT 用のとき）。
 
-validate_skill.py は Agent Skills の仕様と構造を見る（以下）。
-
-ステップ6の検証工程で実行する。frontmatter の有無、`name` とディレクトリ名の一致、`references/` `scripts/` `assets/` へのリンク切れ、孤児ファイル（`references/` に限らず `templates/` `examples/` `assets/` も再帰的に走査し、SKILL.md からも `references/` からも参照されていないものを WARN する。`assets/` `templates/` の下は `assets/<雛形>/` のようにディレクトリを書けば配下ごと参照済みとみなす）、行数超過を機械的に判定する。`evals/evals.json` がある場合だけ、JSON として読めるか・各ケースに `prompt` と空でない `expectations` があるか・`id` が重複していないかも検査し、不備を WARN にする（無ければ何も言わない）。終了コード 0 で合格、ERROR があれば 1 を返し、指摘を標準出力に列挙する。主観的な項目は見ないので、`references/review-checklist.md` と併用すること。
+validate_skill.py は Agent Skills の仕様と構造を見る。終了コード 0 = 合格（WARN だけなら合格）、1 = ERROR あり、2 = 引数の指定ミス・ディレクトリが無い。主観的な項目は見ないので、`references/review-checklist.md` と併用する。
 
 ## テンプレート
 

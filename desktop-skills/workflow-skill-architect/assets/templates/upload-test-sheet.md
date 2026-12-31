@@ -1,6 +1,6 @@
 # 〔スキル名〕 アップロード後の確認シート
 
-載せ先: 〔claude.ai / M365 Copilot〕　アップロード日: 〔YYYY-MM-DD〕
+載せ先: 〔claude.ai / M365 Copilot / Gemini / ChatGPT〕　アップロード日: 〔YYYY-MM-DD〕
 
 新しい会話で、スキルを名指しせずに「依頼文」をそのまま送り、結果を記入してください。
 

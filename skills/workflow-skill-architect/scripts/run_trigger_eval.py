@@ -266,7 +266,7 @@ def summarize_case(case, results, skill):
     triggered = sum(skill in names for names in valid_runs)
     other_skills = Counter(name for names in valid_runs for name in names if name != skill)
     expected = case["should_trigger"]
-    if not valid:
+    if 2 * valid <= len(results):  # 半分以上が判定不能なら、残りの結果で合否を決めない
         status = "error"
     else:
         passed = 2 * triggered > valid if expected else 2 * triggered < valid

@@ -1,19 +1,21 @@
 #!/usr/bin/env python3
-"""作ったスキルを、載せ先（claude.ai / Microsoft 365 Copilot）にアップロードできる zip にする（デスクトップ版だけにある）。
+"""作ったスキルを、載せ先（claude.ai / Microsoft 365 Copilot / Gemini アプリ / ChatGPT）にアップロードできる zip にする（デスクトップ版だけにある）。
 
 zip の形は載せ先で違う。
-  claude-ai: zip のルート直下に <name>/、その中に SKILL.md（name はフォルダ名と同じにする）
-  m365     : zip のルート直下に SKILL.md（外側のフォルダを入れない）。拡張子の無い LICENSE・NOTICE・COPYING は
-             .txt を付けて入れる（M365 は拡張子で受け付けを決める。中身は変えない）
+  claude-ai・chatgpt: zip のルート直下に <name>/、その中に SKILL.md（name はフォルダ名と同じにする）
+  m365・gemini      : zip のルート直下に SKILL.md（外側のフォルダを入れない）。拡張子の無い LICENSE・NOTICE・COPYING は
+                      .txt を付けて入れる（拡張子で受け付けを決めるため。中身は変えない）。gemini には .cjs・.mjs を入れない
 evals/・feedback.md・__pycache__・*.pyc・local/ は入れない（使う側には要らない）。
 
 使い方:
-    python pack_desktop_skill.py <スキルディレクトリ> --target claude-ai|m365|both [-o 出力ディレクトリ]
+    python pack_desktop_skill.py <スキルディレクトリ> --target <載せ先> [<載せ先> ...] [-o 出力ディレクトリ]
+    載せ先は claude-ai / m365 / gemini / chatgpt。both は claude-ai と m365、all は4つすべて
 
-出力: <出力ディレクトリ>/<name>-claude-ai.zip / <name>-m365.zip（既定の出力先はカレントディレクトリ）
+出力: <出力ディレクトリ>/<name>-<載せ先>.zip（既定の出力先はカレントディレクトリ。スキルのフォルダの中には出せない）
 先に check_platform.py を同じ --target で通しておく。こちらは制約を検査しない。
 
-終了コード: 0 = 作った / 2 = 引数の誤り・SKILL.md が無い・name とフォルダ名が違う（claude-ai のとき）
+終了コード: 0 = 作った / 2 = 引数の誤り・SKILL.md が無い・出力先がスキルのフォルダの中・
+            name とフォルダ名が違う（claude-ai・chatgpt のとき）
 依存は標準ライブラリのみ。
 """
 import argparse
@@ -30,6 +32,10 @@ for _stream in (sys.stdout, sys.stderr):
 
 EXCLUDE = {"__pycache__", ".git", "evals", "local", "feedback.md", ".DS_Store"}
 RENAME_TO_TXT = {"LICENSE", "NOTICE", "COPYING"}
+TARGETS = ("claude-ai", "m365", "gemini", "chatgpt")
+GROUPS = {"both": ("claude-ai", "m365"), "all": TARGETS}
+SKILL_MD_AT_ROOT = ("m365", "gemini")
+GEMINI_LEFT_OUT = {".cjs", ".mjs"}
 
 
 def skill_name(skill_md):
@@ -56,8 +62,10 @@ def pack(skill_dir, name, target, out_dir):
     out = out_dir / f"{name}-{target}.zip"
     with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as zf:
         for p, rel in files_of(skill_dir):
+            if target == "gemini" and rel.suffix.lower() in GEMINI_LEFT_OUT:
+                continue
             arc = rel.as_posix()
-            if target == "m365":
+            if target in SKILL_MD_AT_ROOT:
                 if rel.name in RENAME_TO_TXT and not rel.suffix:
                     arc = rel.with_name(rel.name + ".txt").as_posix()
             else:
@@ -67,14 +75,14 @@ def pack(skill_dir, name, target, out_dir):
 
 
 def main(argv=None):
-    ap = argparse.ArgumentParser(description="スキルを claude.ai / M365 Copilot 用の zip にする")
+    ap = argparse.ArgumentParser(description="スキルを claude.ai / M365 Copilot / Gemini / ChatGPT 用の zip にする")
     ap.add_argument("skill_dir", type=Path)
-    ap.add_argument("--target", choices=("claude-ai", "m365", "both"), required=True)
+    ap.add_argument("--target", nargs="+", choices=(*TARGETS, *GROUPS), required=True)
     ap.add_argument("-o", "--out-dir", type=Path, default=Path("."))
     try:
         a = ap.parse_args(argv)
-    except SystemExit:
-        return 2
+    except SystemExit as e:  # --help は 0、引数の誤りは 2
+        return e.code
     skill_md = a.skill_dir / "SKILL.md"
     if not skill_md.is_file():
         print(f"ERROR  {a.skill_dir}: SKILL.md が無い")
@@ -83,9 +91,14 @@ def main(argv=None):
     if not name:
         print("ERROR  frontmatter に name が無い")
         return 2
-    targets = ["claude-ai", "m365"] if a.target == "both" else [a.target]
-    if "claude-ai" in targets and a.skill_dir.resolve().name != name:
-        print(f"ERROR  claude.ai は name（{name}）とフォルダ名（{a.skill_dir.resolve().name}）が同じでないと読み込まない。"
+    chosen = {t for x in a.target for t in GROUPS.get(x, (x,))}
+    targets = [t for t in TARGETS if t in chosen]
+    folder, out = a.skill_dir.resolve(), a.out_dir.resolve()
+    if out == folder or folder in out.parents:
+        print(f"ERROR  出力先（{out}）がスキルのフォルダの中にある。zip が次の zip に入るので、-o で外を指定する")
+        return 2
+    if folder.name != name and not set(targets) <= set(SKILL_MD_AT_ROOT):
+        print(f"ERROR  claude.ai・ChatGPT は name（{name}）とフォルダ名（{folder.name}）が同じでないと読み込まない。"
               "フォルダ名を name に合わせる")
         return 2
     for t in targets:

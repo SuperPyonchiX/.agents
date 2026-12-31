@@ -1,6 +1,6 @@
 # 載せ先ごとの制約
 
-ステップ0で、載せ先の節だけ読む。値は 2026-11 時点の公式資料による。`scripts/check_platform.py` はこの表の機械判定できる項目を検査する。
+ステップ0で、載せ先の節だけ読む。値は、書いてあるもの以外は 2026-11 時点の公式資料による。`scripts/check_platform.py` はこの表の機械判定できる項目を検査する。
 
 ## 共通（Agent Skills の形）
 
@@ -44,9 +44,32 @@
 
 M365 の標準機能と重なるものは作らない: 既存の Word・Excel・PowerPoint の編集はアプリの中の Copilot、新規作成は Copilot Chat の Word・Excel・PowerPoint エージェントが行う。スキルにする価値があるのは、社内の定型・判定基準・検査手順のように標準機能が持っていないもの。
 
-## 両方に載せるとき
+## Gemini アプリ
 
-- description は 200 字以内にする（両方に通る）
-- スクリプトは M365 の条件（通信なし・インストールなし・preinstalled だけ）に合わせる。claude.ai でもそのまま動く
-- name とフォルダ名を同じにする（claude.ai の条件）
+| 項目 | 値 |
+|---|---|
+| zip の形 | ルート直下に `SKILL.md`（外側のフォルダを入れない） |
+| description | 1,024 字まで |
+| 大きさ | 100 ファイル・合計 100MB・SKILL.md は 10MB 未満。本文が空だと受け付けない |
+| 受け付けない拡張子 | .cs .kt .kts .php .r .rb .scala .swift .ts .jsx .tsx .sql .doc .xls .ppt .raw .zip .tar .7z .rar .gz .tgz .skill。.cjs・.mjs も弾かれる（2026-12-06 実機。`pack_desktop_skill.py` は入れない） |
+| スクリプト | Task モードでだけ動く（Chat モードではブロックされる）。通信は無い。入っているのは python-pptx・LibreOffice・Pillow・Chromium・Node・和文フォント。Python 版 Playwright と PyMuPDF は無い（2026-12-06 実機） |
+
+出典: [Transfer skills from other platforms](https://support.google.com/gemini/answer/17094296)（2026-12 時点）と実機での確認
+
+## ChatGPT
+
+| 項目 | 値 |
+|---|---|
+| zip の形 | claude.ai と同じ（ルート直下に `<name>/`） |
+| 大きさ | 500 ファイル、1 ファイル 25MB、zip 50MB |
+| スキルが読まれる場所 | Work モードだけ。通常のチャットでは読まれない（2026-12-06・12-26 実機） |
+| スクリプト | 通信は無い。python-pptx・LibreOffice・Chromium・和文フォントが入っている（2026-12-06 実機） |
+
+出典: [OpenAI のヘルプ](https://help.openai.com/en/articles/20001066)、[API の Skills ガイド](https://developers.openai.com/api/docs/guides/tools-skills)（2026-12 時点）と実機での確認
+
+## 複数の載せ先に載せるとき
+
+- description は 200 字以内にする（どこにも通る）
+- スクリプトは、通信なし・インストールなし・載せ先に入っているものだけで動くようにする。claude.ai でもそのまま動く
+- name とフォルダ名を同じにする（claude.ai・ChatGPT の条件）
 - zip は載せ先ごとに作る（形が違う）
