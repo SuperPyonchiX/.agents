@@ -39,28 +39,30 @@ P2（実装）で読む。実装本体を書くとき、この方針どおりに
 
 プロジェクトのログAPI（マクロ名・引数形式・レベル定義）は **P0 のスコープ合意時に確認済み**のものを使う。確認できていないままこの工程に来ていたら、P0 に戻って確認する。
 
-プロジェクトにログ基盤が無い場合は、仮マクロをログ専用ヘッダ（例: `log_stub.h`）に置き、**置換ポイントであることをヘッダの `@note` とコードコメントに明示する**。仮マクロの形式は `LOG_DEBUG(...)` / `LOG_INFO(...)` / `LOG_ERROR(...)` とし、既定では無効（何も出力しない）にしてビルドを通す。
+プロジェクトにログ基盤が無い場合は、仮マクロをログ専用ヘッダ（例: `log_stub.h`）に置き、**置換ポイントであることをヘッダの `@note` とコードコメントに明示する**。仮マクロの形式は `LOG_DEBUG(...)` / `LOG_INFO(...)` / `LOG_ERROR(...)` とし、既定では無効（何も出力しない）にしてビルドを通す。関数形式のマクロは A16-0-1 の逸脱になるので、P0 で方針と一緒に了承を得て、理由（ログ基盤に置き換えるまでの仮置きで、無効なときは引数の評価ごと消すため）を `@note` と `work/review-log.md`（`accepted`）に書く。
 
 ## 記述例
 
 ```cpp
 bool MotorController::SetSpeed(std::int32_t speed) noexcept
 {
-    LOG_DEBUG("SetSpeed 開始: speed=%d", speed);
+    LOG_DEBUG("SetSpeed 開始: speed=%" PRId32, speed);  // PRId32 は <cinttypes>
 
     if ((speed < 0) || (speed > kMaxSpeed)) {
-        LOG_ERROR("SetSpeed: speed が範囲外 speed=%d (有効範囲 0..%d)", speed, kMaxSpeed);
+        LOG_ERROR("SetSpeed: speed が範囲外 speed=%" PRId32 " (有効範囲 0..%" PRId32 ")", speed, kMaxSpeed);
         LOG_DEBUG("SetSpeed 終了: 戻り値=false");
         return false;
     }
 
-    LOG_DEBUG("SetSpeed: target_speed_ %d -> %d", target_speed_, speed);
+    LOG_DEBUG("SetSpeed: target_speed_ %" PRId32 " -> %" PRId32, target_speed_, speed);
     target_speed_ = speed;
 
     LOG_DEBUG("SetSpeed 終了: 戻り値=true");
     return true;
 }
 ```
+
+固定幅の整数を `%d` で出さない。`std::int32_t` が `long` の環境（組込みの GCC に多い）で書式の警告が出る。
 
 `@sideeffect` に「成功時、target_speed_ を更新する」と書いてあれば、その更新箇所に旧値→新値の DEBUG ログが対応する。外部IFを呼ぶ関数なら、呼び出しと応答の箇所に INFO を足す。
 

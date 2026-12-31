@@ -107,7 +107,7 @@
                 "multiplicity": { "type": "string", "description": "1 / 0..1 / 0..* など" },
                 "mockable": {
                   "type": "boolean",
-                  "description": "P3 でモック化する対象か"
+                  "description": "後工程の単体テストでモックに差し替える対象か。true なら P1 でインタフェースかテンプレート引数を介して持つ"
                 }
               }
             }
@@ -141,7 +141,7 @@
     },
     "open_questions": {
       "type": "array",
-      "description": "読み取れなかった点、矛盾していた点。空でない状態で P1 に進んではいけない",
+      "description": "読み取れなかった点、矛盾していた点。空でない状態で P1 に進んではいけない。解消した項目は消す",
       "items": {
         "type": "object",
         "required": ["where", "question"],

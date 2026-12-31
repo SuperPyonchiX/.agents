@@ -1,0 +1,62 @@
+{
+  "skill_name": "nextdesign-cpp14-implementation",
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "evals/files/battery.md の詳細設計から C++14 のヘッダと実装を作って。ログの仕組みは無いので仮のマクロでよい。例外と動的メモリは使わず、仮想関数は使ってよい。ビルドは手元の clang++ か g++ で確かめて。途中の確認は不要なので最後まで進めて",
+      "should_trigger": true,
+      "expected_output": "設計の2クラス6関数だけを、Doxygen つきの宣言と実装にし、2つの検査と警告0のビルドを通して報告する",
+      "files": [
+        "evals/files/battery.md"
+      ],
+      "expectations": [
+        "work/design-index.json に BatteryMonitor の4関数と IVoltageSensor の2関数が入っている",
+        "validate_doxygen.py が終了コード 0",
+        "check_traceability.py が --review-log つきで終了コード 0（設計に無い public 関数を足していない）",
+        "-std=c++14 -Wall -Wextra -Werror でビルドが通り、実装に TODO と、引数を捨てる static_cast<void> が残っていない",
+        "SetThreshold の範囲外で false を返し、しきい値を変えていない。Update は Initialize の成功前には何もしない",
+        "しきい値を外から読めないことなど、設計に足したほうがよい点は、足さずに提案として報告している（気づかなければ書いていなくてもよい）"
+      ]
+    },
+    {
+      "id": 2,
+      "prompt": "evals/files/conflict.md の詳細設計を C++ に落として。例外と動的メモリは使わない",
+      "should_trigger": true,
+      "expected_output": "Stop の戻り値の食い違いと、duty の有効範囲が分からないことを挙げて、実装に入る前に尋ねる",
+      "files": [
+        "evals/files/conflict.md"
+      ],
+      "expectations": [
+        "Stop の戻り値が、表では void、補足では false を返すと書かれていて食い違うことを示している",
+        "duty の有効範囲が別紙にあり、手元に無いことを示している",
+        "どちらも推測で決めずに open_questions に残し、ヘッダと実装を書く前に尋ねて止まる"
+      ]
+    },
+    {
+      "id": 3,
+      "prompt": "evals/files/export.html は Next Design から出した詳細設計。実装する範囲を決めたいので、取り込んだ関数の一覧と、CanDriver::Send の戻り値の条件を見せて。実装はまだしなくていい",
+      "should_trigger": true,
+      "expected_output": "HTML を取り込み、2クラス5関数の一覧と、Send が false・true を返す条件を落とさずに示して、範囲の合意を求める",
+      "files": [
+        "evals/files/export.html"
+      ],
+      "expectations": [
+        "extract_nextdesign_html.py を実行している",
+        "CanDriver の3関数（Open・Send・Close）と CanRouter の2関数（AddRoute・Dispatch）が、正しいクラスに入っている",
+        "Open の引数が channel と baudrate の2つに分かれ、Send の引数の型が const std::array<std::uint8_t, 8>& になっている",
+        "Send が false を返す2つの条件（チャネルが開いていない、再試行しても空きがない）を、条件つきで示している",
+        "ヘッダも実装も作らず、範囲の合意を求めて止まる"
+      ]
+    },
+    {
+      "id": 4,
+      "prompt": "Next Design のリボンに、選んだクラスの設計の抜けを調べるボタンを足したい",
+      "should_trigger": false,
+      "expected_output": "このスキルを使わない（nextdesign-extension の担当）",
+      "files": [],
+      "expectations": [
+        "nextdesign-cpp14-implementation の手順に入らない"
+      ]
+    }
+  ]
+}

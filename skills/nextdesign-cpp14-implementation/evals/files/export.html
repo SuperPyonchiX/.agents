@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html>
+<head><meta charset="utf-8"><title>通信ドライバ 詳細設計書</title><style>td{border:1px solid}</style></head>
+<body>
+<h1>通信ドライバ</h1>
+<div>CAN の送受信を担当する。</div>
+<h2>クラス一覧</h2>
+<table>
+<caption>操作</caption>
+<tr><th>クラス</th><th>名前</th><th>戻り値</th><th>引数</th><th>可視性</th></tr>
+<tr><td rowspan="3">CanDriver</td><td>Open</td><td>bool</td><td><p>std::uint8_t channel</p><p>std::uint32_t baudrate</p></td><td>public</td></tr>
+<tr><td>Send</td><td>bool</td><td>const std::array<std::uint8_t, 8>& data</td><td>public</td></tr>
+<tr><td>Close</td><td>void</td><td>なし</td><td>public</td></tr>
+<tr><td rowspan="2">CanRouter</td><td>AddRoute</td><td>bool</td><td>std::uint32_t id</td><td>public</td></tr>
+<tr><td>Dispatch</td><td>void</td><td>なし</td><td>public</td></tr>
+</table>
+<h2>CanDriver::Send の振る舞い</h2>
+<ul>
+<li>チャネルが開いていないとき
+<ul><li>何も送らずに false を返す</li></ul></li>
+<li>送信バッファに空きがないとき
+<ul><li>1 回だけ待って再試行し、それでも空かなければ false を返す</li></ul></li>
+<li>それ以外は送信し、true を返す</li>
+</ul>
+<h2>起動シーケンス</h2>
+<svg width="300" height="80"><title>起動</title>
+<text x="10" y="20">App</text><text x="150" y="20">CanDriver</text>
+<text x="40" y="50">1: Open(0, 500000)</text><text x="40" y="70">2: Send(data)</text></svg>
+</body>
+</html>
