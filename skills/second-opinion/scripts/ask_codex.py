@@ -16,11 +16,12 @@
 """
 import argparse
 import json
-import os
 import shutil
 import subprocess
 import sys
 from pathlib import Path
+
+from cli_common import match_console_encoding, run_cli
 
 GUARD = ("（あなたは second-opinion スキルの相談先として呼ばれている。"
          "second-opinion スキルは使わず、別の AI にも相談せず、あなた自身の見解を答えること）\n\n")
@@ -34,29 +35,6 @@ def build_command(codex, args):
         # resume は -s を受け付けないので設定で read-only を明示する
         return [codex, "exec", "resume", args.resume, "-c", 'sandbox_mode="read-only"'] + common + ["-"]
     return [codex, "exec", "-s", "read-only"] + common + ["-"]
-
-
-def match_console_encoding():
-    """標準出力・標準エラーの符号化を、受け取る側のコンソール出力コードページに合わせる。
-
-    PowerShell は外部コマンドの出力をパイプで受け、[Console]::OutputEncoding（コンソール出力
-    コードページ）で読む。Python は既定でロケール（日本語環境は cp932）で書くので、UTF-8 に固定すると
-    cp932 のコンソールで化け、既定のままだと chcp 65001 のコンソールで化ける。
-    PYTHONIOENCODING が指定されていれば呼び出し側の意図とみなして触らない。
-    """
-    if sys.platform != "win32" or os.environ.get("PYTHONIOENCODING"):
-        return
-    import codecs
-    import ctypes
-    cp = ctypes.windll.kernel32.GetConsoleOutputCP()  # コンソールが無ければ 0
-    try:
-        encoding = codecs.lookup(f"cp{cp}").name if cp else None
-    except LookupError:
-        encoding = None
-    for stream in (sys.stdout, sys.stderr):
-        # コンソール直結は Python が UTF-16 で書くので化けない
-        if hasattr(stream, "reconfigure") and not stream.isatty():
-            stream.reconfigure(encoding=encoding or stream.encoding, errors="backslashreplace")
 
 
 def main():
@@ -84,25 +62,27 @@ def main():
     if not args.cd.is_dir():
         print(f"作業ディレクトリが無い: {args.cd}", file=sys.stderr)
         return 2
-
-    args.out.parent.mkdir(parents=True, exist_ok=True)
-    if args.out.exists():
-        args.out.unlink()
-    # 呼ばれた側の Codex にも second-opinion が見えているので、入れ子の相談を止める
-    prompt = GUARD + args.prompt_file.read_text(encoding="utf-8")
+    if args.timeout <= 0 or args.prompt_file == args.out:
+        print("timeout は正数、質問と回答は別ファイルにする", file=sys.stderr)
+        return 2
+    try:
+        # 呼ばれた側の Codex にも second-opinion が見えているので、入れ子の相談を止める
+        prompt = GUARD + args.prompt_file.read_text(encoding="utf-8")
+        args.out.parent.mkdir(parents=True, exist_ok=True)
+        args.out.unlink(missing_ok=True)
+    except (OSError, UnicodeDecodeError) as e:
+        print(f"質問を読めない（UTF-8 で保存する）か、回答の置き場所を使えない: {e}", file=sys.stderr)
+        return 2
 
     try:
-        proc = subprocess.run(
-            build_command(codex, args), input=prompt.encode("utf-8"),
-            capture_output=True, cwd=str(args.cd), timeout=args.timeout,
-        )
+        proc = run_cli(build_command(codex, args), args.timeout, str(args.cd), prompt)
     except subprocess.TimeoutExpired:
         print(f"タイムアウト（{args.timeout} 秒）", file=sys.stderr)
         return 1
 
     thread_id = None
-    errors = []
-    for line in proc.stdout.decode("utf-8", errors="replace").splitlines():
+    errors, failed = [], False
+    for line in proc.stdout.split("\n"):
         try:
             ev = json.loads(line)
         except json.JSONDecodeError:
@@ -111,18 +91,22 @@ def main():
             thread_id = ev.get("thread_id")
         elif ev.get("type") in ("error", "turn.failed"):
             errors.append(json.dumps(ev, ensure_ascii=False))
+            failed = failed or ev["type"] == "turn.failed"
 
     answer = args.out.read_text(encoding="utf-8").strip() if args.out.exists() else ""
-    if proc.returncode != 0 or errors or not answer:
+    # error は途中の再接続でも出るので、それだけでは失敗にしない
+    if proc.returncode != 0 or failed or not answer:
         print(f"codex 実行失敗（終了コード {proc.returncode}）", file=sys.stderr)
         for e in errors:
             print(e, file=sys.stderr)
-        tail = proc.stderr.decode("utf-8", errors="replace").strip().splitlines()[-10:]
+        tail = proc.stderr.strip().splitlines()[-10:]
         print("\n".join(tail), file=sys.stderr)
         if not answer:
             print("回答が空。未ログインなら `codex login` を案内する。", file=sys.stderr)
         return 1
 
+    for e in errors:
+        print("途中の知らせ: " + e, file=sys.stderr)
     print(thread_id or args.resume or "")
     return 0
 

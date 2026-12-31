@@ -19,6 +19,7 @@ agy 1.6.4 の `agy models` から消えたので外した（2026-12-25）。上�
 使ったモデルは標準出力の「モデル:」の行に、切り替えの経緯は標準エラーに出す。
 """
 import argparse
+import fnmatch
 import json
 import os
 import shutil
@@ -27,9 +28,14 @@ import sys
 import tempfile
 from pathlib import Path
 
+from cli_common import match_console_encoding, run_cli
+
 QUESTION_NAME = '.second-opinion-question.md'
 # 複製しないディレクトリ。生成物と履歴は判断材料にならず、容量だけ食う
 SKIP_DIRS = {'.git', 'node_modules', '.venv', 'venv', '__pycache__', 'dist', 'build', '.next', '.cache'}
+# 秘密の値が入りうるので複製しないファイル
+SECRET_FILES = ('.env', '.env.*', '.netrc', '.npmrc', '.pypirc', '*.pem', '*.p12', '*.pfx',
+                'id_rsa*', 'id_ed25519*', 'id_ecdsa*', 'id_dsa*')
 MAX_FILES = 20000
 MAX_BYTES = 200 * 1024 * 1024
 # 利用枠の上限などで失敗したときに順に試すモデル（agy models の ID）。Gemini の群 → Claude/GPT の群
@@ -65,9 +71,13 @@ def measure(src):
     return files, size
 
 
+def is_secret(name):
+    return any(fnmatch.fnmatch(name.lower(), pattern) for pattern in SECRET_FILES)
+
+
 def ignore(directory, names):
     # リンクは辿らない。複製の外（元のディレクトリ）へ書き込める抜け道になる
-    return [n for n in names if n in SKIP_DIRS or is_link(os.path.join(directory, n))]
+    return [n for n in names if n in SKIP_DIRS or is_secret(n) or is_link(os.path.join(directory, n))]
 
 
 def snapshot(root):
@@ -103,29 +113,6 @@ def parse_envelope(stdout):
     raise ValueError('agy の出力が JSON ではない')
 
 
-def match_console_encoding():
-    """標準出力・標準エラーの符号化を、受け取る側のコンソール出力コードページに合わせる。
-
-    PowerShell は外部コマンドの出力をパイプで受け、[Console]::OutputEncoding（コンソール出力
-    コードページ）で読む。Python は既定でロケール（日本語環境は cp932）で書くので、UTF-8 に固定すると
-    cp932 のコンソールで化け、既定のままだと chcp 65001 のコンソールで化ける。
-    PYTHONIOENCODING が指定されていれば呼び出し側の意図とみなして触らない。
-    """
-    if sys.platform != 'win32' or os.environ.get('PYTHONIOENCODING'):
-        return
-    import codecs
-    import ctypes
-    cp = ctypes.windll.kernel32.GetConsoleOutputCP()  # コンソールが無ければ 0
-    try:
-        encoding = codecs.lookup(f'cp{cp}').name if cp else None
-    except LookupError:
-        encoding = None
-    for stream in (sys.stdout, sys.stderr):
-        # コンソール直結は Python が UTF-16 で書くので化けない
-        if hasattr(stream, 'reconfigure') and not stream.isatty():
-            stream.reconfigure(encoding=encoding or stream.encoding, errors='backslashreplace')
-
-
 def main(argv=None):
     p = argparse.ArgumentParser(description='Antigravity CLI に作業コピー上で1ターン相談する')
     p.add_argument('--prompt-file', type=Path, required=True)
@@ -152,8 +139,7 @@ def main(argv=None):
         if not prompt.strip():
             raise ValueError('質問が空です')
         args.out.parent.mkdir(parents=True, exist_ok=True)
-        if args.out.exists():
-            args.out.unlink()
+        args.out.unlink(missing_ok=True)
     except (OSError, ValueError) as exc:
         print(str(exc), file=sys.stderr)
         return 2
@@ -163,19 +149,30 @@ def main(argv=None):
               '読ませる範囲のサブディレクトリを指定してください。', file=sys.stderr)
         return 2
 
-    with tempfile.TemporaryDirectory(prefix='second-opinion-agy-') as temp:
+    secrets = []
+
+    def ignore_and_note(directory, names):
+        secrets.extend(n for n in names if is_secret(n))
+        return ignore(directory, names)
+
+    # agy の子プロセスが作業コピーを掴んだまま残ることがある。片付けの失敗で回答を捨てない
+    with tempfile.TemporaryDirectory(prefix='second-opinion-agy-', ignore_cleanup_errors=True) as temp:
         workspace = Path(temp) / 'workspace'
-        shutil.copytree(args.cd, workspace, ignore=ignore)
+        try:
+            shutil.copytree(args.cd, workspace, ignore=ignore_and_note)
+        except OSError as exc:
+            print('作業コピーを作れません（開いているファイルがある、読めないなど）。--cd を絞ってください: ' + str(exc)[:500], file=sys.stderr)
+            return 2
+        if secrets:
+            print('秘密の値が入りうるので相談先に渡さなかったファイル: ' + ', '.join(secrets), file=sys.stderr)
         (workspace / QUESTION_NAME).write_text(prompt, encoding='utf-8')
         before = snapshot(workspace)
-        chain = [args.model] if args.model else [m.strip() for m in os.environ.get('AGY_MODEL_CHAIN', ','.join(MODEL_CHAIN)).split(',') if m.strip()]
+        chain = [args.model] if args.model else (
+            [m.strip() for m in os.environ.get('AGY_MODEL_CHAIN', '').split(',') if m.strip()] or MODEL_CHAIN)
         answer = used = None
         for i, model in enumerate(chain):
             try:
-                result = subprocess.run(build_command(agy, args.timeout, model),
-                                        stdin=subprocess.DEVNULL, capture_output=True, text=True,
-                                        encoding='utf-8', errors='replace', cwd=str(workspace),
-                                        timeout=args.timeout + 60)
+                result = run_cli(build_command(agy, args.timeout, model), args.timeout + 60, str(workspace))
             except subprocess.TimeoutExpired:
                 print(f'タイムアウト: {args.timeout}秒で回答が返りませんでした（モデル {model}）。同じ問いでの再試行はしないでください。',
                       file=sys.stderr)
@@ -185,7 +182,13 @@ def main(argv=None):
                 return 1
             stderr = result.stderr.strip()
             try:
-                data = parse_envelope(result.stdout)
+                # agy 自身の時間切れ。1.5 からは終了コード3と stderr、それより前は途中までの回答つきの SUCCESS で返る
+                cut = 'print timeout after' in stderr.lower()
+                data = {} if cut else parse_envelope(result.stdout)
+                if cut or data.get('finished_reason') == 'print_timeout':
+                    print(f'タイムアウト: {args.timeout}秒で回答が終わりませんでした（モデル {model}）。同じ問いでの再試行はしないでください。',
+                          file=sys.stderr)
+                    return 1
                 text = data.get('response', '')
                 if result.returncode or data.get('status') != 'SUCCESS' or not isinstance(text, str) or not text.strip():
                     raise ValueError(f"agy の実行失敗または空回答（status={data.get('status')}）。"
