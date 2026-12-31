@@ -54,7 +54,7 @@ DB の「接続」に `NOTION_TOKEN` のインテグレーションを追加す�
 | Antigravity CLI / IDE | `~/.gemini/GEMINI.md`（`~/.gemini/AGENTS.md` も読まれる） |
 | Copilot CLI | `~/.copilot/copilot-instructions.md` |
 
-既に「第二の脳（Notion）」節や旧 Obsidian の「第二の脳」節があれば、この節で丸ごと置き換える。
+既に「第二の脳」の節があれば、この節で丸ごと置き換える。
 
 ```markdown
 ## 第二の脳（Notion）

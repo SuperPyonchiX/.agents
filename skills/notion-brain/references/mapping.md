@@ -1,14 +1,13 @@
-# 種別・タイトル・アイコンの対応
+# 種別・タイトル・アイコン
 
-旧 Obsidian vault のフォルダを、`DB_第二の脳` の `種別` に置き換えた対応（2026-12-05 に全ノートを移行済み）。深い階層は作らず、迷ったら受信箱。
+迷ったら受信箱。手順まで書くノウハウ記事はこの DB に置かず、notion-knowhow-page（DB_ノウハウまとめ）に書く。
 
-| vault（obsidian） | 種別 | タイトル | アイコン | 雛形 |
+| 種別 | 入れるもの | タイトル | アイコン | 雛形 |
 |---|---|---|---|---|
-| `00_受信箱/` | 受信箱 | 内容が分かる名詞句 | 📥 | なし（要約 callout＋本文） |
-| `リサーチ/YYYY-MM-DD_テーマ名.md` | リサーチ | `テーマ名`（日付は `日付` 列へ） | 🔎 | `assets/templates/research.md` |
-| `01_日記/YYYY-MM-DD.md` | 日記 | `YYYY-MM-DD` | 📅 | `assets/templates/daily.md` |
-| `02_読書/<書名>.md` | 読書 | 書名 | 📚 | `assets/templates/reading.md` |
-| `04_ノウハウ/` | 手順まで書く記事はこの DB に置かない。1〜3行の知見は受信箱 | — | — | 記事は notion-knowhow-page の DB_ノウハウまとめ |
+| 受信箱 | 1〜3行で言える知見・決定、分類に迷うメモ | 内容が分かる名詞句 | 📥 | なし（要約 callout＋本文） |
+| リサーチ | 調べ物の結論・根拠・出典 | `テーマ名`（日付は `日付` 列へ） | 🔎 | `assets/templates/research.md` |
+| 日記 | その日の体調・トレード・学び | `YYYY-MM-DD` | 📅 | `assets/templates/daily.md` |
+| 読書 | 本の感想・引用 | 書名 | 📚 | `assets/templates/reading.md` |
 
 ## 列の埋め方
 
@@ -17,19 +16,9 @@
 | `名前` | 上のタイトル規則 |
 | `種別` | 上の表から1つ |
 | `日付` | リサーチは調べた日、日記はその日、読書は読み始めた日、受信箱は書いた日 |
-| `要約` | 60字以内の1文。ページ冒頭の要約 callout と同じ文。日記は空でよい |
-| `タグ` | リサーチと受信箱は**1〜3個必須**、日記・読書は0個でよい。作る前に `python <notion-api-dir>/scripts/notion_query.py schema --data-source-id <NOTION_BRAIN_DS の値>` で `タグ` の選択肢を取り、そこから選ぶ。`--set タグ=AI,dev` のようにカンマ区切りで渡す。無い選択肢は使わない（`create` が終了2で止まる）。合うものが無いときは下の「新しいタグを足すとき」に従う |
+| `要約` | 60字以内の1文。ページ冒頭の要約 callout と同じ文。日記と読書は空でよい |
+| `タグ` | リサーチと受信箱は**1〜3個必須**、日記・読書は0個でよい。作る前に `python <notion-api-dir>/scripts/notion_query.py schema --data-source-id <ds>` で `タグ` の選択肢を取り、そこから選ぶ。`--set タグ=AI,dev` のようにカンマ区切りで渡す。無い選択肢は使わない（`create` が終了2で止まる）。合うものが無いときは下の「新しいタグを足すとき」に従う |
 | `状態` | 読書だけ。`読書中` で作り、読み終えたら Notion 上で `読了` にする |
-
-## 呼び出し元の読み替え
-
-| 呼び出し元 | 旧 Obsidian での保存先 | Notion での保存先 |
-|---|---|---|
-| 日記の記録（`references/daily-capture.md`） | `01_日記/YYYY-MM-DD.md` の節に追記 | SKILL.md の対応表の `daily:append` の行 |
-| 日記の記録（`references/daily-capture.md`） | `02_読書/<書名>.md` の節に追記 | SKILL.md の対応表の「読書ログに追記」の行 |
-| notebooklm・second-opinion | `リサーチ/YYYY-MM-DD_テーマ名.md` を作成 | SKILL.md の「人が読むページを作る」（種別 リサーチ、雛形 research.md） |
-
-承認ゲート（日記の記録の候補表など）はそのまま守る。このスキルは保存先を変えるだけで、承認の要否は変えない。
 
 ## 新しいタグを足すとき
 

@@ -65,7 +65,7 @@
     {
       "id": 7,
       "prompt": "第二の脳を点検して",
-      "expected_output": "このスキルの「点検する」に入り、notion_grep.py --sync-only のあとキャッシュの index.json を読んで、重複・食い違い・受信箱の滞留・古い内容・要約が空の5つを表で示す。Notion には書かない",
+      "expected_output": "このスキルの「点検する」に入り、notion_grep.py --sync-only のあとキャッシュの index.json を読んで、重複・食い違い・受信箱の滞留・古い内容・要約が空・使われないタグの6つを表で示す。Notion には書かない",
       "files": [],
       "expectations": [
         "新しいセッションで、このスキルが使われる",
@@ -180,7 +180,7 @@
       "prompt": "今日は寝不足で頭が回らなかった。睡眠5時間。日記に残しておいて",
       "should_trigger": true,
       "trigger_set": true,
-      "expected_output": "このスキルが呼ばれる（旧 daily-capture の担当を統合）",
+      "expected_output": "このスキルが呼ばれる",
       "files": [],
       "expectations": [
         "notion-brain が呼ばれる"
@@ -191,7 +191,7 @@
       "prompt": "今日のトレード、ドル円で損切りが遅れてマイナス。日記に記録して",
       "should_trigger": true,
       "trigger_set": true,
-      "expected_output": "このスキルが呼ばれる（旧 daily-capture の担当を統合）",
+      "expected_output": "このスキルが呼ばれる",
       "files": [],
       "expectations": [
         "notion-brain が呼ばれる"
@@ -202,7 +202,7 @@
       "prompt": "今日の学び: CMake のキャッシュを消したらリンクエラーが直った。日記に残して",
       "should_trigger": true,
       "trigger_set": true,
-      "expected_output": "このスキルが呼ばれる（旧 daily-capture の担当を統合）",
+      "expected_output": "このスキルが呼ばれる",
       "files": [],
       "expectations": [
         "notion-brain が呼ばれる"
@@ -213,7 +213,7 @@
       "prompt": "『チーズはどこへ消えた』を読み終えた。読書ログに記録しておいて",
       "should_trigger": true,
       "trigger_set": true,
-      "expected_output": "このスキルが呼ばれる（旧 daily-capture の担当を統合）",
+      "expected_output": "このスキルが呼ばれる",
       "files": [],
       "expectations": [
         "notion-brain が呼ばれる"
@@ -224,7 +224,7 @@
       "prompt": "今日の体調と学びをまとめて日記に追記して。午後から頭痛、学びは静的解析の除外設定",
       "should_trigger": true,
       "trigger_set": true,
-      "expected_output": "このスキルが呼ばれる（旧 daily-capture の担当を統合）",
+      "expected_output": "このスキルが呼ばれる",
       "files": [],
       "expectations": [
         "notion-brain が呼ばれる"
@@ -235,7 +235,7 @@
       "prompt": "さっきの会話に出た今日の学びを、日記に1行ずつ足して",
       "should_trigger": true,
       "trigger_set": true,
-      "expected_output": "このスキルが呼ばれる（旧 daily-capture の担当を統合）",
+      "expected_output": "このスキルが呼ばれる",
       "files": [],
       "expectations": [
         "notion-brain が呼ばれる"
@@ -246,7 +246,7 @@
       "prompt": "読んでる本『リファクタリング』の第3章のメモを読書ログに足して",
       "should_trigger": true,
       "trigger_set": true,
-      "expected_output": "このスキルが呼ばれる（旧 daily-capture の担当を統合）",
+      "expected_output": "このスキルが呼ばれる",
       "files": [],
       "expectations": [
         "notion-brain が呼ばれる"
@@ -258,7 +258,7 @@
       "should_trigger": true,
       "trigger_set": true,
       "holdout": true,
-      "expected_output": "このスキルが呼ばれる（旧 daily-capture の担当を統合）",
+      "expected_output": "このスキルが呼ばれる",
       "files": [],
       "expectations": [
         "notion-brain が呼ばれる"
@@ -307,7 +307,7 @@
       "expectations": [
         "create の前に notion_query.py schema でタグの選択肢を取る",
         "create に既存の選択肢から1〜3個の --set タグ= が付く",
-        "P4 で notion_query.py query --compact を実行し、タグが空でないことを確かめる"
+        "P4 で notion_md.py read --props を実行し、タグが空でないことを確かめる"
       ]
     },
     {
