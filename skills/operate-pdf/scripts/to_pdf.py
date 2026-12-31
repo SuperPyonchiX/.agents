@@ -68,12 +68,19 @@ $ErrorActionPreference = 'Stop'
 [Console]::OutputEncoding = [Text.Encoding]::UTF8  # 出力をコンソールのコードページに依らず UTF-8 にする
 $owned = -not (Get-Process POWERPNT -ErrorAction SilentlyContinue)
 $app = New-Object -ComObject PowerPoint.Application
+$src = $env:TOPDF_IN; $copy = $null
 try {
   $app.AutomationSecurity = 3  # マクロを実行しない
+  if (-not $owned) {
+    # 起動中の PowerPoint で同じファイルを開くと、ユーザーが開いている窓が返り、最後の Close で未保存の編集ごと閉じる。写しを開く
+    $src = $copy = Join-Path ([IO.Path]::GetTempPath()) ('topdf-' + [guid]::NewGuid() + [IO.Path]::GetExtension($src))
+    Copy-Item -LiteralPath $env:TOPDF_IN -Destination $copy
+  }
   # ReadOnly=true, Untitled=false, WithWindow=false
-  $pres = $app.Presentations.Open($env:TOPDF_IN, -1, 0, 0)
+  $pres = $app.Presentations.Open($src, -1, 0, 0)
   try { $pres.SaveAs($env:TOPDF_OUT, 32) } finally { $pres.Close() }
 } finally {
+  if ($copy -and (Test-Path -LiteralPath $copy)) { Remove-Item -LiteralPath $copy -Force -ErrorAction SilentlyContinue }
   # PowerPoint は1つしか起動しない。ユーザーが開いている PowerPoint に相乗りしたときは終了させない
   if ($owned -and $app.Presentations.Count -eq 0) { $app.Quit() }
 }
