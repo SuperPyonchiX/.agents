@@ -1,0 +1,98 @@
+{
+  "version": 1,
+  "source_workbook": "申請書.xlsx",
+  "source_sheet": "指摘一覧",
+  "skipped_rows": [],
+  "findings": [
+    {
+      "rule_id": "A5-3-2",
+      "file": "src/app.cpp",
+      "message": "Possible dereference of null pointer 'motor'.",
+      "line": "14",
+      "function": "App::Tick",
+      "code": "motor->Run();",
+      "row": 4,
+      "id": ""
+    },
+    {
+      "rule_id": "A5-2-4",
+      "file": "src/gpio.cpp",
+      "message": "reinterpret_cast shall not be used.",
+      "line": "8",
+      "function": "GpioInit",
+      "code": "volatile std::uint32_t* const moder = reinterpret_cast<volatile std::uint32_t*>(0x40020000U);",
+      "row": 5,
+      "id": ""
+    },
+    {
+      "rule_id": "A5-1-1",
+      "file": "src/app.cpp",
+      "message": "Literal value '10U' used outside of type initialization.",
+      "line": "25",
+      "function": "App::Init",
+      "code": "period_ms_ = 10U;",
+      "row": 6,
+      "id": ""
+    },
+    {
+      "rule_id": "A5-1-1",
+      "file": "src/vendor/lib.cpp",
+      "message": "Literal value '500' used outside of type initialization.",
+      "line": "6",
+      "function": "LibInit",
+      "code": "g_timeout = 500;",
+      "row": 7,
+      "id": ""
+    },
+    {
+      "rule_id": "A5-3-2",
+      "file": "src/app.cpp",
+      "message": "Possible dereference of null pointer 'motor'.",
+      "line": "20",
+      "function": "App::Stop",
+      "code": "motor->Stop();",
+      "row": 8,
+      "id": ""
+    },
+    {
+      "rule_id": "A5-2-4",
+      "file": "src/can.cpp",
+      "message": "reinterpret_cast shall not be used.",
+      "line": "14",
+      "function": "ReadRpm",
+      "code": "const RpmFrame* const frame = reinterpret_cast<const RpmFrame*>(rx);",
+      "row": 9,
+      "id": ""
+    },
+    {
+      "rule_id": "A5-1-1",
+      "file": "src/vendor/lib.cpp",
+      "message": "Literal value '64' used outside of type initialization.",
+      "line": "7",
+      "function": "LibInit",
+      "code": "g_window = 64;",
+      "row": 10,
+      "id": ""
+    },
+    {
+      "rule_id": "A5-2-4",
+      "file": "src/gpio.cpp",
+      "message": "reinterpret_cast shall not be used.",
+      "line": "9",
+      "function": "GpioInit",
+      "code": "volatile std::uint32_t* const odr = reinterpret_cast<volatile std::uint32_t*>(0x40020014U);",
+      "row": 11,
+      "id": ""
+    },
+    {
+      "rule_id": "A5-1-1",
+      "file": "src/app.cpp",
+      "message": "Literal value '3U' used outside of type initialization.",
+      "line": "26",
+      "function": "App::Init",
+      "code": "retry_ = 3U;",
+      "row": 12,
+      "id": ""
+    }
+  ]
+}

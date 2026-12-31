@@ -1,0 +1,215 @@
+{
+  "version": 1,
+  "generated_at": "2026-12-31T15:47:37+09:00",
+  "source": "work/findings.json",
+  "source_workbook": "申請書.xlsx",
+  "decisions_db": "decisions/decisions.json",
+  "clusters": [
+    {
+      "cluster_id": "0a963562d6b1",
+      "fingerprint": "0a963562d6b1",
+      "external": false,
+      "rule_id": "A5-1-1",
+      "tool": "Helix QAC",
+      "uniformity": "uniform",
+      "uniformity_source": "heuristic",
+      "representative": {
+        "file": "src/app.cpp",
+        "line": "25",
+        "function": "App::Init",
+        "severity": "",
+        "message": "Literal value '10U' used outside of type initialization.",
+        "code": "period_ms_ = 10U;"
+      },
+      "members": [
+        {
+          "row": 6,
+          "id": "",
+          "file": "src/app.cpp",
+          "line": "25",
+          "message": "Literal value '10U' used outside of type initialization."
+        },
+        {
+          "row": 12,
+          "id": "",
+          "file": "src/app.cpp",
+          "line": "26",
+          "message": "Literal value '3U' used outside of type initialization."
+        }
+      ],
+      "status": "done",
+      "verdict": "fix",
+      "code": null,
+      "rationale": "名前付きの constexpr 定数に置き換える",
+      "alternative": null,
+      "auto_applied": false,
+      "previous_decision": null,
+      "member_count": 2
+    },
+    {
+      "cluster_id": "0a963562d6b1@external",
+      "fingerprint": "0a963562d6b1",
+      "external": true,
+      "rule_id": "A5-1-1",
+      "tool": "Helix QAC",
+      "uniformity": "uniform",
+      "uniformity_source": "heuristic",
+      "representative": {
+        "file": "src/vendor/lib.cpp",
+        "line": "6",
+        "function": "LibInit",
+        "severity": "",
+        "message": "Literal value '500' used outside of type initialization.",
+        "code": "g_timeout = 500;"
+      },
+      "members": [
+        {
+          "row": 7,
+          "id": "",
+          "file": "src/vendor/lib.cpp",
+          "line": "6",
+          "message": "Literal value '500' used outside of type initialization."
+        },
+        {
+          "row": 10,
+          "id": "",
+          "file": "src/vendor/lib.cpp",
+          "line": "7",
+          "message": "Literal value '64' used outside of type initialization."
+        }
+      ],
+      "status": "done",
+      "verdict": "deviate",
+      "code": "DV-EXT",
+      "rationale": "ベンダ提供のコードで、保守契約により変更できない",
+      "alternative": "提供元に報告し、初期化の結果を結合試験で確認する",
+      "auto_applied": false,
+      "previous_decision": null,
+      "member_count": 2
+    },
+    {
+      "cluster_id": "6a3332ffa622",
+      "fingerprint": "6a3332ffa622",
+      "external": false,
+      "rule_id": "A5-3-2",
+      "tool": "Helix QAC",
+      "uniformity": "individual",
+      "uniformity_source": "heuristic",
+      "representative": {
+        "file": "src/app.cpp",
+        "line": "14",
+        "function": "App::Tick",
+        "severity": "",
+        "message": "Possible dereference of null pointer 'motor'.",
+        "code": "motor->Run();"
+      },
+      "members": [
+        {
+          "row": 4,
+          "id": "",
+          "file": "src/app.cpp",
+          "line": "14",
+          "message": "Possible dereference of null pointer 'motor'.",
+          "verdict": "false_positive",
+          "code": "FP-PATH",
+          "rationale": "直前の nullptr の確認で抜けるため、この行に来るときは非ヌル。ツールが早期 return をまたいで追えていない（FP-PATH）",
+          "alternative": null
+        },
+        {
+          "row": 8,
+          "id": "",
+          "file": "src/app.cpp",
+          "line": "20",
+          "message": "Possible dereference of null pointer 'motor'.",
+          "verdict": "fix",
+          "code": null,
+          "rationale": "FindMotor が nullptr を返すときの確認を、呼び出しの直後に足す",
+          "alternative": null
+        }
+      ],
+      "status": "done",
+      "verdict": null,
+      "code": null,
+      "rationale": null,
+      "alternative": null,
+      "auto_applied": false,
+      "previous_decision": null,
+      "member_count": 2
+    },
+    {
+      "cluster_id": "f9e9964fb290",
+      "fingerprint": "f9e9964fb290",
+      "external": false,
+      "rule_id": "A5-2-4",
+      "tool": "Helix QAC",
+      "uniformity": "uniform",
+      "uniformity_source": "heuristic",
+      "representative": {
+        "file": "src/gpio.cpp",
+        "line": "8",
+        "function": "GpioInit",
+        "severity": "",
+        "message": "reinterpret_cast shall not be used.",
+        "code": "volatile std::uint32_t* const moder = reinterpret_cast<volatile std::uint32_t*>(0x40020000U);"
+      },
+      "members": [
+        {
+          "row": 5,
+          "id": "",
+          "file": "src/gpio.cpp",
+          "line": "8",
+          "message": "reinterpret_cast shall not be used."
+        },
+        {
+          "row": 11,
+          "id": "",
+          "file": "src/gpio.cpp",
+          "line": "9",
+          "message": "reinterpret_cast shall not be used."
+        }
+      ],
+      "status": "done",
+      "verdict": "deviate",
+      "code": "DV-HW",
+      "rationale": "レジスタの番地が整数で与えられるため、規約に沿った型だけでは書けない",
+      "alternative": "番地の定義を1つのファイルに集め、レビューで番地を確認する",
+      "auto_applied": false,
+      "previous_decision": null,
+      "member_count": 2
+    },
+    {
+      "cluster_id": "92707ed8d71e",
+      "fingerprint": "92707ed8d71e",
+      "external": false,
+      "rule_id": "A5-2-4",
+      "tool": "Helix QAC",
+      "uniformity": "uniform",
+      "uniformity_source": "heuristic",
+      "representative": {
+        "file": "src/can.cpp",
+        "line": "14",
+        "function": "ReadRpm",
+        "severity": "",
+        "message": "reinterpret_cast shall not be used.",
+        "code": "const RpmFrame* const frame = reinterpret_cast<const RpmFrame*>(rx);"
+      },
+      "members": [
+        {
+          "row": 9,
+          "id": "",
+          "file": "src/can.cpp",
+          "line": "14",
+          "message": "reinterpret_cast shall not be used."
+        }
+      ],
+      "status": "done",
+      "verdict": "fix",
+      "code": null,
+      "rationale": "受信バッファからは2バイトずつ組み立てて取り出す形に書き換える",
+      "alternative": null,
+      "auto_applied": false,
+      "previous_decision": null,
+      "member_count": 1
+    }
+  ]
+}

@@ -1,14 +1,16 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""トリアージ結果に未判定と根拠欠落が残っていないかを検査する。
+"""トリアージ結果に、未判定・根拠の欠落・落ちた指摘が残っていないかを検査する。
 
-T5（完了判定）のゲートとして実行する。
+T3（トリアージ）の完了条件として実行する。write_forms.py も、書く前に同じ検査を通す。
 
-    python check_triage.py work/clusters.json
+    python check_triage.py work/clusters.json [--findings work/findings.json]
+
+--findings を省くと、clusters.json に記録された元のファイルか、同じフォルダの findings.json を使う。
 
 終了コード:
-    0  合格。未判定と根拠欠落がない
-    1  未判定または根拠欠落がある
+    0  合格。全指摘に判定と根拠がある
+    1  未判定・根拠の欠落・クラスタから落ちた指摘がある
     2  引数の指定ミス、ファイルが無い
 
 判定値と必須項目の意味は references/triage-criteria.md を参照。
@@ -16,6 +18,7 @@ T5（完了判定）のゲートとして実行する。
 """
 
 import argparse
+import collections
 import json
 import os
 import sys
@@ -49,8 +52,26 @@ def is_blank(value):
     return not value or str(value).strip().lower() in EMPTY
 
 
-def check_verdict(rep, where, verdict, code, rationale, alternative):
+def rows_text(rows, limit=20):
+    rows = sorted(rows, key=lambda r: r or 0)
+    return ", ".join(str(r) for r in rows[:limit]) + (" ほか %d 行" % (len(rows) - limit) if len(rows) > limit else "")
+
+
+def load(path):
+    if not os.path.isfile(path):
+        print("ERROR  見つからない: %s" % path, file=sys.stderr)
+        sys.exit(2)
+    try:
+        with open(path, "r", encoding="utf-8-sig") as f:
+            return json.load(f)
+    except (OSError, ValueError) as e:
+        print("ERROR  読めない: %s (%s)" % (path, e), file=sys.stderr)
+        sys.exit(2)
+
+
+def check_verdict(rep, where, judgment):
     """1件分の判定を検査する。クラスタ単位でもメンバー単位でも同じ規則を当てる。"""
+    verdict, code, rationale, alternative = (judgment.get(k) for k in ("verdict", "code", "rationale", "alternative"))
     if is_blank(verdict):
         rep.error(where, "未判定。verdict が空")
         return None
@@ -82,75 +103,76 @@ def check_verdict(rep, where, verdict, code, rationale, alternative):
                              "代替措置のない逸脱はリスクを放置しているのと同じ")
     elif c:
         rep.warn(where, "%s に分類コード '%s' が付いている。fix / deferred では使わない" % (v, c))
-
     return v
 
 
-def check(path, rep):
-    counts = dict((v, 0) for v in VERDICTS)
-    deferred = []
+def check_coverage(rep, path, data, clusters, findings_path):
+    """findings.json の全部の行が、ちょうど1つのクラスタに入っているかを確かめる。"""
+    beside = os.path.join(os.path.dirname(os.path.abspath(path)), "findings.json")
+    source = findings_path or next((p for p in (data.get("source") or "", beside) if os.path.isfile(p)), None)
+    if not source:
+        rep.error(path, "元の findings.json が見つからず、落ちた指摘が無いことを確かめられない。--findings で指定すること")
+        return
+    findings = load(source)
+    want = collections.Counter(f.get("row") for f in findings.get("findings") or [])
+    have = collections.Counter(m.get("row") for c in clusters for m in c.get("members") or [])
+    if want - have:
+        rep.error(path, "どのクラスタにも入っていない指摘がある: 申請書の %s 行目" % rows_text((want - have).elements()))
+    if have - want:
+        rep.error(path, "2つのクラスタに入っているか、%s に無い指摘がある: 申請書の %s 行目"
+                  % (os.path.basename(source), rows_text((have - want).elements())))
+    skipped = findings.get("skipped_rows") or []
+    if skipped:
+        rep.warn(source, "必須列が空のため T1 で取り込まなかった行がある: 申請書の %s 行目。判定は書かれない"
+                 % rows_text(s.get("row") for s in skipped))
 
-    if not os.path.isfile(path):
-        print("ERROR  見つからない: %s" % path, file=sys.stderr)
-        sys.exit(2)
-    try:
-        with open(path, "r", encoding="utf-8") as f:
-            data = json.load(f)
-    except (OSError, ValueError) as e:
-        print("ERROR  読めない: %s (%s)" % (path, e), file=sys.stderr)
-        sys.exit(2)
 
+def check(path, rep, findings_path=None):
+    """検査して (verdict 別の件数, 分類コード別, 逸脱のルール別, deferred の一覧, 指摘の総数) を返す。"""
+    counts, codes, deviated, deferred = collections.Counter(), collections.Counter(), collections.Counter(), []
+    data = load(path)
     clusters = data.get("clusters") or []
     if not clusters:
         rep.error(path, "クラスタが0件。T2 の出力を確認すること")
-        return counts, deferred, 0
+        return counts, codes, deviated, deferred, 0
+    check_coverage(rep, path, data, clusters, findings_path)
 
-    total_members = 0
     for c in clusters:
-        cid = c.get("cluster_id") or c.get("fingerprint") or "?"
-        where = "%s [%s]" % (cid, c.get("rule_id") or "-")
+        rule = c.get("rule_id") or "-"
+        where = "%s [%s]" % (c.get("cluster_id") or c.get("fingerprint") or "?", rule)
         members = c.get("members") or []
-        total_members += len(members)
-
         if c.get("status") != "done":
-            rep.error(where, "status が '%s' のまま。T3 で判定してから完了にすること"
-                      % (c.get("status") or "未設定"))
-
-        if c.get("uniformity") == "unknown":
-            rep.error(where, "uniformity が unknown のまま。"
-                             "T3 で uniform か individual かを決めること")
+            rep.error(where, "status が '%s' のまま。T3 で判定してから done にすること" % (c.get("status") or "未設定"))
+        if c.get("uniformity") not in ("uniform", "individual"):
+            rep.error(where, "uniformity が '%s' のまま。T3 で uniform か individual かを決めること"
+                      % (c.get("uniformity") or "未設定"))
 
         if c.get("uniformity") == "individual":
-            # メンバーごとに判定が要る。
-            if not members:
-                rep.error(where, "individual だがメンバーが無い")
-            for m in members:
-                mwhere = "%s / 行%s" % (where, m.get("row"))
-                v = check_verdict(rep, mwhere, m.get("verdict"), m.get("code"),
-                                  m.get("rationale"), m.get("alternative"))
-                if v:
-                    counts[v] += 1
-                    if v == "deferred":
-                        deferred.append((mwhere, m.get("rationale") or ""))
+            units = [("%s / %s 行目" % (where, m.get("row")), m, 1) for m in members]
         else:
-            v = check_verdict(rep, where, c.get("verdict"), c.get("code"),
-                              c.get("rationale"), c.get("alternative"))
-            if v:
-                n = max(len(members), 1)
-                counts[v] += n
-                if v == "deferred":
-                    deferred.append(("%s（%d 件）" % (where, n), c.get("rationale") or ""))
-
-    return counts, deferred, total_members
+            units = [(where, c, len(members))]
+        for unit, judgment, n in units:
+            v = check_verdict(rep, unit, judgment)
+            if not v:
+                continue
+            counts[v] += n
+            if v in ("deviate", "false_positive"):
+                codes[str(judgment.get("code") or "コード無し").strip().upper()] += n
+            if v == "deviate":
+                deviated[rule] += n
+            if v == "deferred":
+                deferred.append(("%s（%d 件）" % (unit, n), judgment.get("rationale") or ""))
+    return counts, codes, deviated, deferred, sum(len(c.get("members") or []) for c in clusters)
 
 
 def main(argv):
-    ap = argparse.ArgumentParser(description="トリアージ結果の未判定・根拠欠落の検査")
+    ap = argparse.ArgumentParser(description="トリアージ結果の未判定・根拠欠落・落ちた指摘の検査")
     ap.add_argument("clusters", help="work/clusters.json")
+    ap.add_argument("--findings", metavar="JSON", help="元の指摘一覧（既定: clusters.json に記録されたもの）")
     args = ap.parse_args(argv)
 
     rep = Report()
-    counts, deferred, total = check(args.clusters, rep)
+    counts, codes, deviated, deferred, total = check(args.clusters, rep, args.findings)
 
     for where, msg in rep.errors:
         print("ERROR  %s: %s" % (where, msg))
@@ -158,10 +180,12 @@ def main(argv):
         print("WARN   %s: %s" % (where, msg))
 
     print()
-    judged = sum(counts.values())
-    print("指摘 %d 件中 %d 件に判定あり" % (total, judged))
-    print("  fix %d / deviate %d / false_positive %d / deferred %d"
-          % (counts["fix"], counts["deviate"], counts["false_positive"], counts["deferred"]))
+    print("指摘 %d 件中 %d 件に判定あり" % (total, sum(counts.values())))
+    print("  " + " / ".join("%s %d" % (v, counts[v]) for v in VERDICTS))
+    if codes:
+        print("  分類コード別: " + " / ".join("%s %d" % kv for kv in codes.most_common()))
+    if deviated:
+        print("  逸脱のルール別: " + " / ".join("%s %d" % kv for kv in deviated.most_common()))
 
     if deferred:
         print()
@@ -174,7 +198,7 @@ def main(argv):
     if rep.errors:
         print("不合格。未判定を残したまま完了として報告しないこと。")
         return 1
-    print("合格。未判定と根拠欠落はない。")
+    print("合格。全指摘に判定と根拠がある。")
     return 0
 
 

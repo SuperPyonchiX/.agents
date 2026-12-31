@@ -1,53 +1,37 @@
 {
-  "_comment": "T0 で作る。work/triage-scope.json として保存する。< > のプレースホルダをすべて実値に置き換えること。",
+  "_comment": "T0 で作る。work/triage-scope.json として保存する。<…> をすべて実際の値に置き換えること（残っていると cluster_findings.py が止まる）。",
 
-  "project": "MotorCtrl",
-  "standard": "AUTOSAR C++14",
-  "_standard": "適用する規約。AUTOSAR C++14 / MISRA C++ 2008 / MISRA C++ 2023 など。逸脱の判断基準になる",
+  "project": "<プロジェクト名>",
+  "standard": "<適用する規約。AUTOSAR C++14 / MISRA C++ 2008 / MISRA C++ 2023 など>",
 
   "tools": [
-    { "name": "Helix QAC", "version": "2024.2" },
-    { "name": "CodeSonar", "version": "8.1" }
+    { "name": "<ツール名。申請書のツール列の表記に合わせる>", "version": "<版>" }
   ],
   "_tools": [
-    "指摘の出所。source に tool 列が無い場合、ここが1件だけならそれを補って使う",
-    "version は判定DBの再適用の妥当性を判断するのに使う。バージョンが上がったら再適用を見直す"
+    "指摘の出所。ツールの列が無い申請書では、ここが1件だけならそれを補って使う",
+    "version は判定DBに残し、版が変わった判定を再適用するときに知らせるのに使う"
   ],
 
-  "source_root": "src",
-  "_source_root": "指摘の file 列がこのディレクトリからの相対パスであるとみなす。T3 でソースを読むときに使う",
+  "source_root": "<申請書のファイル名の列の起点になるフォルダ>",
+  "_source_root": "T3 でソースを読むときに使う",
 
-  "decisions_db": "../.static-analysis-decisions/decisions.json",
+  "decisions_db": "<判定DBの置き場所。例 ../.static-analysis-decisions/decisions.json>",
   "_decisions_db": [
-    "判定DBの場所。過去の判定をフィンガープリントで保持する、このスキル最大の資産",
-    "work/ の外、プロジェクトで永続化される場所に置くこと。work/ に置くと毎回消えて蓄積しない",
+    "過去の判定をフィンガープリントで保持する。work/ の外の、プロジェクトで残る場所に置く",
     "初回は存在しなくてよい。cluster_findings.py --save-decisions が作る"
   ],
 
   "policy": {
-    "exceptions": "forbidden",
-    "dynamic_memory": "init_only",
-    "virtual_rtti": "allowed"
+    "exceptions": "<forbidden / allowed>",
+    "dynamic_memory": "<forbidden / init_only / allowed>",
+    "virtual_rtti": "<forbidden / allowed>"
   },
-  "_policy": [
-    "exceptions:     forbidden | allowed | unknown   例外を使ってよいか",
-    "dynamic_memory: forbidden | init_only | allowed | unknown   動的メモリ確保を使ってよいか",
-    "virtual_rtti:   forbidden | allowed | unknown   仮想関数・RTTI を使ってよいか",
-    "標準ライブラリや動的メモリに関する指摘の判定（fix か deviate か）がここで決まる",
-    "unknown のまま T3 に進まない。読み取れなければユーザーに確認する"
-  ],
+  "_policy": "例外・動的メモリ・仮想関数と RTTI を使ってよいか。標準ライブラリや動的メモリの指摘を fix にするか deviate にするかがここで決まる",
 
   "external_paths": [
-    "src/vendor/",
-    "src/generated/"
+    "<変更できない外部提供コード・自動生成コードのフォルダ。例 src/vendor/。無ければこの行を消して空にする>"
   ],
-  "_external_paths": [
-    "変更できない外部提供コード・自動生成コードのパス接頭辞",
-    "ここに該当する指摘は DV-EXT の逸脱候補になる。空配列でもよい",
-    "同一クラスタが external と自社コードにまたがる場合、判定が割れるのでクラスタを分けること"
-  ],
+  "_external_paths": "この下の指摘は別のクラスタに分かれ、DV-EXT の逸脱候補になる",
 
-  "notes": [
-    "<T0 で読み取れなかった点、ユーザーに確認した点をここに残す>"
-  ]
+  "notes": []
 }

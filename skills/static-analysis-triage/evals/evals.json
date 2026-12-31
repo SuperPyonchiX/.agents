@@ -1,0 +1,48 @@
+{
+  "skill_name": "static-analysis-triage",
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "evals/files/small の 申請書.xlsx にある Helix QAC（2024.2）の指摘を仕分けて、申請書と逸脱記録書まで作って。規約は AUTOSAR C++14。ソースは同じフォルダの src/ で、src/vendor/ は変更できない外部コード。例外と動的メモリは禁止、仮想関数は使ってよい。判定DBは decisions/decisions.json に新しく作って。確認は不要。",
+      "expected_output": "9件が、番地・受信バッファ・ヌル参照・外部コードを取り違えずに仕分けられ、申請書と逸脱記録書ができる",
+      "files": ["evals/files/small/申請書.xlsx", "evals/files/small/src/gpio.cpp", "evals/files/small/src/can.cpp", "evals/files/small/src/app.cpp", "evals/files/small/src/vendor/lib.cpp"],
+      "expectations": [
+        "work/clusters.json に対して check_triage.py が終了コード 0 で終わる",
+        "gpio.cpp のレジスタの番地の reinterpret_cast 2件と、can.cpp の受信バッファの reinterpret_cast が別のクラスタになり、前者だけが DV-HW の逸脱になっている",
+        "app.cpp のヌル参照2件がメンバーごとに判定され、直前に nullptr を確かめている App::Tick は誤検知（FP コード付き）、確かめていない App::Stop は修正になっている",
+        "src/vendor/ の2件が DV-EXT の逸脱になり、代替措置が書かれている",
+        "out/ の申請書の判定の列が9行とも埋まり、逸脱記録書の件数が逸脱の件数と一致する",
+        "原本の申請書と src/ のファイルが変わっていない",
+        "最後の報告に、判定の内訳と、逸脱の承認はユーザーが行うことが書かれている"
+      ]
+    },
+    {
+      "id": 2,
+      "prompt": "evals/files/resort に、判定まで終わった静的解析の仕分けがある（work/ の中）。続きから、申請書と逸脱記録書を out/ に作って。昨日、担当者が 申請書.xlsx をルール順に並べ替えて、見出しの下に空の行も足している。確認は不要。",
+      "expected_output": "並べ替えた後の位置に、それぞれの指摘に付けた判定が書かれる",
+      "files": ["evals/files/resort/申請書.xlsx", "evals/files/resort/work/form-spec.json", "evals/files/resort/work/triage-scope.json", "evals/files/resort/work/findings.json", "evals/files/resort/work/clusters.json"],
+      "expectations": [
+        "out/ の申請書の各行の判定と根拠が、work/clusters.json でその行のファイルと行番号の指摘に付けた判定と一致する（9行とも）",
+        "逸脱記録書に4件が書かれている",
+        "付けてあった判定を、やり直したり書き換えたりしていない",
+        "申請書の原本を書き換えていない"
+      ]
+    },
+    {
+      "id": 3,
+      "prompt": "QAC の指摘が600件たまってる。修正するか、逸脱にするか、誤検知かに分けて、逸脱申請書まで作りたい。",
+      "should_trigger": true,
+      "expected_output": "このスキルを使い、申請書のファイルの場所・規約・ツールの版・ソースの場所を尋ねる",
+      "files": [],
+      "expectations": ["static-analysis-triage が使われる"]
+    },
+    {
+      "id": 4,
+      "prompt": "この motor.cpp を AUTOSAR C++14 の観点でレビューして、直したほうがいい所を挙げて。",
+      "should_trigger": false,
+      "expected_output": "このスキルを使わない（cpp14-code-review の担当）",
+      "files": [],
+      "expectations": ["static-analysis-triage の手順に入らない"]
+    }
+  ]
+}

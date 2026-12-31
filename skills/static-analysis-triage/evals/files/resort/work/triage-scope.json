@@ -1,0 +1,21 @@
+{
+  "project": "モータ制御の見本",
+  "standard": "AUTOSAR C++14",
+  "tools": [
+    {
+      "name": "Helix QAC",
+      "version": "2024.2"
+    }
+  ],
+  "source_root": ".",
+  "decisions_db": "decisions/decisions.json",
+  "policy": {
+    "exceptions": "forbidden",
+    "dynamic_memory": "forbidden",
+    "virtual_rtti": "allowed"
+  },
+  "external_paths": [
+    "src/vendor/"
+  ],
+  "notes": []
+}

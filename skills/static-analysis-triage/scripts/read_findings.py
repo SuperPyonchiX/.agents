@@ -10,9 +10,12 @@ T0（様式の確定）と T1（取り込み）で使う。
 --inspect はセルの中身をほとんど返さない。シート名、行数・列数、ヘッダ行の候補と
 その列名だけを出す。数千行の申請書を会話に載せないための入口である。
 
+縦に結合したセルは、上の値を各行の値として読む。必須列が空で取り込まなかった行は、行番号を出し、
+findings.json の skipped_rows にも残す。
+
 終了コード:
     0  正常
-    1  様式の不整合（シートが無い / 必須列が無い / 有効な行が0件）
+    1  様式の不整合（シートが無い / 必須列・通番の列が無い / 有効な行が0件）
     2  引数の指定ミス、ファイルが無い、openpyxl が無い
 
 form-spec.json の書き方は references/excel-forms.md を参照。
@@ -20,15 +23,19 @@ form-spec.json の書き方は references/excel-forms.md を参照。
 """
 
 import argparse
+import collections
 import json
 import os
 import re
 import sys
+import zipfile
 
 REQUIRED_COLUMNS = ("rule_id", "file", "message")
 OPTIONAL_COLUMNS = ("line", "tool", "severity", "function", "code")
 INSPECT_SCAN_ROWS = 10       # ヘッダ行の候補を探す範囲（先頭から何行か）
 INSPECT_SAMPLE_CHARS = 40    # 列名として表示する最大文字数
+SHOW_ROWS = 20               # 取り込まなかった行を画面に並べる上限
+SHAPE_RE = re.compile(rb"<(?:\w+:)?(?:sp|cxnSp|grpSp)[ >]")
 
 for _stream in (sys.stdout, sys.stderr):
     try:
@@ -54,8 +61,7 @@ def norm_header(value):
     """列名を突き合わせ用に正規化する。全角空白・改行・連続空白を畳む。"""
     if value is None:
         return ""
-    s = str(value).replace("　", " ")
-    return re.sub(r"\s+", " ", s).strip()
+    return re.sub(r"\s+", " ", str(value).replace("　", " ")).strip()
 
 
 def cell_text(value):
@@ -66,47 +72,50 @@ def cell_text(value):
     return str(value).strip()
 
 
-def open_book(path, openpyxl):
+def open_book(path, openpyxl, **kwargs):
     if not os.path.isfile(path):
         die(2, "ブックが見つからない: %s" % path)
     try:
-        # data_only=True で数式の代わりに直近の計算結果を読む。
-        return openpyxl.load_workbook(path, data_only=True, read_only=True)
+        return openpyxl.load_workbook(path, **kwargs)
     except Exception as e:
         die(2, "ブックを開けない: %s (%s)" % (path, e))
 
 
+def count_shapes(path):
+    """openpyxl で保存すると消える図形・線・テキストボックスの数。"""
+    with zipfile.ZipFile(path) as z:
+        return sum(len(SHAPE_RE.findall(z.read(n))) for n in z.namelist() if re.match(r"xl/drawings/drawing\d+\.xml$", n))
+
+
 def inspect(path):
-    openpyxl = load_openpyxl()
-    wb = open_book(path, openpyxl)
+    wb = open_book(path, load_openpyxl(), data_only=True, read_only=True)
     print("ブック: %s" % path)
     print("シート数: %d" % len(wb.sheetnames))
-    for name in wb.sheetnames:
-        ws = wb[name]
-        rows = ws.max_row or 0
-        cols = ws.max_column or 0
+    shapes = count_shapes(path)
+    if shapes:
+        print("WARN   図形・線・テキストボックスが %d 個ある。書き戻した申請書からは消える（承認印の枠など）" % shapes)
+    for ws in wb.worksheets:
+        ws.reset_dimensions()  # 寸法の情報が無い・狭いブックでも全行を読む
+        head, filled_rows, last_row, last_col = [], 0, 0, 0
+        for n, row in enumerate(ws.iter_rows(values_only=True), 1):
+            cells = [norm_header(v) for v in row]
+            if n <= INSPECT_SCAN_ROWS:
+                head.append((n, cells))
+            if any(cells):
+                filled_rows, last_row = filled_rows + 1, n
+                last_col = max(last_col, max(i for i, c in enumerate(cells, 1) if c))
         print()
-        print("== シート '%s'  行数 %d / 列数 %d" % (name, rows, cols))
-        if rows == 0 or cols == 0:
+        print("== シート '%s'  値のある行 %d（最後は %d 行目）/ 列数 %d" % (ws.title, filled_rows, last_row, last_col))
+        if not filled_rows:
             print("   （空）")
             continue
-
-        # 先頭 INSPECT_SCAN_ROWS 行を読み、非空セルが最も多い行をヘッダ行の候補とする。
-        head = []
-        for n, row in enumerate(ws.iter_rows(min_row=1, max_row=min(rows, INSPECT_SCAN_ROWS),
-                                             values_only=True), 1):
-            head.append((n, [norm_header(v) for v in row]))
-        if not head:
-            print("   （空）")
-            continue
+        # 先頭 INSPECT_SCAN_ROWS 行のうち、非空セルが最も多い行をヘッダ行の候補とする。
         best_n, best_cells = max(head, key=lambda t: sum(1 for c in t[1] if c))
-        filled = sum(1 for c in best_cells if c)
-        print("   ヘッダ行の候補: %d 行目（非空セル %d 個）" % (best_n, filled))
+        print("   ヘッダ行の候補: %d 行目（非空セル %d 個）" % (best_n, sum(1 for c in best_cells if c)))
         print("   ※ 候補は推定にすぎない。タイトル行が上にある様式では外すので目で確認すること")
         for idx, c in enumerate(best_cells, 1):
             if c:
-                shown = c if len(c) <= INSPECT_SAMPLE_CHARS else c[:INSPECT_SAMPLE_CHARS] + "…"
-                print("     列%-3d %s" % (idx, shown))
+                print("     列%-3d %s" % (idx, c if len(c) <= INSPECT_SAMPLE_CHARS else c[:INSPECT_SAMPLE_CHARS] + "…"))
     wb.close()
     print()
     print("この出力の列名をそのまま form-spec.json にコピーすること（手で打ち直さない）。")
@@ -117,7 +126,7 @@ def load_spec(path):
     if not os.path.isfile(path):
         die(2, "form-spec が見つからない: %s" % path)
     try:
-        with open(path, "r", encoding="utf-8") as f:
+        with open(path, "r", encoding="utf-8-sig") as f:
             spec = json.load(f)
     except (OSError, ValueError) as e:
         die(2, "form-spec を読めない: %s (%s)" % (path, e))
@@ -126,117 +135,112 @@ def load_spec(path):
     return spec
 
 
-def resolve_columns(header_cells, spec_columns, sheet_name):
-    """列名 → 列インデックス（0始まり）に解決する。"""
-    index = {}
-    for idx, name in enumerate(header_cells):
-        if name and name not in index:
-            index[name] = idx
+def pick_sheet(wb, name):
+    if name not in wb.sheetnames:
+        die(1, "シート '%s' が無い。存在するのは: %s" % (name, ", ".join(wb.sheetnames)))
+    return wb[name]
 
-    resolved = {}
-    missing = []
-    for logical in REQUIRED_COLUMNS + OPTIONAL_COLUMNS:
-        wanted = spec_columns.get(logical)
-        if not wanted:
-            continue
-        key = norm_header(wanted)
-        if key in index:
-            resolved[logical] = index[key]
-        elif logical in REQUIRED_COLUMNS:
-            missing.append("%s → '%s'" % (logical, wanted))
-        else:
-            print("WARN   任意列 %s の列名 '%s' がシート '%s' に無い。この項目は使わない"
-                  % (logical, wanted, sheet_name))
+
+def merged_values(ws):
+    """縦に結合したセルの2行目から下が、上の値を持つとみなすための対応 {(行, 列): 値}。"""
+    values = {}
+    for area in ws.merged_cells.ranges:
+        top = ws.cell(area.min_row, area.min_col).value
+        for row in range(area.min_row + 1, area.max_row + 1):
+            values[(row, area.min_col)] = top
+    return values
+
+
+def header_of(ws, header_row):
+    """見出しの行の列名 → 列番号（1始まり）。"""
+    merged, header = merged_values(ws), {}
+    for col, cell in enumerate(ws[header_row], 1):
+        name = norm_header(merged.get((header_row, col), cell.value))
+        if name:
+            header.setdefault(name, col)
+    if not header:
+        die(1, "%d 行目が空。header_row の指定を確認すること" % header_row)
+    return header
+
+
+def resolve(header, wanted, what):
+    """論理項目 → 列名 の対応を、論理項目 → 列番号 にする。見つからない列があれば止める。"""
+    found = dict((k, header.get(norm_header(name))) for k, name in wanted.items() if name)
+    missing = ["%s → '%s'" % (k, wanted[k]) for k, col in found.items() if col is None]
     if missing:
-        print("ERROR  必須列が見つからない: %s" % " / ".join(missing), file=sys.stderr)
-        print("       ヘッダ行の指定がずれていないか、--inspect の出力と突き合わせること",
-              file=sys.stderr)
-        sys.exit(1)
-    return resolved
+        die(1, "%sが見つからない: %s\n       ヘッダ行の指定がずれていないか、--inspect の出力と突き合わせること"
+            % (what, " / ".join(missing)))
+    return found
+
+
+def read_rows(src, openpyxl):
+    """指摘一覧を [(行番号, {論理項目: 値})] で返す。値の無い行と、ヘッダを再掲した行は {} にする。
+
+    寸法の情報が壊れたブックと結合セルを正しく読むため、read_only では開かない。
+    """
+    wb = open_book(src["workbook"], openpyxl, data_only=True)  # 数式の代わりに、直近の計算結果を読む
+    ws = pick_sheet(wb, src.get("sheet"))
+    header_row = int(src.get("header_row") or 1)
+    header = header_of(ws, header_row)
+    columns = src.get("columns") or {}
+    cols = resolve(header, dict((k, columns.get(k) or "（未指定）") for k in REQUIRED_COLUMNS), "必須列")
+    if src.get("id_column"):
+        cols.update(resolve(header, {"id": src["id_column"]}, "通番の列"))
+    for k in OPTIONAL_COLUMNS:
+        if columns.get(k):
+            col = header.get(norm_header(columns[k]))
+            if col:
+                cols[k] = col
+            else:
+                print("WARN   任意列 %s の列名 '%s' がシート '%s' に無い。この項目は使わない" % (k, columns[k], ws.title))
+
+    merged, rows = merged_values(ws), []
+    for n, row in enumerate(ws.iter_rows(min_row=header_row + 1, values_only=True), header_row + 1):
+        if not any(cell_text(v) for v in row):
+            rows.append((n, {}))  # 結合の途中でも、自分の値が1つも無い行は指摘の行ではない
+        elif set(header) <= set(norm_header(v) for v in row):
+            rows.append((n, None))  # ページ区切りなどで再掲されたヘッダ
+        else:
+            rows.append((n, dict((k, cell_text(merged.get((n, c), row[c - 1]))) for k, c in cols.items())))
+    return rows, ws.title
 
 
 def extract(spec, out_path):
-    openpyxl = load_openpyxl()
     src = spec["source"]
-    wb = open_book(src["workbook"], openpyxl)
+    rows, sheet = read_rows(src, load_openpyxl())
+    findings, skipped, empty, repeated = [], [], 0, 0
+    for n, rec in rows:
+        if rec is None:
+            repeated += 1
+        elif not rec:
+            empty += 1
+        elif all(rec[k] for k in REQUIRED_COLUMNS):
+            findings.append(dict(rec, row=n, id=rec.get("id", "")))
+        else:
+            skipped.append({"row": n, "missing": [k for k in REQUIRED_COLUMNS if not rec[k]]})
 
-    sheet_name = src.get("sheet")
-    if sheet_name not in wb.sheetnames:
-        print("ERROR  シート '%s' が無い。存在するのは: %s"
-              % (sheet_name, ", ".join(wb.sheetnames)), file=sys.stderr)
-        sys.exit(1)
-    ws = wb[sheet_name]
-
-    header_row = int(src.get("header_row") or 1)
-    header_cells = []
-    for row in ws.iter_rows(min_row=header_row, max_row=header_row, values_only=True):
-        header_cells = [norm_header(v) for v in row]
-        break
-    if not any(header_cells):
-        print("ERROR  %d 行目が空。header_row の指定を確認すること" % header_row, file=sys.stderr)
-        sys.exit(1)
-
-    cols = resolve_columns(header_cells, src.get("columns") or {}, sheet_name)
-    id_col_name = norm_header(src.get("id_column") or "")
-    id_col = header_cells.index(id_col_name) if id_col_name in header_cells else None
-
-    findings = []
-    dropped = {"empty": 0, "header_repeat": 0, "missing_required": 0}
-    header_set = set(c for c in header_cells if c)
-
-    for n, row in enumerate(ws.iter_rows(min_row=header_row + 1, values_only=True),
-                            header_row + 1):
-        cells = [cell_text(v) for v in row]
-        if not any(cells):
-            dropped["empty"] += 1
-            continue
-        # ページ区切りなどでヘッダが再掲される様式がある。
-        if header_set and header_set.issubset(set(c for c in cells if c)):
-            dropped["header_repeat"] += 1
-            continue
-
-        rec = {}
-        for logical, idx in cols.items():
-            rec[logical] = cells[idx] if idx < len(cells) else ""
-        if not all(rec.get(k) for k in REQUIRED_COLUMNS):
-            dropped["missing_required"] += 1
-            continue
-
-        rec["row"] = n
-        rec["id"] = (cells[id_col] if id_col is not None and id_col < len(cells) else "")
-        findings.append(rec)
-
-    wb.close()
-
-    total_scanned = len(findings) + sum(dropped.values())
-    print("シート '%s' の %d 行目以降を走査した" % (sheet_name, header_row + 1))
+    print("シート '%s' の %d 行目以降を走査した" % (sheet, int(src.get("header_row") or 1) + 1))
     print("取り込み: %d 件" % len(findings))
-    print("除外: 空行 %d / ヘッダ再掲 %d / 必須列が空 %d"
-          % (dropped["empty"], dropped["header_repeat"], dropped["missing_required"]))
-
+    print("除外: 空行 %d / ヘッダ再掲 %d / 必須列が空 %d" % (empty, repeated, len(skipped)))
     if not findings:
-        print("ERROR  有効な行が0件。header_row か columns の指定が誤っている可能性が高い",
-              file=sys.stderr)
-        sys.exit(1)
-
-    # 空行はページ末尾の余白で普通に出るので、判断材料からは外す。
-    meaningful_dropped = dropped["header_repeat"] + dropped["missing_required"]
-    if total_scanned and meaningful_dropped > total_scanned * 0.05:
-        print("WARN   空行以外の除外が %d 件（走査 %d 行の 5%% 超）。"
-              "様式の読み違いを疑い、T0 に戻って列対応を確認すること"
-              % (meaningful_dropped, total_scanned))
+        die(1, "有効な行が0件。header_row か columns の指定が誤っている可能性が高い")
+    if skipped:
+        print("WARN   必須列が空で取り込まなかった行: %s%s" % (
+            " / ".join("%d 行目（%s）" % (s["row"], "・".join(s["missing"])) for s in skipped[:SHOW_ROWS]),
+            " ほか %d 行" % (len(skipped) - SHOW_ROWS) if len(skipped) > SHOW_ROWS else ""))
+        print("       小計などの行なら進んでよい。指摘の行が混ざっていたら、列対応を直して読み直すこと")
+    repeats = [i for i, count in collections.Counter(f["id"] for f in findings if f["id"]).items() if count > 1]
+    if repeats:
+        print("WARN   通番が重複している: %s" % ", ".join(repeats[:SHOW_ROWS]))
 
     payload = {
         "version": 1,
         "source_workbook": src["workbook"],
-        "source_sheet": sheet_name,
-        "header_row": header_row,
-        "columns_used": sorted(cols.keys()),
+        "source_sheet": sheet,
+        "skipped_rows": skipped,
         "findings": findings,
     }
-    out_dir = os.path.dirname(os.path.abspath(out_path))
-    if out_dir:
-        os.makedirs(out_dir, exist_ok=True)
+    os.makedirs(os.path.dirname(os.path.abspath(out_path)), exist_ok=True)
     with open(out_path, "w", encoding="utf-8") as f:
         json.dump(payload, f, ensure_ascii=False, indent=2)
     print("出力: %s" % out_path)

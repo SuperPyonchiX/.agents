@@ -1,0 +1,48 @@
+{
+  "source": {
+    "workbook": "申請書.xlsx",
+    "sheet": "指摘一覧",
+    "header_row": 3,
+    "id_column": null,
+    "columns": {
+      "rule_id": "ルールID",
+      "file": "ファイル名",
+      "message": "指摘内容",
+      "line": "行番号",
+      "tool": null,
+      "severity": null,
+      "function": "関数名",
+      "code": "該当コード"
+    }
+  },
+  "application_form": {
+    "columns": {
+      "verdict": "判定",
+      "code": "分類コード",
+      "rationale": "根拠",
+      "alternative": "代替措置"
+    },
+    "verdict_labels": {
+      "fix": "修正",
+      "deviate": "逸脱",
+      "false_positive": "誤検知",
+      "deferred": "保留"
+    }
+  },
+  "deviation_record": {
+    "template": null,
+    "sheet": "逸脱記録",
+    "header_row": 1,
+    "start_row": 2,
+    "columns": {
+      "seq": "No.",
+      "rule_id": "逸脱ルール",
+      "file": "対象ファイル",
+      "line": "行番号",
+      "code": "逸脱理由区分",
+      "rationale": "逸脱理由",
+      "alternative": "代替措置",
+      "message": "指摘内容"
+    }
+  }
+}

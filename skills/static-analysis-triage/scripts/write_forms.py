@@ -5,14 +5,17 @@
 T4（成果物生成）で使う。
 
     python write_forms.py --clusters work/clusters.json --form-spec work/form-spec.json \
-        --out-dir out
+        --out-dir out [--overwrite]
 
-原本は絶対に書き換えない。--out-dir にコピーしてから書き、書き込み後に書式検算を行う。
-検算に失敗した場合は生成物を破棄して終了コード 1 を返す。
+原本は書き換えない。原本を読み込んで判定を足したものを --out-dir に別に保存し、保存した後に検算する。
+書く行は、今の申請書の中から通番・ルールID・ファイル・行番号・メッセージで探し直すので、T1 の後に
+並べ替えや行の挿入があってもよい。記入済みの欄に違う値を書くことになるときは、書かずに止まる。
+途中で止まったときは何も残さず、前回の生成物にも触れない。
 
 終了コード:
-    0  正常。書式検算も通過した
-    1  書き込み先の列が無い / 突き合わせ失敗 / 書式検算の失敗（生成物は破棄）
+    0  正常。検算も通過した
+    1  check_triage.py の検査に通らない / 申請書が T1 の後に変わって行が決まらない /
+       書き込み先の列が無い・指摘の列と重なる・記入済み / 検算の失敗
     2  引数の指定ミス、ファイルが無い、openpyxl が無い
 
 書式を壊さないための決まりは references/excel-forms.md を参照。
@@ -20,315 +23,186 @@ T4（成果物生成）で使う。
 """
 
 import argparse
-import json
 import os
-import re
-import shutil
 import sys
+import tempfile
 
-WS_RE = re.compile(r"\s+")
+import check_triage
+from read_findings import (cell_text, count_shapes, die, header_of, load_openpyxl, load_spec, norm_header, open_book,
+                           pick_sheet, read_rows, resolve)
 
-for _stream in (sys.stdout, sys.stderr):
-    try:
-        _stream.reconfigure(encoding="utf-8", errors="replace")
-    except (AttributeError, ValueError):
-        pass
-
-
-def die(code, msg):
-    print("ERROR  %s" % msg, file=sys.stderr)
-    sys.exit(code)
+JUDGMENT = ("verdict", "code", "rationale", "alternative")
+KEY = ("id", "rule_id", "file", "line", "message")
+RECORD_NAME = "逸脱記録書.xlsx"
 
 
-def load_openpyxl():
-    try:
-        import openpyxl
-    except ImportError:
-        die(2, "openpyxl が無い。pip install openpyxl を実行すること")
-    return openpyxl
+def judged_findings(clusters):
+    """クラスタの判定を1件ずつに開き、申請書の行の順に並べる。"""
+    items = []
+    for c in clusters:
+        for m in c.get("members") or []:
+            judgment = m if c.get("uniformity") == "individual" else c
+            item = dict((k, cell_text(m.get(k))) for k in KEY)
+            item.update((k, judgment.get(k) or "") for k in JUDGMENT)
+            item.update(rule_id=c.get("rule_id") or "", row=m.get("row"))
+            items.append(item)
+    return sorted(items, key=lambda i: i["row"])
 
 
-def load_json(path):
-    if not os.path.isfile(path):
-        die(2, "見つからない: %s" % path)
-    try:
-        with open(path, "r", encoding="utf-8") as f:
-            return json.load(f)
-    except (OSError, ValueError) as e:
-        die(2, "読めない: %s (%s)" % (path, e))
+def locate_rows(spec, items, openpyxl):
+    """今の申請書の中で、各判定を書く行を決める。中身がまったく同じ指摘は、並びの順で対応させる。"""
+    have, want = {}, {}
+    for n, rec in read_rows(spec["source"], openpyxl)[0]:
+        if rec and all(rec.get(k) for k in ("rule_id", "file", "message")):
+            have.setdefault(tuple(rec.get(k, "") for k in KEY), []).append(n)
+    for item in items:
+        want.setdefault(tuple(item[k] for k in KEY), []).append(item)
+    gone = [i for key, found in want.items() if len(have.get(key, [])) < len(found) for i in found]
+    added = [n for key, rows in have.items() if len(rows) > len(want.get(key, [])) for n in rows]
+    if gone or added:
+        lines = ["申請書が T1 の後に変わっていて、判定を書く行が決まらない。何も書いていない"]
+        lines += ["T1 の %s 行目が見つからない（通番 %s / %s / %s:%s）"
+                  % (i["row"], i["id"] or "なし", i["rule_id"], i["file"], i["line"]) for i in gone[:5]]
+        if len(gone) > 5:
+            lines.append("ほか %d 件" % (len(gone) - 5))
+        if added:
+            lines.append("判定の無い指摘の行がある: %s 行目" % check_triage.rows_text(added))
+        lines.append("T1 からやり直すこと。T2 が、同じ指摘の判定を引き継ぐ")
+        die(1, "\n       ".join(lines))
+    return dict((n, item) for key, found in want.items() for n, item in zip(have[key], found))
 
 
-def norm_header(value):
-    if value is None:
-        return ""
-    return WS_RE.sub(" ", str(value).replace("　", " ")).strip()
+def fill(ws, values, overwrite, hint):
+    """{(行, 列): 値} を書き、書いたセルを返す。記入済みの欄に違う値を書くことになるときは、書く前に止める。"""
+    corners = dict((cell, (area.min_row, area.min_col)) for area in ws.merged_cells.ranges for cell in area.cells)
+    plan = {}
+    for (row, col), value in sorted(values.items()):
+        corner = corners.get((row, col), (row, col))
+        if cell_text(plan.setdefault(corner, value)) != cell_text(value):
+            die(1, "シート '%s' の %d 行目は欄が縦に結合されていて、行ごとに違う値を書けない。"
+                   "結合を解いた申請書で T1 からやり直すこと" % (ws.title, row))
+    plan = dict((cell, value) for cell, value in plan.items() if cell_text(ws.cell(*cell).value) != cell_text(value))
+    filled = {}
+    for row, col in plan:
+        old = cell_text(ws.cell(row, col).value)
+        if old:
+            filled.setdefault((ws.cell(row, col).column_letter, old), []).append(row)
+    if filled and not overwrite:
+        lines = ["シート '%s' の書き込み先に、違う値が既に入っている。何も書いていない" % ws.title]
+        lines += ["%s 列に '%s': %s 行目" % (letter, old[:30], check_triage.rows_text(rows, 5))
+                  for (letter, old), rows in list(filled.items())[:10]]
+        die(1, "\n       ".join(lines + [hint]))
+    for (row, col), value in plan.items():
+        cell = ws.cell(row, col)
+        cell.value = None if value == "" else value
+        if isinstance(value, str) and value.startswith("="):
+            cell.data_type = "s"  # 「= default にする」のような根拠を数式にしない
+    return set(plan)
 
 
-def open_for_write(path, openpyxl):
-    """書き込み用に開く。data_only は使わない（数式が値に置き換わって壊れる）。"""
-    kwargs = {}
-    if path.lower().endswith(".xlsm"):
-        kwargs["keep_vba"] = True
-    try:
-        return openpyxl.load_workbook(path, **kwargs)
-    except Exception as e:
-        die(2, "ブックを開けない: %s (%s)" % (path, e))
+def plain(value):
+    """検算用に値を文字にする。配列数式などの入れ物は、読むたびに番地が変わるので中身で比べる。"""
+    return repr(sorted(vars(value).items())) if hasattr(value, "__dict__") else str(value)
 
 
 def snapshot(path, openpyxl):
-    """検算用のスナップショット。シート名、寸法、全セル値を取る。"""
-    wb = openpyxl.load_workbook(path, read_only=True)
-    snap = {}
-    for name in wb.sheetnames:
-        ws = wb[name]
-        cells = {}
-        for r, row in enumerate(ws.iter_rows(values_only=True), 1):
-            for c, v in enumerate(row, 1):
-                if v is not None:
-                    cells[(r, c)] = str(v)
-        snap[name] = {"dim": (ws.max_row or 0, ws.max_column or 0), "cells": cells}
+    wb = open_book(path, openpyxl, read_only=True)
+    sheets = {}
+    for ws in wb.worksheets:
+        ws.reset_dimensions()
+        sheets[ws.title] = dict(((r, c), plain(v)) for r, row in enumerate(ws.iter_rows(values_only=True), 1)
+                                for c, v in enumerate(row, 1) if v is not None)
     wb.close()
-    return snap
+    return sheets
 
 
-def verify(before, after, sheet, allowed):
-    """書き込み対象以外が変化していないことを確かめる。allowed は (行, 列) の集合。"""
-    problems = []
-    if set(before) != set(after):
-        problems.append("シート構成が変わった: %s → %s"
-                        % (sorted(before), sorted(after)))
-        return problems
-    for name in before:
-        b, a = before[name], after[name]
-        if b["dim"] != a["dim"]:
-            problems.append("シート '%s' の寸法が変わった: %s → %s" % (name, b["dim"], a["dim"]))
-        keys = set(b["cells"]) | set(a["cells"])
-        for key in keys:
-            if name == sheet and key in allowed:
-                continue
-            if b["cells"].get(key) != a["cells"].get(key):
-                problems.append("シート '%s' のセル %s が変化した: %r → %r"
-                                % (name, key, b["cells"].get(key), a["cells"].get(key)))
-                if len(problems) >= 10:
-                    problems.append("（以降は省略）")
-                    return problems
-    return problems
+def save_checked(wb, sheet, touched, base, path, openpyxl):
+    """保存し、書き込んだセルのほかに変わった所が無いことを確かめる。"""
+    wb.save(path)
+    before, after = snapshot(base, openpyxl), snapshot(path, openpyxl)
+    problems = [] if list(before) == list(after) else ["シートの構成が変わった: %s → %s" % (list(before), list(after))]
+    for name in set(before) & set(after):
+        for cell in sorted(set(before[name]) | set(after[name])):
+            old, new = before[name].get(cell), after[name].get(cell)
+            if old != new and not (name == sheet and cell in touched):
+                problems.append("シート '%s' の %d 行目 %d 列目が変わった: %r → %r" % ((name,) + cell + (old, new)))
+    if problems:
+        die(1, "\n       ".join(["検算に失敗した。生成物は残していない"] + problems[:10]
+                                + ["検算を無効化して押し通さないこと。form-spec.json の書き込み列を確認すること"]))
 
 
-def resolve_write_columns(ws, header_row, columns):
-    """書き込み先の列名 → 列番号（1始まり）。存在しない列があれば止める。"""
-    header = {}
-    for row in ws.iter_rows(min_row=header_row, max_row=header_row, values_only=True):
-        for idx, v in enumerate(row, 1):
-            name = norm_header(v)
-            if name and name not in header:
-                header[name] = idx
-        break
-    resolved, missing = {}, []
-    for logical, col_name in (columns or {}).items():
-        if not col_name:
-            continue
-        key = norm_header(col_name)
-        if key in header:
-            resolved[logical] = header[key]
-        else:
-            missing.append("%s → '%s'" % (logical, col_name))
-    if missing:
-        print("ERROR  書き込み先の列が見つからない: %s" % " / ".join(missing), file=sys.stderr)
-        print("       form-spec.json の application_form.columns を確認すること", file=sys.stderr)
-        sys.exit(1)
-    if not resolved:
+def write_application(spec, items, path, overwrite, openpyxl):
+    src, app = spec["source"], spec.get("application_form") or {}
+    rows = locate_rows(spec, items, openpyxl)
+    wb = open_book(src["workbook"], openpyxl, keep_vba=src["workbook"].lower().endswith(".xlsm"))
+    ws = pick_sheet(wb, src.get("sheet"))
+    header = header_of(ws, int(src.get("header_row") or 1))
+    cols = resolve(header, app.get("columns") or {}, "書き込み先の列（application_form.columns）")
+    if not cols:
         die(1, "書き込み先の列が1つも定義されていない")
-    return resolved
-
-
-def collect_decisions(clusters):
-    """行番号 → 判定 の対応を作る。逸脱の一覧も同時に集める。"""
-    by_row = {}
-    deviations = []
-
-    def put(member, cluster, verdict, code, rationale, alternative):
-        row = member.get("row")
-        if row is None:
-            return
-        d = {"verdict": verdict, "code": code or "",
-             "rationale": rationale or "", "alternative": alternative or ""}
-        by_row[int(row)] = d
-        if verdict == "deviate":
-            deviations.append({
-                "rule_id": cluster.get("rule_id", ""),
-                "file": member.get("file", ""),
-                "line": member.get("line", ""),
-                "message": (cluster.get("representative") or {}).get("message", ""),
-                "code": code or "",
-                "rationale": rationale or "",
-                "alternative": alternative or "",
-            })
-
-    for c in clusters:
-        members = c.get("members") or []
-        if c.get("uniformity") == "individual":
-            for m in members:
-                put(m, c, m.get("verdict"), m.get("code"),
-                    m.get("rationale"), m.get("alternative"))
-        else:
-            for m in members:
-                put(m, c, c.get("verdict"), c.get("code"),
-                    c.get("rationale"), c.get("alternative"))
-    return by_row, deviations
-
-
-def write_application(spec, by_row, out_dir, openpyxl):
-    src = spec["source"]
-    app = spec.get("application_form") or {}
-    original = src["workbook"]
-    if not os.path.isfile(original):
-        die(2, "申請書が見つからない: %s" % original)
-
-    os.makedirs(out_dir, exist_ok=True)
-    dest = os.path.join(out_dir, os.path.basename(original))
-    shutil.copy2(original, dest)
-
-    before = snapshot(original, openpyxl)
-    wb = open_for_write(dest, openpyxl)
-    sheet = src.get("sheet")
-    if sheet not in wb.sheetnames:
-        os.remove(dest)
-        die(1, "シート '%s' が無い" % sheet)
-    ws = wb[sheet]
-
-    header_row = int(src.get("header_row") or 1)
-    cols = resolve_write_columns(ws, header_row, app.get("columns"))
-
-    # 書き込み先が指摘データの列と重なっていないか確かめる。重なった場合、そのセルは
-    # 検算の対象外（書き込み対象なので当然変化する）になり、上書きを検出できない。
-    src_names = set()
-    for name in (src.get("columns") or {}).values():
-        if name:
-            src_names.add(norm_header(name))
-    if src.get("id_column"):
-        src_names.add(norm_header(src["id_column"]))
-    src_cols = resolve_write_columns(ws, header_row, dict(
-        ("src_%d" % i, n) for i, n in enumerate(sorted(src_names))))
-    overlap = sorted(set(cols.values()) & set(src_cols.values()))
+    # 重なっていると指摘が上書きされ、書き込み対象のセルなので検算でも見つからない。
+    source_cols = dict((header.get(norm_header(name)), name) for name in list((src.get("columns") or {}).values())
+                       + [src.get("id_column")] if name)
+    overlap = ["%s → '%s'" % (k, source_cols[c]) for k, c in cols.items() if c in source_cols]
     if overlap:
-        wb.close()
-        os.remove(dest)
-        inv = dict((v, k) for k, v in cols.items())
-        print("ERROR  書き込み先の列が指摘データの列と重なっている: %s"
-              % ", ".join("%d列目(%s)" % (c, inv.get(c, "?")) for c in overlap), file=sys.stderr)
-        print("       このまま書くと元の指摘が上書きされ、検算でも検出できない。"
-              "form-spec.json の application_form.columns を別の列に直すこと", file=sys.stderr)
-        sys.exit(1)
+        die(1, "書き込み先の列が指摘データの列と重なっている: %s\n       このまま書くと元の指摘が消える。"
+               "form-spec.json の application_form.columns を記入欄の列に直すこと" % " / ".join(overlap))
 
     labels = app.get("verdict_labels") or {}
-
-    written = 0
-    touched = set()
-    for row, d in sorted(by_row.items()):
-        if row <= header_row or row > (ws.max_row or 0):
-            continue
-        values = {
-            "verdict": labels.get(d["verdict"], d["verdict"]),
-            "code": d["code"],
-            "rationale": d["rationale"],
-            "alternative": d["alternative"],
-        }
-        for logical, col in cols.items():
-            ws.cell(row=row, column=col).value = values.get(logical, "")
-            touched.add((row, col))
-        written += 1
-
-    wb.save(dest)
-    wb.close()
-
-    problems = verify(before, snapshot(dest, openpyxl), sheet, touched)
-    if problems:
-        os.remove(dest)
-        print("ERROR  書式検算に失敗した。生成物は破棄した", file=sys.stderr)
-        for p in problems:
-            print("       %s" % p, file=sys.stderr)
-        print("       検算を無効化して押し通さないこと。"
-              "form-spec.json の書き込み列を確認すること", file=sys.stderr)
-        sys.exit(1)
-
-    unmatched = len(by_row) - written
-    print("申請書: %s" % dest)
-    print("  書き込み %d 行 / 判定 %d 件（対象外の行 %d）" % (written, len(by_row), unmatched))
-    print("  書き込んだ列: %s" % ", ".join(sorted(cols)))
-    print("  書式検算: 合格（シート構成・寸法・対象外セルに変化なし）")
-    if written == 0:
-        die(1, "1行も書き込めなかった。clusters.json の members[].row と申請書の行が対応していない")
-    return dest
+    values = dict(((n, col), labels.get(item[k], item[k]) if k == "verdict" else item[k])
+                  for n, item in rows.items() for k, col in cols.items())
+    touched = fill(ws, values, overwrite, "上書きしてよいかをユーザーに確かめ、よければ --overwrite を付けて流し直すこと")
+    save_checked(wb, ws.title, touched, src["workbook"], path, openpyxl)
+    moved = sum(n != item["row"] for n, item in rows.items())
+    print("申請書: %d 行に書いた（列: %s）" % (len(rows), ", ".join(cols)))
+    if moved:
+        print("  T1 の後に位置が変わっていた %d 行は、今の位置に書いた" % moved)
+    print("  検算: 合格（シートの構成と、書き込み対象のほかのセルに変化なし）")
 
 
-def write_deviation_record(spec, deviations, out_dir, openpyxl):
-    rec = spec.get("deviation_record") or {}
-    cols = rec.get("columns") or {}
-    if not cols:
-        print("逸脱記録書: form-spec.json に deviation_record.columns が無いため生成しない")
-        return None
-
-    template = rec.get("template")
+def write_record(spec, deviations, base, path, openpyxl):
+    """逸脱記録書を作る。base は雛形（無ければ None で、新しいブックにする）。"""
+    rec = spec["deviation_record"]
     sheet = rec.get("sheet") or "逸脱記録"
     header_row = int(rec.get("header_row") or 1)
-    start_row = int(rec.get("start_row") or (header_row + 1))
-
-    dest = os.path.join(out_dir, "逸脱記録書.xlsx")
-    if template:
-        if not os.path.isfile(template):
-            die(2, "逸脱記録書の雛形が見つからない: %s" % template)
-        dest = os.path.join(out_dir, os.path.basename(template))
-        shutil.copy2(template, dest)
-        before = snapshot(template, openpyxl)
-        wb = open_for_write(dest, openpyxl)
-        if sheet not in wb.sheetnames:
-            os.remove(dest)
-            die(1, "逸脱記録書の雛形にシート '%s' が無い" % sheet)
-        ws = wb[sheet]
-        col_index = resolve_write_columns(ws, header_row, cols)
+    start = int(rec.get("start_row") or header_row + 1)
+    if base:
+        wb = open_book(base, openpyxl, keep_vba=base.lower().endswith(".xlsm"))
+        ws = pick_sheet(wb, sheet)
+        cols = resolve(header_of(ws, header_row), rec["columns"], "逸脱記録書の列（deviation_record.columns）")
     else:
-        # 雛形が無い場合は新規ブックを作る。社内様式があるなら template を指定すること。
-        before = None
         wb = openpyxl.Workbook()
         ws = wb.active
         ws.title = sheet
-        order = [k for k in ("seq", "rule_id", "file", "line", "code",
-                             "rationale", "alternative", "message") if cols.get(k)]
-        col_index = {}
-        for i, logical in enumerate(order, 1):
-            ws.cell(row=header_row, column=i).value = cols[logical]
-            col_index[logical] = i
+        names = [k for k in ("seq", "rule_id", "file", "line", "code", "rationale", "alternative", "message")
+                 if rec["columns"].get(k)]
+        cols = dict((k, i) for i, k in enumerate(names, 1))
+        for k, col in cols.items():
+            ws.cell(header_row, col).value = rec["columns"][k]
+    values = {}
+    for i, item in enumerate(deviations):
+        line = int(item["line"]) if item["line"].isdigit() else item["line"]
+        values.update(((start + i, col), dict(item, seq=i + 1, line=line).get(k, "")) for k, col in cols.items())
+    touched = fill(ws, values, False, "雛形の行が足りないか、start_row が違う。逸脱 %d 件が入る雛形にすること" % len(deviations))
+    if base:
+        save_checked(wb, sheet, touched, base, path, openpyxl)
+    else:
+        wb.save(path)
+    print("逸脱記録書: %d 件を %d 行目から書いた" % (len(deviations), start))
+    if not base:
+        print("  ※ 雛形の指定が無いので新しいブックにした。"
+              "社内様式があるなら form-spec.json の deviation_record.template に指定すること")
 
-    touched = set()
-    for i, dev in enumerate(deviations):
-        row = start_row + i
-        values = dict(dev)
-        values["seq"] = i + 1
-        for logical, col in col_index.items():
-            ws.cell(row=row, column=col).value = values.get(logical, "")
-            touched.add((row, col))
 
-    wb.save(dest)
-    wb.close()
-
-    if before is not None:
-        problems = verify(before, snapshot(dest, openpyxl), sheet, touched)
-        # 雛形は空行を持つため、行数の増加は正当な変化として許容する。
-        problems = [p for p in problems if "寸法が変わった" not in p]
-        if problems:
-            os.remove(dest)
-            print("ERROR  逸脱記録書の書式検算に失敗した。生成物は破棄した", file=sys.stderr)
-            for p in problems:
-                print("       %s" % p, file=sys.stderr)
-            sys.exit(1)
-
-    print("逸脱記録書: %s" % dest)
-    print("  書き込み %d 行（%d 行目から）" % (len(deviations), start_row))
-    if not template:
-        print("  ※ 雛形が指定されていないため新規ブックとして生成した。"
-              "社内様式がある場合は form-spec.json の deviation_record.template に指定すること")
-    return dest
+def publish(made, out_dir):
+    """一時フォルダで作り終えたものを、まとめて出力先に置く。"""
+    for path in made:
+        dest = os.path.join(out_dir, os.path.basename(path))
+        try:
+            os.replace(path, dest)
+        except PermissionError:
+            die(1, "%s を置き換えられない。Excel で開いていたら閉じてから流し直すこと" % dest)
+        print("出力: %s" % dest)
 
 
 def main(argv):
@@ -336,33 +210,54 @@ def main(argv):
     ap.add_argument("--clusters", required=True, metavar="JSON", help="work/clusters.json")
     ap.add_argument("--form-spec", required=True, metavar="JSON", help="work/form-spec.json")
     ap.add_argument("--out-dir", default="out", metavar="DIR", help="出力先（既定: out）")
+    ap.add_argument("--overwrite", action="store_true",
+                    help="申請書の記入済みの欄も、今回の判定で上書きする（ユーザーの了承を得てから使う）")
     args = ap.parse_args(argv)
 
     openpyxl = load_openpyxl()
-    spec = load_json(args.form_spec)
-    if "source" not in spec:
-        die(1, "form-spec に source ブロックが無い")
+    spec = load_spec(args.form_spec)
+    rep = check_triage.Report()
+    counts = check_triage.check(args.clusters, rep)[0]
+    if rep.errors:
+        die(1, "判定が検査に通っていない（ERROR %d 件。例: %s: %s）。check_triage.py を流して T3 に戻ること"
+            % ((len(rep.errors),) + rep.errors[0]))
 
-    data = load_json(args.clusters)
-    clusters = data.get("clusters") or []
-    if not clusters:
-        die(1, "クラスタが0件: %s" % args.clusters)
+    original = spec["source"]["workbook"]
+    items = judged_findings(check_triage.load(args.clusters)["clusters"])
+    deviations = [i for i in items if i["verdict"] == "deviate"]
+    record = spec.get("deviation_record") or {}
+    template = record.get("template")
+    if deviations and template and not os.path.isfile(template):
+        die(2, "逸脱記録書の雛形が見つからない: %s" % template)
 
-    by_row, deviations = collect_decisions(clusters)
-    if not by_row:
-        die(1, "判定が1件も無い。先に T3 を終えること")
+    os.makedirs(args.out_dir, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=args.out_dir) as tmp:  # 途中で止まれば中身ごと消える
+        application = os.path.join(tmp, os.path.basename(original))
+        write_application(spec, items, application, args.overwrite, openpyxl)
+        made = [application]
+        if deviations and record.get("columns"):
+            if template and os.path.exists(original) and os.path.samefile(template, original):
+                write_record(spec, deviations, application, application, openpyxl)  # 1冊に両方のシートがある様式
+            else:
+                name = os.path.basename(template) if template else RECORD_NAME
+                path = os.path.join(tmp, name if name != os.path.basename(original) else "逸脱記録_" + name)
+                write_record(spec, deviations, template, path, openpyxl)
+                made.append(path)
+        publish(made, args.out_dir)
 
-    write_application(spec, by_row, args.out_dir, openpyxl)
-    if deviations:
-        write_deviation_record(spec, deviations, args.out_dir, openpyxl)
-    else:
+    if deviations and not record.get("columns"):
+        print("逸脱記録書: form-spec.json に deviation_record.columns が無いため生成しない（逸脱 %d 件）" % len(deviations))
+    if not deviations:
         print("逸脱記録書: deviate が0件のため生成しない")
-
-    deferred = sum(1 for d in by_row.values() if d["verdict"] == "deferred")
-    if deferred:
-        print()
-        print("WARN   deferred が %d 件残っている。成果物にその旨を明記し、"
-              "伏せて提出しないこと" % deferred)
+        old = os.path.join(args.out_dir, os.path.basename(template) if template else RECORD_NAME)
+        if os.path.isfile(old) and os.path.basename(old) != os.path.basename(original):
+            print("WARN   前回の逸脱記録書が残っている。今回の提出物に混ぜないこと: %s" % old)
+    shapes = count_shapes(original)
+    if shapes:
+        print("WARN   原本の図形・テキストボックス %d 個は、生成した申請書には無い（openpyxl では保存できない）。"
+              "承認印の枠などがあるなら、判定の列だけを原本へ貼り付けて使うこと" % shapes)
+    if counts["deferred"]:
+        print("WARN   deferred が %d 件残っている。成果物にその旨を明記し、伏せて提出しないこと" % counts["deferred"])
     return 0
 
 
