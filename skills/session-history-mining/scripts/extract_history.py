@@ -33,6 +33,9 @@ H1（機械集計）で実行する。全発話をエージェントに読ませ
     corrections       指摘・やり直し要求らしい発話（語句で拾う目安。採否はエージェントが判断）
     with_image        画像を添えた発話の件数（見た目の指摘が多いかの目安）
 
+形式を実機で確かめた時期: agy の -p 2026-10-24・対話 2026-12-21、Codex 2026-11-25、Claude Code の会話ログ 2026-12-21（2.1.336）。
+形式が変わると0件になりうるので、使ったはずのツールが0件ならここを疑う。
+
 除外するもの: スラッシュコマンド、! で始まるシェル実行、<command-name> などの制御出力、空行。
 同じ本文・同じ日付の発話は1件にまとめる（Codex に取り込まれた Claude 履歴の重複を畳む）。
 
@@ -188,7 +191,7 @@ def read_claude_projects(root, since):
         except OSError:
             continue
         session = os.path.splitext(os.path.basename(path))[0]
-        rows, automated = [], False
+        rows, automated, first = [], False, True
         with open(path, encoding="utf-8", errors="replace") as f:
             for line in f:
                 compact = line.replace(" ", "")
@@ -210,10 +213,11 @@ def read_claude_projects(root, since):
                 if d.get("type") != "user" or d.get("isSidechain") or d.get("isMeta"):
                     continue
                 cwd = d.get("cwd") or "?"
-                if (d.get("entrypoint") in CC_AUTOMATED_ENTRYPOINTS
-                        or any(k in cwd.lower() for k in CC_AUTOMATED_CWD)):
+                if first and (d.get("entrypoint") in CC_AUTOMATED_ENTRYPOINTS
+                              or any(k in cwd.lower() for k in CC_AUTOMATED_CWD)):
                     automated = True
                     break
+                first = False
                 try:
                     when = dt.datetime.fromisoformat(str(d.get("timestamp")).replace("Z", "+00:00"))
                 except ValueError:
@@ -264,9 +268,9 @@ def codex_lines(path, unzstd):
         if unzstd is None:
             raise ZstdUnavailable(path)
         data = unzstd(path)
-        return data.decode("utf-8", errors="replace").splitlines()
+        return data.decode("utf-8", errors="replace").split("\n")  # splitlines は U+2028 でも切る
     with open(path, encoding="utf-8", errors="replace") as f:
-        return f.read().splitlines()
+        return f.read().split("\n")
 
 
 def codex_user_text(p):
@@ -554,8 +558,8 @@ def main(argv):
     ap.add_argument("--dump", help="期間内の全発話を JSONL で書き出す先（語で絞り込むとき用）")
     try:
         args = ap.parse_args(argv)
-    except SystemExit:
-        return 2
+    except SystemExit as e:  # --help は 0、引数の誤りは 2
+        return e.code
 
     if not (args.claude_history or args.claude_projects or args.codex_sessions
             or args.antigravity_dir):

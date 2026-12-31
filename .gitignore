@@ -6,6 +6,9 @@ dist/
 
 # 監査・検証の作業ログと確認用生成物（手元に保持する）
 /work/
+# スキルのフォルダで動かしたときにできる中間ファイル。会話の発話や要約の全文が入りうる
+skills/*/work/
+skills/*/summaries/
 
 # Remotion 公式のスキル。Remotion License で再配布の許諾が明記されていない。vendor/NOTICE.md 参照
 skills/remotion-best-practices/
