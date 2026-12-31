@@ -18,10 +18,6 @@ claude.ai は zip のルート直下に `<skill-name>/` が来ることを要求
 本リポジトリの description は 200 文字以内の1本に統一してあるので、SKILL.md は
 そのまま zip に入れる。
 
-git 管理外の取り込みスキルなど、description が 200 文字を超えていて旧方式の
-`metadata.web-description` を持つものに限り、zip 内の description をそれに差し替える。
-実体（skills/ 配下）は一切書き換えない。
-
 --all は skills/ と desktop-skills/ を両方見る。同じ名前のスキルが desktop-skills/ にあれば
 そちら（デスクトップ用に書き換えた版）を使う。
 
@@ -38,8 +34,8 @@ git 管理外の取り込みスキルなど、description が 200 文字を超�
 
 終了コード:
     0  成功
-    1  検証エラー（description が 200 文字超過で web-description も無い など）
-    2  引数の指定ミス
+    1  検証エラー（description が 200 文字を超える、載せ先の上限を超える など）
+    2  引数の指定ミス、upload.json が読めない・載せ先の名前が違う
 
 依存は標準ライブラリのみ。特定のディレクトリ配置を前提にしない。
 """
@@ -59,6 +55,7 @@ WEB_DESCRIPTION_MAX_CHARS = 200
 M365_BODY_MAX_CHARS = 20000
 M365_MAX_DEPTH = 3
 M365_MAX_FILES = 350
+M365_MAX_FILE_BYTES = 25 * 1024 * 1024
 M365_NAME = re.compile(r"^[a-z0-9]+(-[a-z0-9]+)*$")
 M365_ALLOWED_SUFFIXES = {
     ".json", ".xml", ".yaml", ".yml", ".ini", ".config", ".utf8",
@@ -71,7 +68,6 @@ M365_ALLOWED_SUFFIXES = {
 GEMINI_MAX_FILES = 100
 GEMINI_MAX_TOTAL_BYTES = 100 * 1024 * 1024
 GEMINI_SKILL_MD_MAX_BYTES = 10 * 1024 * 1024
-GEMINI_DESCRIPTION_MAX_CHARS = 1024
 GEMINI_REJECTED_SUFFIXES = {
     ".cs", ".kt", ".kts", ".php", ".r", ".rb", ".scala", ".swift", ".ts", ".jsx", ".tsx", ".sql",
     ".doc", ".xls", ".ppt", ".raw", ".zip", ".tar", ".7z", ".rar", ".gz", ".tgz", ".skill",
@@ -85,7 +81,9 @@ GEMINI_EXCLUDE_SUFFIXES = (".chars.txt", ".ttf.b64.txt", ".cjs", ".mjs")
 # ChatGPT の制約（2026-12 時点の OpenAI API の Skills ガイド）
 CHATGPT_MAX_FILES = 500
 CHATGPT_MAX_FILE_BYTES = 25 * 1024 * 1024
-CHATGPT_MAX_ZIP_BYTES = 50 * 1024 * 1024
+
+# zip の大きさの上限がある載せ先（どちらも 50MB）
+MAX_ZIP_BYTES = {"m365": 50 * 1024 * 1024, "chatgpt": 50 * 1024 * 1024}
 
 TARGETS = ("claude-ai", "m365", "gemini", "chatgpt")
 # zip のルート直下に SKILL.md を置く送り先。それ以外は <skill-name>/ の下に置く
@@ -100,7 +98,6 @@ EXCLUDE_NAMES = {"__pycache__", ".DS_Store", ".git", "local", "evals", "feedback
 EXCLUDE_SUFFIXES = {".pyc"}
 
 TOP_KEY = re.compile(r"^([A-Za-z_][\w-]*):\s*(.*)$")
-NESTED_KEY = re.compile(r"^\s+([A-Za-z_][\w-]*):\s*(.*)$")
 
 
 class SkillError(Exception):
@@ -137,84 +134,37 @@ def split_blocks(fm_lines):
     return blocks
 
 
-def extract_web_description(metadata_lines):
-    """metadata ブロックから web-description の値を取り出す。
-
-    戻り値は (値 or None, web-description 行を除いた metadata ブロック)。
-    """
-    value = None
-    kept = []
-    collecting = False
-    for line in metadata_lines:
-        m = NESTED_KEY.match(line)
-        if m and m.group(1) == "web-description":
-            value = m.group(2).strip()
-            collecting = True
-            continue
-        if collecting:
-            # 折り返された値の続き（次のキーでもなく、空行でもない行）
-            if not m and line.strip():
-                value += " " + line.strip()
-                continue
-            collecting = False
-        kept.append(line)
-    return value, kept
-
-
-def build_web_skill_md(text):
-    """zip に入れる SKILL.md の中身を組み立てる。"""
-    fm_lines, body = split_frontmatter(text)
-    blocks = split_blocks(fm_lines)
-    keys = [k for k, _ in blocks]
-
-    if "description" not in keys:
+def description_of(skill_md_text):
+    """frontmatter の description。折り返した続きの行もつなげて返す。"""
+    fm_lines, _ = split_frontmatter(skill_md_text)
+    blocks = dict(split_blocks(fm_lines))
+    if "description" not in blocks:
         raise SkillError("frontmatter に `description` がない")
-    desc = dict(blocks)["description"][0].split(":", 1)[1].strip()
-    if len(desc) <= WEB_DESCRIPTION_MAX_CHARS and "<" not in desc and ">" not in desc:
-        return text
-    if "metadata" not in keys:
-        raise SkillError(
-            f"description が {len(desc)} 文字で上限 {WEB_DESCRIPTION_MAX_CHARS} 文字を超え、"
-            "`metadata.web-description` も無い。description を短くすること"
-        )
+    first, *rest = blocks["description"]
+    return " ".join([first.split(":", 1)[1].strip()] + [l.strip() for l in rest if l.strip()])
 
-    web_desc = None
-    out_blocks = []
-    for key, lines in blocks:
-        if key == "metadata":
-            web_desc, kept = extract_web_description(lines)
-            # web-description しか無かった metadata は丸ごと落とす
-            if any(NESTED_KEY.match(l) for l in kept):
-                out_blocks.append((key, kept))
-            continue
-        out_blocks.append((key, lines))
 
-    if web_desc is None:
-        raise SkillError(
-            f"description が {len(desc)} 文字で上限 {WEB_DESCRIPTION_MAX_CHARS} 文字を超え、"
-            "`metadata.web-description` も無い。description を短くすること"
-        )
-    if len(web_desc) > WEB_DESCRIPTION_MAX_CHARS:
-        raise SkillError(
-            f"metadata.web-description が {len(web_desc)} 文字。"
-            f"上限は {WEB_DESCRIPTION_MAX_CHARS} 文字"
-        )
-    if "<" in web_desc or ">" in web_desc:
-        raise SkillError("metadata.web-description に山括弧（< >）を含めてはいけない")
-
-    rebuilt = []
-    for key, lines in out_blocks:
-        if key == "description":
-            rebuilt.append(f"description: {web_desc}")
-        else:
-            rebuilt.extend(lines)
-
-    return "\n".join(["---"] + rebuilt + ["---"] + body) + "\n"
+def read_skill_md(skill_md):
+    """SKILL.md を読み、description の上限（claude.ai の 200 文字。ほかの載せ先にも収まる）を確かめる。"""
+    try:
+        text = skill_md.read_text(encoding="utf-8")
+    except UnicodeDecodeError as e:
+        raise SkillError(f"SKILL.md が UTF-8 で読めない。UTF-8 で保存し直すこと（{e}）")
+    desc = description_of(text)
+    if len(desc) > WEB_DESCRIPTION_MAX_CHARS:
+        raise SkillError(f"description が {len(desc)} 文字。上限は {WEB_DESCRIPTION_MAX_CHARS} 文字。短くすること")
+    if "<" in desc or ">" in desc:
+        raise SkillError("description に山括弧（< >）を含めてはいけない")
+    return text
 
 
 def collect_files(skill_dir):
-    """zip に含めるファイルを列挙する。"""
-    for path in sorted(skill_dir.rglob("*")):
+    """zip に含めるファイルを列挙する。
+
+    並びは大文字と小文字を区別しない。OS の既定に任せると Windows（区別しない）と Linux（区別する）で
+    順が変わり、中身が同じでも zip が変わる。
+    """
+    for path in sorted(skill_dir.rglob("*"), key=lambda p: [s.lower() for s in p.relative_to(skill_dir).parts]):
         if not path.is_file():
             continue
         rel = path.relative_to(skill_dir)
@@ -239,7 +189,9 @@ def check_m365(name, skill_md_text, files):
     if len(files) + 1 > M365_MAX_FILES:
         raise SkillError(f"ファイルが {len(files) + 1} 個。M365 の上限は {M365_MAX_FILES} 個")
     warnings = []
-    for _, rel in files:
+    for path, rel in files:
+        if path.stat().st_size > M365_MAX_FILE_BYTES:
+            raise SkillError(f"{rel.as_posix()} が 25MB を超える。M365 の上限は 1 ファイル 25MB")
         if m365_arcname(rel) != rel.as_posix():
             continue  # LICENSE などは .txt を付けて入れる（m365_arcname）
         if len(rel.parts) - 1 > M365_MAX_DEPTH:
@@ -265,10 +217,7 @@ def check_gemini(name, skill_md_text, files):
     """Gemini アプリの制約を検査する。戻り値は WARN の文言のリスト。違反は SkillError。"""
     if not M365_NAME.match(name) or len(name) > 64:
         raise SkillError(f"name `{name}` が Gemini の形式（1-64字の小文字英数とハイフン）に合わない")
-    fm_lines, body = split_frontmatter(skill_md_text)
-    desc = dict(split_blocks(fm_lines))["description"][0].split(":", 1)[1].strip()
-    if len(desc) > GEMINI_DESCRIPTION_MAX_CHARS:
-        raise SkillError(f"description が {len(desc)} 字。Gemini の上限は {GEMINI_DESCRIPTION_MAX_CHARS} 字")
+    _, body = split_frontmatter(skill_md_text)
     if not "\n".join(body).strip():
         raise SkillError("SKILL.md の本文が空。Gemini は本文の無いスキルを受け付けない")
     if len(skill_md_text.encode("utf-8")) >= GEMINI_SKILL_MD_MAX_BYTES:
@@ -330,17 +279,16 @@ def pack(skill_dir, out_dir, target="claude-ai"):
         raise SkillError("SKILL.md がない")
 
     name = skill_dir.name
-    # description は両方とも 200 字以内に揃える（M365 の上限 1024 字にも収まる）
-    web_md = build_web_skill_md(skill_md.read_text(encoding="utf-8"))
+    skill_md_text = read_skill_md(skill_md)
     files = [(p, r) for p, r in collect_files(skill_dir) if r.as_posix() != "SKILL.md"]
     if target == "gemini":
         files = [(p, r) for p, r in files if not r.name.endswith(GEMINI_EXCLUDE_SUFFIXES)]
 
     warnings = []
     if target == "m365":
-        warnings = check_m365(name, web_md, files)
+        warnings = check_m365(name, skill_md_text, files)
     elif target == "gemini":
-        warnings = check_gemini(name, web_md, files)
+        warnings = check_gemini(name, skill_md_text, files)
     elif target == "chatgpt":
         warnings = check_chatgpt(files)
     # M365・Gemini は SKILL.md をルートに置く。claude.ai・ChatGPT はルート直下の <skill-name>/ を見る
@@ -349,14 +297,14 @@ def pack(skill_dir, out_dir, target="claude-ai"):
     out_dir.mkdir(parents=True, exist_ok=True)
     out_path = out_dir / f"{name}.zip"
     with zipfile.ZipFile(out_path, "w", zipfile.ZIP_DEFLATED) as zf:
-        _write(zf, f"{prefix}SKILL.md", web_md.encode("utf-8"))
+        _write(zf, f"{prefix}SKILL.md", skill_md_text.encode("utf-8"))
         for path, rel in files:
             # 拡張子の無い LICENSE は M365 も Gemini も弾きうるので .txt を付ける
             arc = m365_arcname(rel) if target in ROOT_SKILL_MD_TARGETS else rel.as_posix()
             _write(zf, f"{prefix}{arc}", _normalize(rel, path.read_bytes()))
-    if target == "chatgpt" and out_path.stat().st_size > CHATGPT_MAX_ZIP_BYTES:
+    if out_path.stat().st_size > MAX_ZIP_BYTES.get(target, float("inf")):
         out_path.unlink()
-        raise SkillError("zip が 50MB を超える。ChatGPT の上限は 50MB")
+        raise SkillError(f"zip が {MAX_ZIP_BYTES[target] // 1024 // 1024}MB を超える。{target} の上限を超えている")
     return out_path, warnings
 
 
@@ -395,6 +343,11 @@ def upload():
         plan = json.loads((repo_root / "desktop-skills" / "upload.json").read_text(encoding="utf-8"))
     except (OSError, ValueError) as e:
         print(f"ERROR  desktop-skills/upload.json を読めない: {e}", file=sys.stderr)
+        return 2
+    keys = {k for k in plan if not k.startswith("_")}
+    if keys != set(TARGETS):  # 名前の打ち間違いで、その載せ先の zip を全部消さないため
+        print("ERROR  upload.json の載せ先が違う。余分: %s / 不足: %s"
+              % (sorted(keys - set(TARGETS)) or "なし", sorted(set(TARGETS) - keys) or "なし"), file=sys.stderr)
         return 2
     available = {d.name: d for d in collect_all(repo_root)}
     failed = 0
@@ -442,7 +395,7 @@ def main(argv=None):
     parser.add_argument("--all", action="store_true",
                         help="skills/ と desktop-skills/ 配下をすべて対象にする（同名は desktop-skills/ を優先）")
     parser.add_argument("--upload", action="store_true",
-                        help="desktop-skills/upload.json のスキルを upload/<載せ先>/ に固める（両方の載せ先）")
+                        help="desktop-skills/upload.json のスキルを、書いてある載せ先すべての upload/<載せ先>/ に固める")
     parser.add_argument("--target", choices=TARGETS, default="claude-ai",
                         help="送り先（既定: claude-ai）。zip の形が変わる")
     parser.add_argument("-o", "--out-dir", type=Path, default=None,
