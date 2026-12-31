@@ -143,7 +143,7 @@ try {
     }
 } finally {
     if ($p -ne $null) { $p.Close() }
-    if ($owned) { $app.Quit() }
+    if ($owned -and $app.Presentations.Count -eq 0) { $app.Quit() }
     [void][System.Runtime.InteropServices.Marshal]::ReleaseComObject($app)
 }
 """
@@ -155,7 +155,9 @@ def via_powerpoint(pptx, tmp, dpi):
     ps = shutil.which("powershell") or shutil.which("pwsh")
     if not ps:
         raise Unavailable("powershell が見つからない")
-    env = dict(os.environ, RENDER_SRC=os.path.abspath(pptx), RENDER_DST=tmp,
+    src = os.path.join(tmp, "render_src.pptx")      # 写しを開く。同じファイルを開くと、ユーザーが開いている窓が返り、最後の Close で閉じてしまう
+    shutil.copyfile(pptx, src)
+    env = dict(os.environ, RENDER_SRC=src, RENDER_DST=tmp,
                RENDER_W=str(round(SW_IN * dpi)), RENDER_H=str(round(SH_IN * dpi)))
     r = _run([ps, "-NoProfile", "-NonInteractive", "-Command", _PS], 300, env=env)
     pages = sorted(glob.glob(os.path.join(tmp, "p-*.png")))
@@ -183,7 +185,7 @@ def contact_sheet(paths, out, cols=4, width=480):
 
 def _clean(out):
     os.makedirs(out, exist_ok=True)
-    for old in glob.glob(os.path.join(out, "slide-*.png")) + [os.path.join(out, "sheet.png"),
+    for old in glob.glob(os.path.join(glob.escape(out), "slide-*.png")) + [os.path.join(out, "sheet.png"),
                                                               os.path.join(out, "render.json")]:
         if os.path.exists(old):
             os.remove(old)

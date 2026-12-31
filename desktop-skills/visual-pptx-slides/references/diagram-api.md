@@ -23,6 +23,7 @@ svg = c.to_svg(view=(MX, 0.25, CW, 6.0), label="図の説明")   # 切り出し�
 - 様式 st（書類・進み先の箱）：w 白 / g 情報 / h 人 / m 機械 / a AI / b 失敗 / d 対象外。
 - navy_parts と一緒に `import *` しても名前はぶつからない（navy_parts の `arrow` は箱の間の直線、diagram_core は `arrow_to`）。
 - 箱・札の中の1行のラベル（ID など）は PowerPoint で折り返さない設定になる。幅は文字幅から見積もるが、見積もりを外れると箱からはみ出すので、画像で確かめる。
+- 文字の `[[語]]` は赤茶の太字、`{{語}}` は紺の太字になり、かっこは消える（PowerPoint と SVG の両方）。二重かっこを含むコードは `code_block`・`c.text(mono=True)` に書き、ラベルには書かない。
 - グループ化しない。文字は12pt以上。図中のラベルは1行7〜12字を目安に、明示の改行で2行まで。
 
 ## 基本要素（Canvas のメソッド）
@@ -37,6 +38,8 @@ svg = c.to_svg(view=(MX, 0.25, CW, 6.0), label="図の説明")   # 切り出し�
 | `c.text(x,y,w,h, text, size, color, bold, align, valign, mono)` | 枠なしの文字。mono=True で等幅（theme の mono_font） |
 
 ## 部品
+
+座標と文字より後ろの引数は、`size=14` のように名前で渡す（表の並びは実際の順番と違うことがある）。
 
 | 呼び方 | 使いどころ |
 |---|---|

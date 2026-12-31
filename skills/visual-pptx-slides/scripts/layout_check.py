@@ -27,6 +27,15 @@ def run_pt(r, p):
     return r.font.size.pt if r.font.size else p.font.size.pt if p.font.size else 18
 
 
+def contrast(a, b):
+    """2色の明るさの比（1 = 同じ、21 = 白と黒）。"""
+    def lum(h):
+        v = [int(h[i:i + 2], 16) / 255 for i in (0, 2, 4)]
+        return sum(k * (x / 12.92 if x <= 0.04045 else ((x + 0.055) / 1.055) ** 2.4) for k, x in zip((0.2126, 0.7152, 0.0722), v))
+    lo, hi = sorted((lum(a), lum(b)))
+    return (hi + 0.05) / (lo + 0.05)
+
+
 def rows(tf, width):
     """枠の幅 width で折り返した行の一覧。text・w（幅）・pt・adv（行送り）・align・para（段落番号）・hard（手で改行した段落）"""
     out = []
@@ -131,7 +140,7 @@ def load(slide):
             continue
         x, y, w, h = (v / EMU for v in (sp.left, sp.top, sp.width, sp.height))
         s = SimpleNamespace(z=z, name=sp.name or "", r=(x, y, x + w, y + h), w=w, h=h, kind="rect", fill=False, line=False,
-                            segs=[], text=[], arrow=False, mono=False)
+                            segs=[], text=[], arrow=False, mono=False, color=None, ink=set())
         tag = sp._element.tag.split("}")[1]
         if tag == "cxnSp":
             s.kind, s.line = "line", True
@@ -159,8 +168,10 @@ def load(slide):
                 s.segs, closed = _outline(sp, x, y, w, h)
                 if s.segs or closed:
                     s.kind = "free" if closed else "line"
+            s.color = _hex(sp.fill.fore_color) if s.fill and int(sp.fill.type) == 1 else None
             if sp.has_text_frame:
                 s.text = text_boxes(sp)
+                s.ink = {_hex(r.font.color) for p in sp.text_frame.paragraphs for r in p.runs if r.text.strip()} - {None}
                 s.mono = any(f.get("typeface") == "BIZ UDGothic" for f in sp._element.iter(qn("a:latin")))
         end = sp._element.find(".//" + qn("a:tailEnd"))
         s.arrow = end is not None and end.get("type") != "none"
@@ -287,6 +298,15 @@ def check_slide(slide, cover=False):
             if why and not (k.hard and last and len(k.text.strip()) == 2):
                 add("WARN", "ORPHAN", f"{s.name} {why}（…{p.text[-6:]} / {k.text[:6]}）。語を短くするか枠を広げる")
 
+    # 地の色とほとんど同じ色の文字（白い札に白い字など。画像では空の札に見えて気づきにくい）
+    for s in S:
+        for t in s.text[:1]:
+            mid = ((t.r[0] + t.r[2]) / 2, (t.r[1] + t.r[3]) / 2) * 2
+            under = [o for o in fills if o.z <= s.z and _inside(mid, o.r, 0) and _touches(mid, o)]
+            ground = under[-1].color if under else "FFFFFF"      # 下に何も無ければ、白に近いスライドの地
+            if ground and s.ink and min(contrast(k, ground) for k in s.ink) < 1.8:
+                add("WARN", "LOW_CONTRAST", f"{_nm(s)} の文字が地（{ground}）とほとんど同じ色で読めない")
+
     # 文字に掛かる線・文字・箱
     for s in S:
         edge = [] if s.name.startswith("X:") else _border(s)
@@ -308,9 +328,11 @@ def check_slide(slide, cover=False):
             if a is not b and ow > 0.06 and oh > 0.05 and not on_fill(ta.r, a.z, b.z, 0.05) and not a.name[:6] == b.name[:6] == "T:seq-":
                 add("ERROR", "OVERLAP", f"文字{_q(ta.text)}（{a.name}）と{_q(tb.text)}（{b.name}）が重なる（{ow:.2f}×{oh:.2f}in）")
     for o in fills:
-        if o.w * o.h > 6 or (o.w < 0.1 and o.h < 0.1) or o.name.startswith("X:"):
+        if (o.w < 0.1 and o.h < 0.1) or o.name.startswith("X:"):
             continue
         for ts, t in texts:
+            if o.w * o.h > 6 and o.z < ts.z:      # 奥の大きな面は下敷きとみなす。手前の面は大きさによらず文字を隠す
+                continue
             r = _shrink(t.r, 0.01, 0.03)
             ow, oh = _inter(r, o.r)
             if ts is o or min(ow, oh) < -0.1 or (o.z, ts.z) in told or on_fill(r, o.z, ts.z, 0.06):
@@ -320,9 +342,9 @@ def check_slide(slide, cover=False):
                 if not behind and _touches(r, o) and not (o.kind == "free" and o.w * o.h > 1):
                     add("ERROR", "OVERLAP", f"箱 {_nm(o)} が文字{_q(t.text)}（{ts.name}）に {ow:.2f}×{oh:.2f}in 掛かる"
                         + ("（文の一部に敷くマーカーなら、name を X: で始めると検査しない）" if o.kind == "rect" and o.z < ts.z and not o.text else ""))
-            elif o.z > ts.z and _inside(r, o.r, 0) and o.kind == "rect":
+            elif o.z > ts.z and _inside(r, o.r, 0) and _touches(r, o):
                 add("ERROR", "OVERLAP", f"文字{_q(t.text)}（{ts.name}）が、手前の箱 {_nm(o)} に隠れる")
-            elif o.w >= 0.15 and o.h >= 0.15 and not _inside(t.r, o.r, 0.05) and (o.kind != "free" or o.text):
+            elif o.w * o.h <= 6 and o.w >= 0.15 and o.h >= 0.15 and not _inside(t.r, o.r, 0.05) and (o.kind != "free" or o.text):
                 ow, oh = _inter(t.r, o.r)
                 side, over = oh > (t.r[3] - t.r[1]) * 0.5 and -0.045 < ow <= 0.03, ow > 0.25 and -0.03 < oh <= 0.04
                 apart = any(k.fill and k.z < o.z and k.w * k.h < 6 and _inside(t.r, k.r) and not _inside(o.r, k.r) for k in solid)
@@ -361,6 +383,19 @@ def check_slide(slide, cover=False):
             strip = any(not k.text and not k.line and k.w > 5 for k in (a, b))      # 文字の無い長い帯の上に物を置いている
             if area >= 0.12 and a.fill and b.fill and part <= 0.93 and not (on_edge or stacked or strip):
                 add("WARN", "CROSS", f"箱 {_nm(a)} と {_nm(b)} が半端に重なる（{ow:.2f}×{oh:.2f}in）")
+    for tb in (s for s in S if s.kind == "table"):      # 表のセルの文字は行の範囲を計算していないので、手前に掛かる物をまとめて知らせる
+        for s in S:
+            r = s.text[0].r if s.text and not (s.fill or s.line) else s.r
+            if s.z > tb.z and s.name[:2] != "X:" and (_clip(s.segs, _shrink(tb.r, 0.05, 0.05)) > 0.1 if s.kind == "line" else min(_inter(r, tb.r)) > 0.04):
+                add("WARN", "CROSS", f"{'線' if s.kind == 'line' else '箱' if s.fill or s.line else '文字'} {_nm(s)} が表 {tb.name} に手前から掛かる")
+    word = next((s for s in S if s.name == "T:band" and s.text), None)
+    band = next((k for k in reversed(fills) if word and k.z < word.z and _inside(word.text[0].r, k.r)), None)      # frame() が置く要点帯の地
+    for s in S if band else ():
+        ow, oh = _inter(s.r, band.r)
+        if s is band or s.name[:2] == "X:" or not (s.fill or s.line) or min(ow, oh) <= 0.04 and not s.segs:
+            continue
+        if _clip(s.segs, _shrink(band.r, 0, 0.04)) > 0.06 if s.kind == "line" else _touches(band.r, s) and not _inside(band.r, s.r):
+            add("WARN", "CROSS", f"{'線' if s.kind == 'line' else '表' if s.kind == 'table' else '箱'} {_nm(s)} が要点帯に掛かる（下端 {s.r[3]:.2f}in。帯を置くスライドの本文は 6.18in まで）")
     for big in boxes:
         for s in boxes if big.line and big.kind == "rect" else ():
             ow, oh = _inter(s.r, big.r)

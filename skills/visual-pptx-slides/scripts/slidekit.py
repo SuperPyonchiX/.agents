@@ -1,17 +1,7 @@
-"""slidekit — python-pptx で「図解型」スライドを組むための部品集。
+"""slidekit — navy_parts.py と diagram_core.py の土台（python-pptx の薄い包み・theme の読み込み・図形の命名）。
 
-使い方（build_deck.py から import する）:
-
-    import sys; sys.path.insert(0, "<スキルのディレクトリ>/scripts")
-    from slidekit import Deck
-
-    deck = Deck(theme="navy")                 # assets/themes/<name>.json か JSON のパス
-    s = deck.slide(chapter=1, kicker="章名",
-                   title="結論文の中で[[変化点]]だけ朱にする",
-                   source="出典: ...")
-    s.before_after(before={...}, after={...})    # パターン関数（引数は各関数の docstring）
-    s.action_band("次にやる1手を1文で")
-    deck.save("out/deck.pptx")
+build_deck.py からは navy_parts の setup・frame・finish を通して使う（書き方は assets/templates/build_deck_navy.py）。
+数値のグラフ（bar_ranking・column_compare・gantt・matrix）だけは、frame() の戻り値から直接呼ぶ。
 
 約束ごと:
 - 座標と寸法はすべてインチ（float）。スライドは 13.333 x 7.5 インチ（16:9）。
@@ -46,6 +36,10 @@ except ImportError as e:  # build_deck.py から import されたときもここ
 
 import layout_check
 import textmetrics
+
+for _st in (sys.stdout, sys.stderr):      # パスに端末の文字コードに無い字（— や絵文字）があっても、知らせの表示で落とさない
+    if hasattr(_st, "reconfigure"):
+        _st.reconfigure(errors="replace")
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 THEME_DIR = os.path.normpath(os.path.join(HERE, "..", "assets", "themes"))
@@ -204,6 +198,11 @@ class Deck:
                        color="muted", align="right", name="PAGE")
         d = os.path.dirname(os.path.abspath(path))
         os.makedirs(d, exist_ok=True)
+        if os.path.exists(path):
+            try:
+                open(path, "r+b").close()
+            except PermissionError:      # 先に確かめる。写しを取ってから落ちると、再実行のたびに同じ kept-N が増える
+                sys.exit(f"{path} に書き込めない。PowerPoint で開いたままなら、閉じてもらってから再実行する（build_deck.py は直さない）")
         _keep_edited(path)
         self.prs.save(path)
         with open(path + ".sha256", "w", encoding="ascii") as f:
@@ -385,7 +384,8 @@ class Slide:
         """枠なしの文字。check_deck.py のはみ出し判定の対象（名前が T: で始まる）。"""
         tb = self.shapes.add_textbox(Inches(x), Inches(y), Inches(w), Inches(h))
         size = size or self.d.S["body"]
-        self._write(tb.text_frame, text if code else textmetrics.tidy(text, size, w - 0.12, bold), size, color, bold,
+        text = [[(ln, {})] for ln in str(text).split("\n")] if code else textmetrics.tidy(text, size, w - 0.12, bold)      # コードの [[ ]]・{{ }} は強調の記号ではない
+        self._write(tb.text_frame, text, size, color, bold,
                     align, valign, line_spacing)
         self._n += 1
         if name in ("TITLE", "SOURCE", "PAGE"):
@@ -474,7 +474,7 @@ class Slide:
             pic = self.shapes.add_picture(path, Inches(x), Inches(y), Inches(w), Inches(h))
         else:
             pic = self.box(x, y, w, h, fill="panel", line="muted", dash=True, radius=0.08,
-                           text=caption or "画像差し替え", size=self.d.S["caption"], color="muted")
+                           text=caption or "画像差し替え", size=self.d.S["caption"], color="muted", name="B:image-missing")
         return pic
 
     def notes(self, text):

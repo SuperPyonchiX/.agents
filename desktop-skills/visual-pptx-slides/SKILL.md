@@ -9,7 +9,7 @@ description: 図解が主役のスライドを .pptx で作る・更新する（
 
 ## デスクトップ版について
 
-これは claude.ai（Web・デスクトップアプリ）と Microsoft 365 Copilot のサンドボックスで動かすための版。CLI 版（Claude Code など）との違いは4点。
+これは claude.ai・ChatGPT・Gemini・Microsoft 365 Copilot のサンドボックスで動かすための版。CLI 版（Claude Code など）との違いは4点。
 
 1. **ユーザーの PC には触れない。** 素材はチャットに添付されたファイルから読み、成果物はダウンロードできるファイルとして渡す。
 2. **画像化は LibreOffice だけ。** PowerPoint は無い。和文フォントの有無を `scripts/check_fonts.py` で先に調べ、結果で目視の範囲を変える（手順4）。和文フォントが1つも無い環境（M365 Copilot で実際にあった）では、同梱の Noto Sans JP を入れて substitute にする。
@@ -120,7 +120,7 @@ slides-work/<deck名>/
 
 ### 4. 検証ループを回す
 
-- ERROR は必ず直す。WARN は直すか理由を log.md に書く。DENSE は許容してよい。
+- ERROR は必ず直す。WARN は直すか理由を log.md に書く。
 - 目視の範囲はフォントの状態で変わる。
   - `exact`：すべて見る。
   - `substitute`：文字のはみ出し・折り返しは画像で判定しない（文字幅が PowerPoint とずれる）。はみ出しは check_deck.py の結果を正とし、画像では配置・重なり・色・図の形を見る。
@@ -166,7 +166,6 @@ U1. 入口を決める ──▶ U2. 手直しを取り込む ──▶ U3. 変�
 ## ハマりどころ
 
 - 指摘 0 件のまま、線や囲みが文字に掛かった図を渡していた。OVERFLOW・OVERLAP が出たら座標か言葉を直す。図形名（`name=`）を `X:` で始めて検査から外すのは、わざと重ねる線と、文の一部に敷くマーカーだけ。
-
 - PowerPoint で手直しされた out/deck.pptx を、build_deck.py の作り直しで上書きしていた。いまは作ったままでない pptx を deck.kept-N.pptx に残す。その表示が出たら、比べ終わるまで消さない。
 - 「工程図を1枚」と頼まれて、担当レーンの全体像（型J）で済ませていた。工程図は型G。
 
@@ -179,7 +178,7 @@ U1. 入口を決める ──▶ U2. 手直しを取り込む ──▶ U3. 変�
 | `references/diagram-api.md` | 手順3で図を描くとき（基本要素・部品・型 J〜S。型S シーケンスの書き方もここ） |
 | `references/mechanism-figures.md` | 手順2・3で、型に無い仕組みを図にするとき（発想の手順と早見表 M1〜M13） |
 | `references/visual-checklist.md` | 手順4の毎周 |
-| `references/environments.md` | claude.ai と M365 の違い、SVG で貼るとき |
+| `references/environments.md` | 環境ごとの違い（claude.ai・ChatGPT・Gemini・M365）、SVG で貼るとき |
 | `references/update-deck.md` | 既存デッキを更新するとき（U1 の前に毎回。違いの種類ごとの取り込み方） |
 | `assets/templates/outline_navy.md` ・ `build_deck_navy.py` | 手順2・3でコピーして使う |
 | `assets/examples/navy_diagram_deck.py` | 型 J〜S・コード抜粋の完成例（PPTX と SVG を両方出す。例は架空） |

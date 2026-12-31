@@ -18,12 +18,14 @@
     ERROR  SEQ_OVERLAP  シーケンス図の文字同士（メッセージ・条件・注釈）が重なっている
     WARN   ORPHAN       読みにくい改行（最後の行が1〜2文字だけ・カタカナ語や英単語や番号の途中）
     WARN   TOUCH        文字が枠線や隣の箱に、箱が囲みの枠線にくっついている
-    WARN   CROSS        線が箱の中や裏を通り抜ける・箱どうしが半端に重なる
+    WARN   CROSS        線が箱の中や裏を通り抜ける・箱どうしが半端に重なる・要点帯や表に手前から掛かる
+    WARN   LOW_CONTRAST 文字が地とほとんど同じ色で読めない（白い札に白い字など）
+    WARN   NO_IMAGE     s.image() のファイルが見つからず、差し替えの枠のまま
     WARN   MARGIN       図形や文字が左右の余白（0.6in）の外に出ている・ページ下の線に掛かっている
     WARN   ACCENT_MANY  図中（タイトル以外）の朱が 3 箇所を超える（塗りと文字を数える。表は朱の列ごとに1。線は数えない）
-    WARN   DENSE        1 スライドの文字数が 260 字を超える（表のセルを含む）
-    WARN   OFF_PALETTE  theme に無い色が使われている
-    WARN   UNCHECKED    検査できない図形（グループ・グラフ・埋め込み・回した文字・縦書きなど）がある。目視で確かめる
+    WARN   DENSE        1 スライドの文字数が 700 字を超える（表のセルを含む）
+    WARN   OFF_PALETTE  theme に無い色が使われている（塗り・線・文字）
+    WARN   UNCHECKED    検査できない図形（グループ・グラフ・SmartArt・埋め込み・手書き・数式・回した文字・縦書きなど）がある。目視で確かめる
 
 文字の範囲は、字幅表 assets/fontmetrics.json で1行ずつ折り返しを計算して求める（layout_check.py）。
 BIZ UDPゴシックの無い環境で描いた画像とはずれる。指摘が 0 件でも render.py の画像で最終確認すること。
@@ -103,6 +105,19 @@ def _colors_in(shape):
                 if c:
                     out.append(c)
     return out
+
+
+def _line_color(shape):
+    try:
+        return [str(shape.line.color.rgb)] if shape.line.fill.type == 1 else []
+    except Exception:
+        return []
+
+
+def write_json(path, data):
+    os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
+    with open(path, "w", encoding="utf-8") as f:
+        json.dump(data, f, ensure_ascii=False, indent=2)
 
 
 def load_theme(name):
@@ -213,6 +228,9 @@ def _check_one(slide, idx, add, sw, sh, palette, accent):
     off = set()
     for level, code, msg in layout_check.check_slide(slide, cover=idx == 1):
         add(level, code, idx, msg)
+    for el in slide.shapes._spTree.iterchildren("{http://schemas.openxmlformats.org/markup-compatibility/2006}AlternateContent"):
+        nv = next(el.iter("{*}cNvPr"), None)
+        add("WARN", "UNCHECKED", idx, f"{nv.get('name') if nv is not None else '?'}: 手書き・数式などの検査できない図形。画像で目視する")
     for shp in slide.shapes:
         if shp.left is None or shp.width is None:
             if not shp.has_text_frame or shp.text_frame.text.strip():
@@ -228,15 +246,16 @@ def _check_one(slide, idx, add, sw, sh, palette, accent):
             accent_n += a
             off |= o
             continue
-        if shp.shape_type is not None and int(shp.shape_type) in (6, 3, 7, 10):
-            # 6 = グループ, 3 = グラフ, 7 = 埋め込み OLE, 10 = リンク OLE
+        if shp._element.tag.endswith(("}grpSp", "}graphicFrame")):      # グループ・グラフ・SmartArt・埋め込み（表は上で済んでいる）
             add("WARN", "UNCHECKED", idx, f"{shp.name}: 中身を検査できない図形。画像で目視する")
             continue
+        if shp.name == "B:image-missing":
+            add("WARN", "NO_IMAGE", idx, "画像ファイルが見つからず、差し替えの枠のまま（s.image() のパスを確かめる）")
         cols = _colors_in(shp)
         if shp.name != "TITLE" and ":legend" not in shp.name:
             accent_n += sum(1 for c in cols if c == accent)
         if not shp.name.startswith("B:fade"):
-            off |= {c for c in cols if c not in palette}
+            off |= {c for c in cols + _line_color(shp) if c not in palette}
         if not shp.has_text_frame:
             continue
         tf = shp.text_frame
@@ -272,7 +291,7 @@ def _check_one(slide, idx, add, sw, sh, palette, accent):
     _check_sequence(slide, idx, add, textboxes)
     if accent_n > 3:
         add("WARN", "ACCENT_MANY", idx, f"図中の朱が {accent_n} 箇所（タイトル以外は変化点1つに絞る）")
-    if chars > 260:
+    if chars > 700:
         add("WARN", "DENSE", idx, f"文字数 {chars}（図を主役にし、文は短いラベルにする）")
     if off:
         add("WARN", "OFF_PALETTE", idx, f"theme に無い色: {', '.join(sorted(off))}")
@@ -319,18 +338,15 @@ def main():
     except InputError as e:
         print(f"[検査不能] {e}", file=sys.stderr)
         if a.json:
-            with open(a.json, "w", encoding="utf-8") as f:
-                json.dump({"status": "unchecked", "reason": str(e)}, f, ensure_ascii=False, indent=2)
+            write_json(a.json, {"status": "unchecked", "reason": str(e)})
         return 2
     err = [i for i in issues if i["level"] == "ERROR"]
     for i in issues:
         print(f"[{i['level']}] slide {i['slide']:>2} {i['code']}: {i['msg']}")
     print(f"--- ERROR {len(err)} / WARN {len(issues) - len(err)}")
     if a.json:
-        with open(a.json, "w", encoding="utf-8") as f:
-            json.dump({"status": "error" if err else "ok", "pptx": os.path.abspath(a.pptx),
-                       "sha256": sha256(a.pptx), "theme": a.theme, "errors": len(err),
-                       "issues": issues}, f, ensure_ascii=False, indent=2)
+        write_json(a.json, {"status": "error" if err else "ok", "pptx": os.path.abspath(a.pptx),
+                            "sha256": sha256(a.pptx), "theme": a.theme, "errors": len(err), "issues": issues})
     return 1 if err else 0
 
 

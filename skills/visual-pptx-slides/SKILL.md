@@ -100,11 +100,11 @@ slides-work/<deck名>/
 2. `assets/templates/build_deck_navy.py` を作業ディレクトリにコピーし、`SKILL_DIR` を埋める。
 3. スライドごとに `s = frame(章, タイトル, notes=話す内容)`（要点帯を置くスライドだけ `band=要点の1文` を足す） → `c = Canvas("navy")` に図を描く → `c.to_pptx(s)`。図を大きく使いたいスライドは lead を省き、本文を y=1.6 から使う。
 4. Claude のスライドや HTML にも出すなら、同じ Canvas から `c.to_svg(view=…)` で SVG を書き出す（`references/environments.md`）。
-5. `python build_deck.py` で `out/deck.pptx` を作る。例外が出たらそのブロックを直して再実行。
+5. `python build_deck.py` で `out/deck.pptx` を作る。例外が出たらそのブロックを直して再実行。「書き込めない」と出たら PowerPoint で開いたままなので、閉じてもらってから再実行する。
 
 ### 4. 検証ループを回す
 
-- ERROR は必ず直す。WARN は直すか理由を log.md に書く。DENSE は許容してよい。
+- ERROR は必ず直す。WARN は直すか理由を log.md に書く。
 - 目視は `references/visual-checklist.md` の A・V（見た目）と C（中身）、`navy-style.md` の「検査の観点」を当てる。`render/sheet.png` で全体を見たあと、**全スライドの PNG を1枚ずつ開く**。
 - 見た目（A・V）のレビューはサブエージェントに渡す。渡すのは `render/` の PNG と visual-checklist.md のパスだけにし、不合格を `s5-V3: …` の形で列挙させる（直させない。迷ったら「判断保留」＝不合格扱い）。サブエージェントが使えない環境では、他人のデッキをレビューする立場で自分で行う。
 - 中身（C）は自分で当てる。画像を作れなかったときも省かず、`diff_deck.py --dump out/deck.pptx` の文字を outline.md と素材に突き合わせる。
@@ -145,7 +145,6 @@ U1. 入口を決める ──▶ U2. 手直しを取り込む ──▶ U3. 変�
 ## ハマりどころ
 
 - 指摘 0 件のまま、線や囲みが文字に掛かった図を渡していた。OVERFLOW・OVERLAP が出たら座標か言葉を直す。図形名（`name=`）を `X:` で始めて検査から外すのは、わざと重ねる線と、文の一部に敷くマーカーだけ。
-
 - PowerPoint で手直しされた out/deck.pptx を、build_deck.py の作り直しで上書きしていた。いまは作ったままでない pptx を deck.kept-N.pptx に残す。その表示が出たら、比べ終わるまで消さない。
 - 「工程図を1枚」と頼まれて、担当レーンの全体像（型J）で済ませていた。工程図は型G。
 

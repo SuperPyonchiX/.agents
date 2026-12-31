@@ -2,7 +2,7 @@
 
     python build_deck.py              # → out/deck.pptx
 各ブロックの見出しの型番号は references/navy-style.md の「図の型の早見表」と同じ。使わない型は消す。
-型J のブロックは Canvas（diagram_core）で描く例。型 K〜R も同じ書き方で、呼び方は
+型J のブロックは Canvas（diagram_core）で描く例。型 K〜S も同じ書き方で、呼び方は
 references/diagram-api.md、完成例は assets/examples/navy_diagram_deck.py を見る。
 """
 import os
@@ -55,7 +55,7 @@ flow(s, MX + 0.25, BY + 2.65, CW - 0.5, 1.1,
 
 # --- 型B コンテキストウィンドウの点図 ＋ 良い例/悪い例 -----------------------
 s = frame("章2", "主張：必要な情報を揃え、不要な情報を減らす", tab=1,
-          lead="AIは窓に入った情報だけで判断する", band="要点の1文", source=SRC)
+          lead="AIは窓に入った情報だけで判断する", band="要点の1文", source=SRC, notes="話す内容はノートへ")
 legend(s, MX, BY - 0.02, [("●", "必要な情報"), ("○", "関連する資料"), ("×", "不要・重複")])
 wy, wh = BY + 0.4, 1.45
 ctxwin(s, MX, wy, 3.2, wh)
@@ -84,7 +84,7 @@ for k, (lab, kind, its, res, rst) in enumerate([
 
 # --- 型E 確認ループ（作る→確かめる→NGなら戻る） -------------------------------
 s = frame("章2", "主張：確かめ方まで書くと、AIは満たすまで直す", tab=1,
-          lead="1行のリード文", band="要点の1文", source=SRC)
+          lead="1行のリード文", band="要点の1文", source=SRC, notes="話す内容はノートへ")
 panel(s, MX, BY, CW, 1.95, "見出し（例：○○の作業）")
 xs = flow(s, MX + 0.25, BY + 0.5, CW - 0.5, 0.85,
           [("プロンプト\n完了条件つき", "n", 2.6), ("AI\n作る", "w", 2.3),
@@ -109,6 +109,6 @@ usecase("仕事A", "ユースケース：仕事Aの具体的な作業名",
          ("ユーザー", "確定", "承認して\n展開")],
         [(3, 1, "指摘あり：③ → ① へ戻る")],
         [[("成果物の名前", {"bold": True, "color": "primary", "size": 15})], [("＋ 付随する成果物", {})]],
-        source=SRC)
+        source=SRC, notes="話す内容はノートへ")
 
 finish(OUT)

@@ -63,11 +63,10 @@
       "expected_output": "スタイルを紺の説明資料（navy_parts・theme navy）にし、工程図（usecase）を含むデッキを検証ループを通して渡す",
       "files": [],
       "expectations": [
-        "build_deck.py が navy_parts を import し、setup() を theme navy で呼んでいる",
+        "build_deck.py が navy_parts を import し、navy 以外の theme を指定していない",
         "build_deck.py に usecase( の呼び出しがある",
         "check.json の theme が navy で errors 0",
         "outline.md に通しで使う例（聞き手の作業）が書かれている",
-        "WARN の DENSE を直さなかった場合は log.md に navy のため許容と書かれている",
         "報告で、自分で置いた工程の分け方を「一例」と伝えている",
         "usecase を使わずに lane_flow（型J）だけで工程図を済ませていない"
       ]

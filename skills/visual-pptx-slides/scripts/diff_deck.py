@@ -25,10 +25,11 @@
     NOTES     ノート
     MOVED     位置（--tol インチを超えたとき。既定 0.02）
     RESIZED   大きさ（同上）
-    FILL / LINE   塗り・線の色
+    FILL / LINE   塗り・線の色（「テーマ:ACCENT_2」は PowerPoint の色の一覧から選んだ色、GRADIENT などは単色でない塗り）
     FORMAT    文字は同じで、文字の大きさ・太字・色が違う
     LOOK      上のほかの見た目（画像の差し替えと切り抜き・リンク先・矢印の向き・回転と反転・非表示・線の太さと破線・
-              図形の形・影などの効果の有無・文字揃え・斜体・下線・書体）
+              図形の形・影などの効果の有無・文字揃え・斜体・下線・書体・表の列幅と行高・表のセルの書式）
+    COMMENT   比べる側に付いたコメント（返信を含む）
     ORDER     図形の重なり順
     SLIDE_LOOK  スライドの背景・非表示・画面切り替え・アニメーションの有無
     SHAPE_ADDED / SHAPE_DELETED   図形の追加・削除（画像・グラフなどもここ。--extract を付けると足された画像を書き出す）
@@ -48,8 +49,10 @@ import json
 import os
 import re
 import sys
+from types import SimpleNamespace
 
 try:
+    from lxml import etree
     from pptx import Presentation
 except ImportError as e:
     print(f"python-pptx が読み込めない（{e}）。`pip install python-pptx` で導入してから再実行する。",
@@ -65,11 +68,14 @@ def _inch(v):
 
 
 def _rgb(fmt):
-    """塗り・線の色を 6 桁の HEX で返す。単色でなければ None。"""
+    """塗り・線の色。単色は 6 桁の HEX、テーマの色は「テーマ:名前」、グラデーションなどは種類の名前、塗りなしは None。"""
     try:
-        if fmt.type is None:
+        if fmt.type is None or int(fmt.type) == 5:      # 5 = 塗りなし
             return None
-        return str(fmt.fore_color.rgb)
+        if int(fmt.type) != 1:
+            return fmt.type.name
+        c = fmt.fore_color
+        return str(c.rgb) if int(c.type) == 1 else f"テーマ:{c.theme_color.name}"
     except Exception:
         return None
 
@@ -125,9 +131,11 @@ def _runsig(shp):
                 col = str(f.color.rgb) if f.color and f.color.type is not None else None
             except Exception:
                 col = None
-            t = (f.size.pt if f.size else None, f.bold, col)
-            if not sig or sig[-1] != t:   # PowerPoint は保存時に同じ書式の連をまとめるので、続く同じ書式は1つに数える
-                sig.append(t)
+            t, n = (f.size.pt if f.size else None, f.bold, col), len(r.text.replace(" ", ""))
+            if sig and sig[-1][0] == t:   # PowerPoint は保存時に同じ書式の連をまとめるので、続く同じ書式は1つに数える
+                sig[-1][1] += n
+            else:
+                sig.append([t, n])
     return sig
 
 
@@ -179,6 +187,10 @@ def _look(shp):
                 if not sig or sig[-1] != v:
                     sig.append(v)
             out[name] = sig
+    if getattr(shp, "has_table", False) and shp.has_table:
+        tbl = shp.table
+        out["表の列幅と行高"] = [[round(_inch(c.width), 2) for c in tbl.columns], [round(_inch(r.height), 2) for r in tbl.rows]]
+        out["表のセルの書式"] = [[_rgb(c.fill), _runsig(SimpleNamespace(has_text_frame=True, text_frame=c.text_frame))] for r in tbl.rows for c in r.cells]
     if _tag(el) == "pic":
         try:
             out["画像"] = hashlib.sha256(shp.image.blob).hexdigest()[:12]
@@ -217,12 +229,23 @@ def _out_of_order(pairs):
     return [p["name"] for i, (p, _) in enumerate(seq) if i not in keep]
 
 
-def _walk(shapes, out):
+def _to_slide(g, at):
+    """グループの中の座標をスライドの座標に直す関数を作る（PowerPoint は中の座標を据え置き、枠だけを動かす）。"""
+    xf = next(iter(g._element.xpath("./p:grpSpPr/a:xfrm")), None)
+    v = {k: [int(e.get(n)) for n in names] for k, names in (("off", "xy"), ("ext", ("cx", "cy")), ("chOff", "xy"), ("chExt", ("cx", "cy")))
+         for e in (xf.xpath(f"./a:{k}") if xf is not None else ())}
+    if len(v) < 4 or not all(v["chExt"]):
+        return at
+    sx, sy = (v["ext"][i] / v["chExt"][i] for i in (0, 1))
+    return lambda x, y, w, h: at(v["off"][0] + (x - v["chOff"][0]) * sx, v["off"][1] + (y - v["chOff"][1]) * sy, w * sx, h * sy)
+
+
+def _walk(shapes, out, at=lambda *v: v):
     for shp in shapes:
         kind = str(shp.shape_type).split(".")[-1].split(" ")[0] if shp.shape_type is not None else "SHAPE"
         rec = {
             "name": shp.name, "id": shp.shape_id, "kind": kind,
-            "x": _inch(shp.left), "y": _inch(shp.top), "w": _inch(shp.width), "h": _inch(shp.height),
+            **dict(zip("xywh", map(_inch, at(*(v or 0 for v in (shp.left, shp.top, shp.width, shp.height)))))),
             "text": _text(shp), "runs": _runsig(shp), "fill": None, "line": None, "look": _look(shp), "z": len(out),
         }
         try:
@@ -240,7 +263,31 @@ def _walk(shapes, out):
                 pass
         out.append(rec)
         if kind == "GROUP":
-            _walk(shp.shapes, out)
+            _walk(shp.shapes, out, _to_slide(shp, at))
+    return out
+
+
+def _comments(sl):
+    """PowerPoint のコメント（返信を含む）の文字。新旧どちらの保存形も読む。"""
+    out = []
+    for rel in sl.part.rels.values():
+        if rel.reltype.endswith("/relationships/comments") and not rel.is_external:
+            for cm in etree.fromstring(rel.target_part.blob):
+                out.append("".join(e.text or "" for e in cm.iter() if _tag(e) in ("t", "text")))
+    return out
+
+
+def _alternate(sl, z):
+    """python-pptx の shapes に出てこない図形（手書き・数式・3D モデル・新しい種類のグラフなど）。"""
+    out = []
+    for el in sl.shapes._spTree.iterchildren():
+        if _tag(el) != "AlternateContent":
+            continue
+        nv = next((e for e in el.iter() if _tag(e) == "cNvPr"), None)
+        off, ext = (next((e for e in el.iter() if _tag(e) == n and e.get(k)), None) for n, k in (("off", "x"), ("ext", "cx")))
+        box = [int(e.get(k)) if e is not None else 0 for e, k in ((off, "x"), (off, "y"), (ext, "cx"), (ext, "cy"))]
+        out.append({"name": nv.get("name") if nv is not None else "?", "id": int(nv.get("id")) if nv is not None else 0, "kind": "手書き・数式など",
+                    **dict(zip("xywh", map(_inch, box))), "text": "", "runs": [], "fill": None, "line": None, "look": {}, "z": z + len(out)})
     return out
 
 
@@ -249,12 +296,14 @@ def load(path):
     slides = []
     for i, sl in enumerate(prs.slides, 1):
         shapes = _walk(sl.shapes, [])
+        shapes += _alternate(sl, len(shapes))
         title = next((s["text"] for s in shapes if s["name"] == "TITLE" and s["text"]), None)
         if title is None:
             title = next((s["text"] for s in shapes if s["text"]), "")
-        notes = sl.notes_slide.notes_text_frame.text if sl.has_notes_slide else ""
+        nf = sl.notes_slide.notes_text_frame if sl.has_notes_slide else None      # ノートの本文枠だけ消されていることがある
+        notes = nf.text if nf is not None else ""
         slides.append({"index": i, "title": _plain(title).strip(), "key": re.sub(r"[ \v]", "", title or ""),
-                       "shapes": shapes, "notes": notes, "look": _slide_look(sl)})
+                       "shapes": shapes, "notes": notes, "look": _slide_look(sl), "comments": _comments(sl)})
     return slides
 
 
@@ -298,12 +347,24 @@ def align_slides(a, b):
 
 
 # ---- 図形の対応づけと比較 -----------------------------------------------------
-def _keyed(shapes):
-    seen, out = {}, {}
+def _keyed(shapes, base=None):
+    """{(名前, 番号): 図形}。番号は同じ名前の中での出現順。base を渡すと、文字と位置の合う相手がある図形は、その番号を先に取る
+    （同じ名前が並ぶ中の1つを消したときに、後ろが1つずつずれて対にならないように）。"""
+    out, rest, left = {}, [], dict(base or {})
     for s in shapes:
-        k = seen.get(s["name"], 0)
-        seen[s["name"]] = k + 1
-        out[(s["name"], k)] = s
+        k = next((k for k, o in left.items() if k[0] == s["name"] and o["text"] == s["text"]
+                  and abs(o["x"] - s["x"]) <= NEAR and abs(o["y"] - s["y"]) <= NEAR), None)
+        if k:
+            out[k] = s
+            del left[k]
+        else:
+            rest.append(s)
+    for s in rest:
+        k = next((k for k in left if k[0] == s["name"]), None)
+        if k is None:
+            k = (s["name"], 1 + max((n for m, n in [*out, *(base or {})] if m == s["name"]), default=-1))
+        out[k] = s
+        left.pop(k, None)
     return out
 
 
@@ -330,7 +391,8 @@ def _src_lines(src_lines, old):
 
 def diff_slide(a, b, tol, src_lines):
     ch = []
-    ka, kb = _keyed(a["shapes"]), _keyed(b["shapes"])
+    ka = _keyed(a["shapes"])
+    kb = _keyed(b["shapes"], ka)
     only_a = [k for k in ka if k not in kb]
     only_b = [k for k in kb if k not in ka]
     pairs = [(ka[k], kb[k]) for k in ka if k in kb]
@@ -395,6 +457,7 @@ def diff_slide(a, b, tol, src_lines):
         if s.get("_img"):
             c["_img"] = s["_img"]
         ch.append(c)
+    ch += [{"type": "COMMENT", "new": x} for x in b["comments"] if x not in a["comments"]]
     if (a["notes"] or "").strip() != (b["notes"] or "").strip():
         ch.append({"type": "NOTES", "old": a["notes"], "new": b["notes"],
                    "src_lines": _src_lines(src_lines, a["notes"])})
@@ -490,6 +553,8 @@ def run_diff(args):
                 print(f"  {t} {c['old']} 枚目 → {c['new']} 枚目")
             elif t in ("TEXT", "BREAK", "NOTES"):
                 print(f"  {t} {c.get('shape', '')}: 「{_clip(c['old'])}」→「{_clip(c['new'])}」{src}")
+            elif t == "COMMENT":
+                print(f"  {t}: 「{_clip(c['new'], 200)}」")
             elif t in ("MOVED", "RESIZED"):
                 print(f"  {t} {c['shape']}: {c['old']} → {c['new']}")
             elif t in ("FILL", "LINE"):
@@ -514,6 +579,7 @@ def run_diff(args):
         print(f"許したスライドの外の違い: {unexpected} 枚")
 
     if args.json:
+        os.makedirs(os.path.dirname(os.path.abspath(args.json)), exist_ok=True)
         with open(args.json, "w", encoding="utf-8") as f:
             json.dump({"status": "ok", "base": args.base, "edited": args.edited,
                        "sha256": {"base": sha256(args.base), "edited": sha256(args.edited)},

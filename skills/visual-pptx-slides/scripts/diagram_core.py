@@ -9,7 +9,7 @@
 設計:
 - 一番下は5つの基本要素だけ: rect / ellipse / path（M・L・C・Z）/ line / text。
   PowerPoint では path を自由図形（custGeom）で描くので、既定の図形の種類に縛られない。
-- 部品（書類・人・目・✓/×・札・担当の帯・現在地…）と型（J〜R）は基本要素の組み合わせ。
+- 部品（書類・人・目・✓/×・札・担当の帯・現在地…）と型（J〜S）は基本要素の組み合わせ。
 - 色は theme の色名。担当の色は OWN（AI=ai, 人=human, 機械=machine）。失敗は warn / accent_soft。
 - 依存は標準ライブラリだけ（to_pptx を使うときだけ python-pptx が要る）。
 API の一覧は references/diagram-api.md。
@@ -190,6 +190,7 @@ class Canvas:
     # ---- 出力: SVG
     def to_svg(self, view=None, px_per_in=144, label="図"):
         """SVG の文字列。view=(x, y, w, h) で切り出す範囲（インチ）。1in=144px（16:9 で 1920px 幅）。"""
+        from slidekit import _marked      # [[語]]・{{語}} の強調を PPTX と同じに読む
         vx, vy, vw, vh = view or (0, 0, self.w, self.h)
         S = px_per_in
         out = [f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {vw*S:.0f} {vh*S:.0f}" '
@@ -230,10 +231,12 @@ class Canvas:
             ax = {"left": X(x) + 0.05 * S, "center": X(x + w / 2), "right": X(x + w) - 0.05 * S}[align]
             anchor = {"left": "start", "center": "middle", "right": "end"}[align]
             fam = f' font-family="{escape(self.mono)}, monospace" xml:space="preserve"' if mono else ""
+            us = lambda t: re.sub("_+", r'<tspan font-family="Segoe UI, sans-serif">\g<0></tspan>', escape(t))  # noqa: E731
             r = [f'<text font-size="{fs:.1f}" fill="#{self.col(color)}" font-weight="{700 if bold else 400}" '
                  f'text-anchor="{anchor}"{fam}>']
             for n, ln in enumerate(lines):
-                body = escape(ln) if mono else re.sub("_+", r'<tspan font-family="Segoe UI, sans-serif">\g<0></tspan>', escape(ln))
+                body = escape(ln) if mono else "".join(
+                    f'<tspan fill="#{self.col(o["color"])}" font-weight="700">{us(t)}</tspan>' if o else us(t) for t, o in _marked(ln))
                 r.append(f'<tspan x="{ax:.1f}" y="{top + lh * n + fs * 0.92:.1f}">{body}</tspan>')
             return "".join(r) + "</text>"
 
@@ -464,7 +467,7 @@ def code_block(c, x, y, w, title, lines, hl=None, size=12, line_h=None, mark_w=N
     return ys, (x, y, w, h)
 
 
-# ================================================================ 型 J〜R
+# ================================================================ 型 J〜S
 def _detours(A, B, top, bottom):
     """箱 A の上か下から出て箱 B の上か下へ戻る折れ線の候補を、短い順に返す。top・bottom = 帯の上端・下端を通す高さ。"""
     out, cb = [], B[0] + B[2] / 2

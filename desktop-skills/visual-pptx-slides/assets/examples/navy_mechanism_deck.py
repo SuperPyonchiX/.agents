@@ -5,7 +5,7 @@
     python <SKILL_DIR>/scripts/check_deck.py out/mechanism_deck.pptx
 生成物はカレントディレクトリに出る。リポジトリの外（一時フォルダなど）で実行する。
 
-見どころ: 型（J〜R）の関数はほとんど使っていない。各スライドの仕組みに合わせて、rect・path・ellipse・chip などの
+見どころ: 型（J〜S）の関数はほとんど使っていない。各スライドの仕組みに合わせて、rect・path・ellipse・chip などの
 基本要素で図の形を一から組んでいる。図の形の選び方は references/mechanism-figures.md の早見表（M1〜M12）、
 各ブロックの「# 図の形:」の行がその番号。真似るのは形の考え方で、座標や部品の並びをそのまま流用しない。
 数値・確率・区切り・各ヘッドの役割は説明用のイメージ（スライドにも注記している）。
