@@ -2,6 +2,7 @@
 
 単体では実行しない。トークンは環境変数 NOTION_TOKEN から読む。
 """
+import http.client
 import json
 import os
 import sys
@@ -24,6 +25,14 @@ TOKEN_GUIDE = """NOTION_TOKEN が設定されていません。次の手順で�
 3. 環境変数 NOTION_TOKEN に設定する（PowerShell の例）
    [Environment]::SetEnvironmentVariable('NOTION_TOKEN', 'ntn_xxxx', 'User')
    設定後はシェルを開き直す"""
+
+
+class ApiExit(SystemExit):
+    """終了コード1。unknown=True は、書き込みが届いたかどうか分からない失敗（切断・時間切れ・5xx）。"""
+
+    def __init__(self, unknown):
+        super().__init__(1)
+        self.unknown = unknown
 
 
 def get_token():
@@ -59,10 +68,22 @@ def request(method, path, payload=None, version=None):
                 time.sleep(float(e.headers.get("Retry-After", "2")))
                 continue
             print("API error {}: {}".format(e.code, body), file=sys.stderr)
-            sys.exit(1)
-        except urllib.error.URLError as e:
-            print("接続エラー: {}".format(e.reason), file=sys.stderr)
-            sys.exit(1)
+            raise ApiExit(e.code >= 500) from None
+        except (OSError, http.client.HTTPException) as e:  # URLError・切断・時間切れ
+            print("接続エラー: {}".format(getattr(e, "reason", None) or repr(e)), file=sys.stderr)
+            raise ApiExit(True) from None
+
+
+def ds_id(value):
+    """`env:変数名` なら環境変数から読む（PC ごとに保存先を変える・使わない PC では設定しない）。"""
+    if value and value.startswith("env:"):
+        name = value[4:]
+        v = os.environ.get(name, "").strip()
+        if not v:
+            print("ERROR: 環境変数 {} が設定されていません（この PC では保存先が決まっていない）".format(name), file=sys.stderr)
+            sys.exit(2)
+        return v
+    return value
 
 
 def load_json_arg(value, expect_type):
@@ -73,8 +94,8 @@ def load_json_arg(value, expect_type):
         try:
             with open(value, encoding="utf-8-sig") as f:
                 text = f.read()
-        except OSError as e:
-            print("ファイルを読めません: {}".format(e), file=sys.stderr)
+        except (OSError, UnicodeDecodeError) as e:
+            print("ファイルを読めません（UTF-8 で保存する）: {}".format(e), file=sys.stderr)
             sys.exit(2)
     try:
         obj = json.loads(text)

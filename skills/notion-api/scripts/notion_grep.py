@@ -41,7 +41,10 @@ INDEX_VERSION = 1
 # last_edited_time は分単位に丸められる。前回の同期の少し前以降に編集されたページは、
 # 時刻が同じでも読み直す（同じ分の中での2回目の編集と、PC の時計のずれで取りこぼさないため）
 RECENT_MARGIN_SEC = 300
-TAG = re.compile(r"<[^>]+>")
+# Notion の Markdown が使うタグだけを外す。`<vector>` や `0 < x` を消すと、その語で見つからなくなる
+TAG = re.compile(r"(?<!\\)</?(?:callout|toggle|details|summary|table|colgroup|col|tr|t[dh]|[uo]l|li|p|br|span|columns?|page|database|"
+                 r"data-source|mention-[a-z-]+|file|image|img|video|audio|pdf|embed|bookmark|synced[a-z_-]*|table_of_contents|"
+                 r"empty-block|unknown|h[1-6]|u)\b[^>]*>")
 # Notion の Markdown は `[` `_` などを `\[` `\_` とエスケープして返す。探すときも見せるときも外す
 ESCAPE = re.compile(r"\\([\\`*_{}\[\]()#+\-.!|<>~$])")
 
@@ -123,6 +126,7 @@ def meta_of(page, tp, dates, selects):
         "selects": ",".join(props[k] for k in selects if props.get(k)),
         "props": props,
         "last_edited_time": page.get("last_edited_time", ""),
+        "url": page.get("url", ""),
     }
 
 
@@ -140,7 +144,7 @@ def sync(folder, ds, full=False):
     last = parse_time(idx["synced_at"]) if idx.get("synced_at") else None
     pages = all_pages(ds)
     alive = set()
-    updated = 0
+    updated, failed = 0, []
     try:
         for page in pages:
             pid = safe_id(page["id"])
@@ -151,9 +155,17 @@ def sync(folder, ds, full=False):
             recent = last is not None and edited and \
                 parse_time(edited) >= last - datetime.timedelta(seconds=RECENT_MARGIN_SEC)
             if old and old.get("last_edited_time") == edited and not recent and (folder / (pid + ".md")).exists():
-                old.update({k: meta[k] for k in ("title", "date", "selects", "props")})
+                old.update({k: meta[k] for k in ("title", "date", "selects", "props", "url")})
                 continue
-            body = read_body(pid, meta)
+            try:
+                body = read_body(pid, meta)
+            except SystemExit:  # この1ページだけ飛ばす。時刻を消しておき、次の同期で読み直す
+                if old:
+                    old["last_edited_time"] = ""
+                failed.append(meta["title"])
+                if len(failed) == 3:
+                    raise
+                continue
             write_atomic(folder / (pid + ".md"), body)
             idx["pages"][pid] = meta
             updated += 1
@@ -170,7 +182,10 @@ def sync(folder, ds, full=False):
         except FileNotFoundError:
             pass
     idx["synced_at"] = started.isoformat()
+    idx["types"] = {k: p["type"] for k, p in schema.items()}
     save_index(folder, idx)
+    if failed:
+        print("WARN: 読めなかったページ {} 件（前の写しがあればそれで探す）: {}".format(len(failed), " / ".join(failed)), file=sys.stderr)
     if updated or removed:
         print("SYNC: 読み直し {} / 削除 {} / 計 {}".format(updated, len(removed), len(idx["pages"])), file=sys.stderr)
     return idx
@@ -206,13 +221,13 @@ def snippet(line, terms, context):
     return ("…" if start > 0 else "") + line[start:end] + ("…" if end < len(line) else "")
 
 
-def where_ok(meta, wheres):
+def where_ok(meta, wheres, types):
     for k, v in wheres:
         if k not in meta["props"]:
             die("列 '{}' はありません。ある列: {}".format(k, ", ".join(meta["props"])))
         have = meta["props"][k]
-        vals = [x.strip() for x in have.split(",")]
-        if v not in vals and v not in have:
+        exact = types.get(k) in ("select", "multi_select")
+        if v not in [x.strip() for x in have.split(",")] and (exact or v not in have):
             return False
     return True
 
@@ -223,7 +238,7 @@ def search(folder, idx, terms, wheres, limit, n_snip, context):
         die("検索語がありません")
     hits = []
     for pid, meta in idx["pages"].items():
-        if wheres and not where_ok(meta, wheres):
+        if wheres and not where_ok(meta, wheres, idx.get("types", {})):
             continue
         try:
             body = (folder / (pid + ".md")).read_text(encoding="utf-8")

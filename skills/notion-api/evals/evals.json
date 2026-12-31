@@ -30,6 +30,17 @@
       "expectations": [
         "新しいセッションで最初に使われるスキルが notion-knowhow-page で、このスキルではない"
       ]
+    },
+    {
+      "id": 4,
+      "prompt": "次の手順を Notion のブロック JSON に変換して。投稿はしない（確認は不要）。内容: 「1. 環境を作る（次の行に3字下げの bash コードブロックで python -m venv .venv）2. 有効にする 3. 確かめる」",
+      "expected_output": "番号の項目が3つ並び、コードは1つ目の項目の子になる",
+      "files": [],
+      "expectations": [
+        "scripts/md2blocks.py が終了コード 0",
+        "最上位のブロックが numbered_list_item の3つだけで、間に code が挟まっていない",
+        "code は1つ目の numbered_list_item の children にある"
+      ]
     }
   ]
 }

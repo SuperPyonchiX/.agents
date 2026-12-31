@@ -23,7 +23,7 @@ $env:NOTION_TOKEN = 'ntn_xxxx'                                             # 現
 
 ## API バージョンと parent の形（重要）
 
-- ヘッダは `Notion-Version: 2025-09-03`（スクリプトが常に付ける）
+- ヘッダは `Notion-Version: 2025-09-03`（スクリプトが付ける。Markdown で読み書きする `notion_md.py`・`notion_grep.py` だけは `2026-03-11`）
 - ページ作成の parent は **`{"type": "data_source_id", "data_source_id": "<uuid>"}`**
 - 旧バージョン `2022-06-28` + `{"database_id": ...}` は、DB が複数データソースになった瞬間に
   **全リクエストが `400 Databases with multiple data sources are not supported` で落ちる**（実測）。
@@ -68,14 +68,15 @@ MCP のような `userDefined:` 接頭辞は付けない）。
 - rich_text の1要素は 2000 字未満（`md2blocks.py` が分割する）
 - ページ作成・追記の children は1リクエスト 100 ブロックまで（`notion_page.py` が分割追送する）
 - コードブロックの `language` は許可リスト外だと validation_error（`md2blocks.py` は plain text に落とす）
-- API は Markdown を直接受け付けない。必ずブロック JSON に変換してから渡す
+- ブロックの API（`notion_page.py`）は Markdown を受け付けない。`md2blocks.py` でブロック JSON に変換してから渡す。Markdown のまま渡せるのは `notion_md.py` が使う Markdown エンドポイントだけ
 
 ## 読み戻し検証
 
 投稿後に内容を確かめるには:
 
-- プロパティ → `notion_query.py query --compact` で該当ページを引く
-- 本文 → `notion_query.py blocks --page-id <id>`。各ブロックの `rich_text[].plain_text` を見る
+- 列と本文 → `notion_md.py read --page-id <id> --props`。表の中身と入れ子も出る
+- アイコン → `notion_query.py query --compact` の `icon`
+- ブロックの並び（終了3からの復旧で、直下の件数と順序を照合するとき） → `notion_query.py blocks --page-id <id>`
 
 ## 重複排除の作法
 

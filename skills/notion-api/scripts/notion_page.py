@@ -25,7 +25,7 @@ import json
 import sys
 from pathlib import Path
 
-from notion_http import load_json_arg, request
+from notion_http import ds_id, load_json_arg, request
 
 # 作成するページの先頭に必ず置く目次。見出しから Notion が自動で組み立てる
 TOC_BLOCK = {"object": "block", "type": "table_of_contents", "table_of_contents": {"color": "default"}}
@@ -164,7 +164,7 @@ def main():
     sub = parser.add_subparsers(dest="command", required=True)
 
     p_create = sub.add_parser("create", help="データソースにページを1件作成する")
-    p_create.add_argument("--data-source-id", required=True)
+    p_create.add_argument("--data-source-id", required=True, type=ds_id, help="ID か env:変数名")
     p_create.add_argument("--properties", required=True,
                           help="プロパティの JSON（リテラルまたはファイルパス）")
     p_create.add_argument("--blocks", help="本文ブロック配列の JSON（md2blocks.py の出力）")

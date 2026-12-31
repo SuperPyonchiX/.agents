@@ -18,7 +18,7 @@ import argparse
 import json
 import sys
 
-from notion_http import load_json_arg, request
+from notion_http import ds_id, load_json_arg, request
 
 
 def cmd_schema(args):
@@ -83,11 +83,11 @@ def main():
     sub = parser.add_subparsers(dest="command", required=True)
 
     p_schema = sub.add_parser("schema", help="プロパティ定義と選択肢一覧を取得する")
-    p_schema.add_argument("--data-source-id", required=True)
+    p_schema.add_argument("--data-source-id", required=True, type=ds_id, help="ID か env:変数名")
     p_schema.set_defaults(func=cmd_schema)
 
     p_query = sub.add_parser("query", help="データソースを全件クエリする")
-    p_query.add_argument("--data-source-id", required=True)
+    p_query.add_argument("--data-source-id", required=True, type=ds_id, help="ID か env:変数名")
     p_query.add_argument("--filter", help="フィルタの JSON（リテラルまたはファイルパス）")
     p_query.add_argument("--compact", action="store_true", help="id・url・値だけに間引く")
     p_query.set_defaults(func=cmd_query)

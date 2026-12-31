@@ -7,9 +7,9 @@
     python notion_md.py search --data-source-id <ds> [--query 語] [--where 列=値]... [--limit N]
         → タイトルに語を含むページを作成日時の新しい順に「日付<TAB>タイトル<TAB>select 列の値（カンマ区切り）<TAB>id」で
           1行ずつ出す。日付は最初の date 列（空なら作成日）。
-          --query を省くと一覧（obsidian の files に当たる）。本文の全文検索はできない
-    python notion_md.py read --page-id <id>
-        → 本文を Markdown のまま出す（Notion-flavored Markdown v2）
+          --query を省くと一覧。本文の全文検索は notion_grep.py
+    python notion_md.py read --page-id <id> [--props]
+        → 本文を Markdown のまま出す（Notion-flavored Markdown v2）。--props は先に列を「列=値」で1行ずつ出す
     python notion_md.py create --data-source-id <ds> --title 題名 --file body.md
                                [--set 列=値]... [--icon 絵文字] [--title-prop 名前]
                                [--allow-new-option 列名]...
@@ -17,8 +17,9 @@
     python notion_md.py append (--page-id <id> | --data-source-id <ds> --title 題名 [--where 列=値]...
                                [--template 雛形.md] [--set 列=値]... [--icon 絵文字])
                                (--section 節名 --line 行 [--line 行]...)...
-        → `## 節名` の直下に行を足す。2つ目の形はタイトルが一致するページを探し、
-          無ければ雛形から作ってから足す（デイリーノートの daily:append に当たる）。
+        → `## 節名` の直下（小見出しの手前まで）に行を足す。節が無ければページの末尾に作る。同じ行があれば足さない。
+          同じ名前の見出しが2つ以上あるときと、本文が途中で切れて返り節の範囲が分からないときは、書かずに終了2。
+          2つ目の形はタイトルが一致するページを探し、無ければ雛形から作ってから足す。
           探す条件はタイトルと --where だけ。--set は新しく作るときのプロパティにだけ使う
           結果を ADD / FILL / SKIP / CREATE / EXIST で1行ずつ出す
 
@@ -31,7 +32,8 @@ create の --allow-new-option 列名 で名指しした列だけは、無い選�
 
 環境変数: NOTION_TOKEN（必須）、NOTION_MD_VERSION（Notion-Version ヘッダ。既定 2026-03-11）
 
-終了コード: 0=成功（全件 SKIP を含む）/ 1=API エラー / 2=引数・トークン・入力の不備
+終了コード: 0=成功（全件 SKIP を含む）/ 1=API エラー / 2=引数・トークン・入力の不備 /
+            3=ページを作る要求の結果が不明（切断・時間切れ・5xx）。作り直す前に search で確かめる
 """
 import argparse
 import datetime
@@ -56,15 +58,7 @@ def die(msg):
     sys.exit(2)
 
 
-def ds_id(value):
-    """`env:変数名` なら環境変数から読む（PC ごとに保存先を変える・使わない PC では設定しない）。"""
-    if value and value.startswith("env:"):
-        name = value[4:]
-        v = os.environ.get(name, "").strip()
-        if not v:
-            die("環境変数 {} が設定されていません（この PC では保存先が決まっていない）".format(name))
-        return v
-    return value
+ds_id = notion_http.ds_id
 
 
 # ---------- プロパティ ----------
@@ -156,7 +150,7 @@ def where_filter(schema, pairs, title=None, query=None):
             conds.append({"property": k, "multi_select": {"contains": v}})
         elif t == "date":
             conds.append({"property": k, "date": {"equals": v}})
-        elif t in ("rich_text", "title"):
+        elif t in ("rich_text", "title", "url"):
             conds.append({"property": k, t: {"contains": v}})
         else:
             die("列 '{}' の型 {} は --where に対応していません".format(k, t))
@@ -176,6 +170,10 @@ def plain(p):
         return ",".join(x.get("name") for x in (v or []))
     if t == "date":
         return v.get("start") if v else ""
+    if t == "checkbox":
+        return "true" if v else "false"
+    if t in ("url", "number"):
+        return "" if v is None else str(v)
     return ""
 
 
@@ -188,7 +186,7 @@ def query_pages(ds_id, flt, limit):
     return res.get("results", [])[:limit]
 
 
-# ---------- 節への差し込み（旧 daily-capture の append_daily.py と同じ規則） ----------
+# ---------- 節への差し込み ----------
 
 HEADING = re.compile(r"^(#{1,3})\s+(.*?)\s*$")
 HEADING_TAG = re.compile(r"^<h([1-3])(?:\s[^>]*)?>(.*?)</h\1>\s*$")
@@ -204,25 +202,46 @@ def heading_of(line):
     return None
 
 
+def in_code(lines):
+    """各行がコードフェンスの中（フェンスの行も含む）かどうか。"""
+    out, fence = [], None
+    for l in lines:
+        s = l.strip()
+        opening = None if fence else re.match(r"(`{3,}|~{3,})[^`]*$", s)
+        out.append(bool(fence or opening))
+        if opening:
+            fence = opening.group(1)
+        elif fence and s.startswith(fence) and not s.strip(fence[0]):
+            fence = None
+    return out
+
+
+def headings(lines):
+    """コードフェンスの外にある見出しを (行番号, 階層, 名前) で返す。名前はエスケープを外す。"""
+    return [(i, h[0], norm(h[1])) for i, (h, code) in enumerate(zip(map(heading_of, lines), in_code(lines)))
+            if h and not code]
+
+
 def section_bounds(lines, name):
     """見出し名が name の行の次から、同じか上の階層の次の見出しの直前まで [start, end)。"""
-    for i, l in enumerate(lines):
-        h = heading_of(l)
-        if h and h[1] == name:
-            level = h[0]
-            j = i + 1
-            while j < len(lines):
-                h2 = heading_of(lines[j])
-                if h2 and h2[0] <= level:
-                    break
-                j += 1
-            return i, j
-    return None
+    hs = headings(lines)
+    same = [k for k, h in enumerate(hs) if h[2] == norm(name)]
+    if not same:
+        return None
+    if len(same) > 1:
+        die("節 '{}' がページに {} か所あります。見出しを一意にしてから足します".format(name, len(same)))
+    i, level, _ = hs[same[0]]
+    return i, next((j for j, lv, _ in hs[same[0] + 1:] if lv <= level), len(lines))
 
 
 def norm(s):
     """比較用。全角コロンを半角に、Markdown のエスケープを外し、末尾の空白を落とす。"""
-    return re.sub(r"\\([\\`*_{}\[\]()#+\-.!|<>~])", r"\1", s.replace("：", ":")).rstrip()
+    return re.sub(r"\\([\\`*_{}\[\]()#+\-.!|<>~$])", r"\1", s.replace("：", ":")).rstrip()
+
+
+def bare(s):
+    """重複を見るとき用。行頭の箇条書きの記号も外す（`気づき` と `- 気づき` を同じ行とみなす）。"""
+    return re.sub(r"^(?:[-*+]|\d+\.)\s+", "", norm(s))
 
 
 def is_empty_bullet(s):
@@ -251,34 +270,28 @@ def as_bullet(s):
 
 
 def insert_line(lines, name, new):
-    b = section_bounds(lines, name)
-    if b is None:
-        return None
-    start, end = b
-    body = list(range(start + 1, end))
-    for k in body:
-        if norm(lines[k]) == norm(new):
-            return "SKIP(同一行あり)"
+    """節の直下（小見出しの手前まで）に1行足し、したことを返す。"""
+    start, end = section_bounds(lines, name)
+    code = in_code(lines)
+    body = [k for k in range(start + 1, end) if not code[k]]
+    if any(bare(lines[k]) == bare(new) for k in body):
+        return "SKIP(同一行あり)"
     n = norm(new)
-    prefix = n.split(":", 1)[0] + ":" if ":" in n else None
-    if prefix:
+    if ":" in n:
         for k in body:
-            if norm(lines[k]) == prefix:
+            if norm(lines[k]) == n.split(":", 1)[0] + ":":
                 lines[k] = new
                 return "FILL(空欄を置換)"
-    last = None
-    for k in body:
-        if lines[k].strip():
-            last = k
-    if last is not None and is_empty_bullet(lines[last]):
-        lines[last] = as_bullet(new)
+    direct = range(start + 1, next((i for i, _, _ in headings(lines) if start < i < end), end))
+    filled = [k for k in direct if lines[k].strip()]
+    if filled and is_empty_bullet(lines[filled[-1]]):
+        lines[filled[-1]] = as_bullet(new)
         return "FILL(空の箇条書きを置換)"
-    block = empty_list_block(lines, body)
+    block = empty_list_block(lines, direct)
     if block:
         lines[block[0]:block[1] + 1] = [as_bullet(new)]
         return "FILL(空の箇条書きを置換)"
-    pos = (last + 1) if last is not None else start + 1
-    lines.insert(pos, new)
+    lines.insert(filled[-1] + 1 if filled else start + 1, new)
     return "ADD"
 
 
@@ -303,7 +316,7 @@ def read_md(page_id):
     if res.get("unknown_block_ids"):
         print("WARN: 読めなかったブロック {} 件: {}".format(
             len(res["unknown_block_ids"]), ",".join(res["unknown_block_ids"])), file=sys.stderr)
-    return res.get("markdown", "")
+    return res.get("markdown", ""), bool(res.get("truncated"))
 
 
 def patch_md(page_id, body):
@@ -314,37 +327,42 @@ def patch_md(page_id, body):
 
 
 def append_sections(page_id, sections):
-    text = read_md(page_id)
-    lines = text.split("\n")
-    edits = []      # (old, new)
-    add_at_end = []
+    text, truncated = read_md(page_id)
+    before = text.split("\n")
+    lines = list(before)
+    touched = {}                  # 変えた節の (開始, 終了) → 節名。位置は変える前のもの
+    done, new_section = [], []    # 送った後に出す結果
+    at_end = []
     for name, new_lines in sections:
-        if section_bounds(lines, name) is None:
-            add_at_end.append("## " + name)
-            add_at_end.extend(new_lines)
-            for n in new_lines:
-                print("ADD(節を新設)\t[{}] {}".format(name, n))
+        bounds = section_bounds(before, name)
+        if truncated and (bounds is None or bounds[1] == len(before)):
+            die("本文が途中で切れていて、節 '{}' の有無か終わりを確かめられません。足す場所を画面で確かめてください".format(name))
+        if bounds is None:
+            at_end += ["## " + name] + new_lines
+            new_section += ["ADD(節を新設)\t[{}] {}".format(name, n) for n in new_lines]
             continue
-        extend = False
-        old = section_text(lines, name)
-        if text.count(old) != 1:
-            extend = True
-            old = section_text(lines, name, extend=True)
-            if text.count(old) != 1:
-                die("節 '{}' の位置をページ内で1か所に決められません（同名の見出しが複数ある）".format(name))
-        changed = False
         for n in new_lines:
             r = insert_line(lines, name, n)
-            print("{}\t[{}] {}".format(r, name, n))
-            changed = changed or not r.startswith("SKIP")
-        if changed:
-            edits.append((old, section_text(lines, name, extend=extend)))
-    if edits:
-        patch_md(page_id, {"type": "update_content", "update_content": {"content_updates": [
-            {"old_str": o, "new_str": n} for o, n in edits]}})
-    if add_at_end:
-        patch_md(page_id, {"type": "insert_content",
-                           "insert_content": {"content": "\n".join(add_at_end)}})
+            done.append("{}\t[{}] {}".format(r, name, n))
+            if not r.startswith("SKIP"):
+                touched[bounds] = name
+    updates = []
+    for (start, end), name in touched.items():
+        if any((s, e) != (start, end) and s <= start and end <= e for s, e in touched):
+            continue  # 上の階層の節の書き換えに含まれる
+        for extend in (False, True):
+            old = section_text(before, name, extend)
+            if text.count(old) == 1:
+                break
+        else:
+            die("節 '{}' の位置をページ内で1か所に決められません".format(name))
+        updates.append({"old_str": old, "new_str": section_text(lines, name, extend)})
+    if updates:
+        patch_md(page_id, {"type": "update_content", "update_content": {"content_updates": updates}})
+    print("\n".join(done), end="\n" if done else "")
+    if at_end:
+        patch_md(page_id, {"type": "insert_content", "insert_content": {"content": "\n".join(at_end)}})
+        print("\n".join(new_section))
 
 
 # ---------- サブコマンド ----------
@@ -355,7 +373,14 @@ def create_page(ds_id, schema, title, markdown, sets, icon, title_prop=None):
                "markdown": markdown, "markdown_version": MD_VERSION}
     if icon:
         payload["icon"] = {"type": "emoji", "emoji": icon}
-    page = request("POST", "/v1/pages", payload)
+    try:
+        page = request("POST", "/v1/pages", payload)
+    except notion_http.ApiExit as e:
+        if not e.unknown:
+            raise
+        print("作成結果が不明です。作り直す前に search --query で同じ題のページが無いことを確かめてください: "
+              + title, file=sys.stderr)
+        sys.exit(3)
     return page["id"], page.get("url")
 
 
@@ -363,8 +388,8 @@ def read_text_file(path):
     try:
         with open(path, encoding="utf-8-sig") as f:
             return f.read()
-    except OSError as e:
-        die("ファイルを読めません: {}".format(e))
+    except (OSError, UnicodeDecodeError) as e:
+        die("ファイルを読めません（UTF-8 で保存する）: {}".format(e))
 
 
 def cmd_search(a):
@@ -382,7 +407,11 @@ def cmd_search(a):
 
 
 def cmd_read(a):
-    sys.stdout.write(read_md(a.page_id).rstrip("\n") + "\n")
+    if a.props:
+        for k, v in request("GET", "/v1/pages/{}".format(a.page_id)).get("properties", {}).items():
+            print("{}={}".format(k, plain(v)))
+        print()
+    sys.stdout.write(read_md(a.page_id)[0].rstrip("\n") + "\n")
 
 
 def cmd_create(a):
@@ -442,6 +471,7 @@ def main():
     s.add_argument("--limit", type=int, default=10)
     r = sub.add_parser("read")
     r.add_argument("--page-id", required=True)
+    r.add_argument("--props", action="store_true", help="本文の前に列の値も出す")
     c = sub.add_parser("create")
     c.add_argument("--data-source-id", required=True)
     c.add_argument("--title", required=True)
