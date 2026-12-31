@@ -22,7 +22,9 @@ D2（仮説の列挙）の直前に読む。**コードを眺めて思いつく�
 - **確認方法** — D3 でこの仮説を白黒つける手段
 - **grep** — D6 の水平展開で使う検索パターン。**ヒットは候補であって違反ではない**
 
-grep の例は POSIX 拡張正規表現（`grep -nE`）で書いてある。Windows なら `rg` か、Bash ツール経由で使う。
+grep の例は POSIX 拡張正規表現（`grep -nE`）で書いてある。Windows では Git Bash で使う（`rg` に読み替えるなら `--include=*.cpp` は `-g '*.cpp'`）。
+
+**空振りを「類似なし」と取り違えない。** 全体に当てる前に、その式が**今回の不具合の行そのもの**に当たることを確かめる。当たらなければ、式がこのリポジトリの書き方（命名・`std::` の有無）に合っていないので、当たるまで直す。終了コード 2 は式の誤りで、0 件とは違う（0 件は 1）。
 
 ---
 
@@ -78,9 +80,9 @@ grep -nE '^\s*(static\s+)?[A-Z]\w*\s+g_\w+\s*(\(|=|;)' --include=*.cpp -r .
 **確認方法**: 該当区間を割込み禁止で囲んだビルドを作り、発生率を比較する。**症状が消えたことは仮説の支持であって、恒久対策ではない**（D5 の対症療法の項を参照）。
 
 ```
-grep -nE '\b(ISR|IRQHandler|_isr|Handler)\b' -r .        # ハンドラを列挙し、触る変数を洗う
-grep -nE '\bvolatile\b' -r .                              # volatile だけで済ませている箇所
-grep -nE '\bstatic\s+(?!const)' --include=*.cpp -rP .     # 関数内 static（再入で壊れる）
+grep -nE '(ISR|Isr|_isr|Handler|Callback)\b|__interrupt' -r .   # ハンドラを列挙し、触る変数を洗う
+grep -nE '\bvolatile\b' -r .                                    # volatile だけで済ませている箇所
+grep -nE '\bstatic\s+' --include=*.cpp -r . | grep -vE '\bstatic\s+(const|constexpr)\b'   # 関数内 static（再入で壊れる）
 ```
 
 `volatile` は**最適化の抑止であって排他ではない**。read-modify-write（`++`、`|=`）は volatile を付けても不可分にならない。
@@ -120,7 +122,7 @@ grep -nE '\balloca\b|\bchar\s+\w+\[\w+\]' -r .                     # 可変長�
 
 ```
 grep -nE '\b(memcpy|memset|strcpy|strcat|sprintf)\b' -r .
-grep -nE 'for\s*\(.*<=\s*\w*(SIZE|LEN|COUNT|N)\b' -r .   # <= による off-by-one
+grep -niE 'for\s*\(.*<=\s*\w*(SIZE|LEN|COUNT|N)\b' -r .  # <= による off-by-one
 ```
 
 ### PTN-MEM-003: 解放後・スコープ外の参照
@@ -146,10 +148,10 @@ grep -nE '\breturn\s+\w+\.c_str\(\)' -r .
 
 **症状の指紋**: 一定時間後（`49.7` 日、`65.5` 秒など 2 の冪に対応する周期）に1回だけ出る。再現に時間がかかる。
 
-**確認方法**: カウンタを上限付近に初期化して短時間で再現させる。比較が `a > b` ではなく `a - b > 0` になっているか確認する。
+**確認方法**: カウンタを上限付近に初期化して短時間で再現させる。比較が `now > deadline` ではなく、`(now - start) >= timeout`（符号なしのまま経過時間で比べる）か `static_cast<std::int32_t>(now - deadline) >= 0` になっているか確認する。符号なしの変数で `now - deadline > 0` と書くと、期限の前でも真になる。
 
 ```
-grep -nE '\b(tick|Tick|millis|GetTime|timestamp)\w*\s*(>|<|>=|<=)' -r .
+grep -nE '([Nn]ow|[Tt]ick|[Mm]illis|GetTime|[Tt]imestamp)\w*(\(\))?\s*(<|>)' -r .
 ```
 
 ### PTN-TIME-002: 競合するタイミング依存（レース）
@@ -175,7 +177,7 @@ grep -nE '\b(tick|Tick|millis|GetTime|timestamp)\w*\s*(>|<|>=|<=)' -r .
 **確認方法**: 該当式の各項の型を確定させ、昇格後の型で手計算する。
 
 ```
-grep -nE '\b(unsigned|uint\w+)\b.*\b(-|<|>)\b' -r .
+grep -nE '\b(unsigned|uint[0-9]+_t)\b.*\w\s*(-|<=?|>=?)\s*\w' -r .
 grep -nE '\bsizeof\b.*[-<>]' -r .                          # size_t との比較
 ```
 
@@ -184,8 +186,8 @@ grep -nE '\bsizeof\b.*[-<>]' -r .                          # size_t との比較
 **症状の指紋**: 大きな値でだけおかしい。上位ビットが落ちている値になる。
 
 ```
-grep -nE '\(\s*(u?int(8|16|32)_t|char|short|int|long|float)\s*\)\s*\w' -r .   # C スタイルキャスト
-grep -nE '\bstatic_cast\s*<\s*(u?int(8|16)_t|char|short)\s*>' -r .
+grep -nE '\(\s*(unsigned\s+)?(std::)?(u?int(8|16|32|64)_t|char|short|int|long|float|double)\s*\)\s*[A-Za-z0-9_(&*~-]' -r .   # C スタイルキャスト
+grep -nE '\bstatic_cast\s*<\s*(std::)?(u?int(8|16)_t|char|short)\s*>' -r .
 ```
 
 ### PTN-TYPE-003: 浮動小数点の等値比較・精度
@@ -202,7 +204,7 @@ grep -nE '(float|double)\s+\w+.*==|==\s*[0-9]+\.[0-9]' -r .
 
 ```
 grep -nE 'reinterpret_cast\s*<' -r .
-grep -nE '\(\s*\w+\s*\*\s*\)\s*&?\w*(buf|buffer|data|raw)' -r .
+grep -niE '\(\s*(const\s+)?[A-Za-z_][A-Za-z0-9_:]*\s*\*\s*\)\s*&?\w*(buf|data|raw)' -r .
 ```
 
 ---

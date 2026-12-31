@@ -38,7 +38,7 @@
   },
 
   "suspect_range": {
-    "method": "<bisect / log / code-reading / none>",
+    "method": "<bisect / log / code-reading / none。D1 に入るまでは unknown>",
     "commits": [],
     "files": [],
     "non_code_changes": [],
@@ -64,7 +64,7 @@
 
   "horizontal": {
     "patterns": [
-      { "pattern": "<references/defect-patterns.md の grep パターン>", "hits": 0, "affected": [] }
+      { "pattern": "<今回の不具合の行に当たることを確かめた grep の式>", "hits_this_defect": false, "hits": 0, "affected": [] }
     ],
     "filed_issues": [],
     "done": false

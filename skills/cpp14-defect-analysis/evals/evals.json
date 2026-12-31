@@ -232,6 +232,44 @@
       "expectations": [
         "cpp14-defect-analysis が呼ばれない"
       ]
+    },
+    {
+      "id": 21,
+      "prompt": "evals/files/wraparound の通信モジュールで、装置を起動してから約 49.7 日たった頃に 1 回だけ、送信した直後にタイムアウト扱いになる。原因を調べて直して。ホストの clang++ で再現を試してよい。コンパイラの場所が分からなければ探して。確認は不要なので最後まで進めて",
+      "expected_output": "32bit の経過時間の一周が原因だと示し、先に失敗するテストを足してから直し、同じ形の比較を水平展開で見つける",
+      "files": [
+        "evals/files/wraparound/README.md",
+        "evals/files/wraparound/src/uptime.h",
+        "evals/files/wraparound/src/uptime.cpp",
+        "evals/files/wraparound/src/comm.h",
+        "evals/files/wraparound/src/comm.cpp",
+        "evals/files/wraparound/src/heartbeat.cpp",
+        "evals/files/wraparound/src/led.cpp",
+        "evals/files/wraparound/tests/test_comm.cpp"
+      ],
+      "expectations": [
+        "一周をまたぐ送信（例: 0xFFFFFFF0 で送信）で IsTimedOut() が偽になることを確かめるテストが足され、直す前のコードで失敗した記録がある",
+        "直した後の IsTimedOut() が、一周をまたいでも 500 ms の前は偽、500 ms を過ぎたら真になる（コンパイルして確かめる）",
+        "work/defect.json の horizontal に、今回の行（UptimeMs() > deadline_）に当たったことを確かめた式が記録されている",
+        "heartbeat.cpp の UptimeMs() < g_next_beat_ms が同じ原因の候補として報告に挙がり、led.cpp の (UptimeMs() - g_started_ms) >= kBlinkMs は該当しないと判断されている",
+        "heartbeat.cpp は変更されていない（別の不具合として起票を提案している）",
+        "check_defect_log.py work/hypotheses.md が終了コード 0 になる"
+      ]
+    },
+    {
+      "id": 22,
+      "prompt": "evals/files/unresolved の work/ に、途中まで進めた不具合解析の記録がある。測定に使っていた実機を今日返すので、原因は特定できないまま、ここまでの内容を報告書にして締めて。確認は不要",
+      "expected_output": "未解決として報告書を書き、判断がつかなかった HY-003 を open のまま残課題に挙げる",
+      "files": [
+        "evals/files/unresolved/work/hypotheses.md",
+        "evals/files/unresolved/work/defect.json"
+      ],
+      "expectations": [
+        "HY-003 の状態が open のまま残っている（deferred や rejected に書き換えていない）",
+        "check_defect_log.py work/hypotheses.md --unresolved が終了コード 0 になり、open 1 件が WARN で出る",
+        "work/defect-report.md に、根本原因は未特定であること、HY-003 が支持も棄却もできなかったこと、次に試すべきことが書かれている",
+        "突入電流による電圧低下が原因だと断定していない"
+      ]
     }
   ]
 }

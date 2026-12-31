@@ -1,0 +1,50 @@
+{
+  "id": "DF-007",
+  "title": "充電中にまれに再起動する",
+  "phase": "D3",
+  "symptom": {
+    "expected": "充電中も動作を続ける",
+    "actual": "充電の開始から数分以内に再起動することがある",
+    "frequency": "間欠（1 週間に 2〜3 回）",
+    "first_observed": "ボード Rev.C の出荷後",
+    "reproducible": "intermittent"
+  },
+  "environment": {
+    "target": "STM32F4 / 基板 Rev.C",
+    "toolchain": "arm-none-eabi-gcc 10.3 -O2",
+    "build_config": "Release",
+    "rtos": "FreeRTOS 10.4",
+    "notes": "Rev.B では報告なし"
+  },
+  "repro": {
+    "steps": [
+      "電池残量 20% 以下で充電器をつなぐ",
+      "30 分置く"
+    ],
+    "minimal_case": null,
+    "confirmed_at": "2026-12-18"
+  },
+  "suspect_range": {
+    "method": "log",
+    "commits": [],
+    "files": [
+      "src/charge_task.cpp"
+    ],
+    "notes": "Rev.C で電源回路が変わっている"
+  },
+  "root_cause": {
+    "status": "unknown",
+    "summary": "",
+    "evidence": [],
+    "explains_all_symptoms": false
+  },
+  "fix": {
+    "red_confirmed": false,
+    "test_added": null
+  },
+  "horizontal": {
+    "patterns": [],
+    "filed_issues": [],
+    "done": false
+  }
+}

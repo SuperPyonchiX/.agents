@@ -6,11 +6,11 @@ D6（水平展開と報告）のゲートとして実行する。
 
     python check_defect_log.py work/hypotheses.md [--unresolved]
 
---unresolved は根本原因を特定できずに終える場合に付ける。confirmed 0 件を
-ERROR ではなく WARN に落とす。未解決であることを報告に明記した場合にだけ使う。
+--unresolved は根本原因を特定できずに終える場合に付ける。confirmed 0 件と、判断がつかずに
+残った open を、ERROR ではなく WARN に落とす。未解決であることを報告に明記した場合にだけ使う。
 
 終了コード:
-    0  未クローズなし（合格）
+    0  未クローズなし（--unresolved のときは、形式の誤りなし）
     1  ERROR あり、または台帳の形式が不正
     2  引数の指定ミス
 
@@ -31,11 +31,14 @@ COL_METHOD = {"検証方法", "検証手段", "method"}
 COL_RESULT = {"検証結果", "結果", "result"}
 COL_ORDER = {"順", "検証順", "order"}
 
-OPEN_STATUSES = {"open", "未検証"}
-RUNNING_STATUSES = {"running", "検証中"}
-EMPTY_CELLS = {"", "—", "-", "ー", "n/a", "na", "tbd", "未記入"}
-
-SEP_RE = re.compile(r":?-{2,}:?")
+STATUSES = {
+    "open": "open", "未検証": "open",
+    "running": "running", "検証中": "running",
+    "confirmed": "confirmed", "確定": "confirmed", "採用": "confirmed",
+    "rejected": "rejected", "棄却": "rejected", "不採用": "rejected",
+    "deferred": "deferred", "見送り": "deferred", "未実施": "deferred",
+}
+ORDER = ("open", "running", "confirmed", "rejected", "deferred")
 UPPER_LIMIT = 8  # D3 の検証上限（confirmed + rejected）
 
 for _stream in (sys.stdout, sys.stderr):
@@ -43,6 +46,50 @@ for _stream in (sys.stdout, sys.stderr):
         _stream.reconfigure(encoding="utf-8", errors="replace")
     except (AttributeError, ValueError):
         pass
+
+# --- 台帳の表の読み方（cpp14-code-review・nextdesign-cpp14-implementation・cpp14-unit-test と同じコード） ---
+EMPTY = {"", "-", "—", "–", "―", "ー", "－", "なし", "無し", "未", "未定", "未記入", "特になし", "n/a", "na", "tbd"}
+SEP_RE = re.compile(r":?-{2,}:?")
+FENCE_RE = re.compile(r"`{3,}|~{3,}")
+BARE_ROW_RE = re.compile(r"[*`]*[A-Za-z]{1,4}(?:-?\d+|_\w+)[*`]*\s*\|")
+
+
+def split_row(line):
+    """表の1行をセルに分ける。\\| はセルの中の文字として扱う。"""
+    s = line.strip()
+    if s.startswith("|"):
+        s = s[1:]
+    if s.endswith("|") and not s.endswith("\\|"):
+        s = s[:-1]
+    return [c.replace("\\|", "|").strip() for c in re.split(r"(?<!\\)\|", s)]
+
+
+def is_sep(line):
+    cells = split_row(line) if line.strip().startswith("|") else []
+    return any(cells) and all(SEP_RE.fullmatch(c) for c in cells if c)
+
+
+def read_tables(lines):
+    """表を (見出し行番号, 見出し, [(行番号, セル)]) のリストで返す。
+
+    次の行が区切り行（|---|）の行だけを見出しとみなす。空行や地の文で途切れた後の行と、
+    行頭の | が抜けた行も、前の表の続きとして読む（その先の未クローズを見落とさないため）。
+    """
+    tables, current, in_fence = [], None, False
+    for n, line in enumerate(lines, 1):
+        s = line.strip()
+        if FENCE_RE.match(s):
+            in_fence = not in_fence
+            continue
+        if in_fence or is_sep(line) or not (s.startswith("|") or BARE_ROW_RE.match(s)):
+            continue
+        if n < len(lines) and is_sep(lines[n]):
+            current = (n, split_row(s), [])
+            tables.append(current)
+        elif current is not None:
+            current[2].append((n, split_row(s)))
+    return tables
+# --- ここまで ---
 
 
 class Report(object):
@@ -62,137 +109,88 @@ class Report(object):
         for where, msg in self.warns:
             print("WARN   %s: %s" % (where, msg))
         print()
-        total = sum(counts.values())
-        print("仮説 %d 件（open %d / running %d / confirmed %d / rejected %d / deferred %d）"
-              % (total, counts["open"], counts["running"], counts["confirmed"],
-                 counts["rejected"], counts["deferred"]))
-        print("検証実施 %d 件 / 上限 %d 件"
-              % (counts["confirmed"] + counts["rejected"], UPPER_LIMIT))
+        print("仮説 %d 件（%s）" % (sum(counts.values()), " / ".join("%s %d" % (s, counts[s]) for s in ORDER)))
+        print("検証実施 %d 件 / 上限 %d 件" % (counts["confirmed"] + counts["rejected"], UPPER_LIMIT))
         print("ERROR %d 件 / WARN %d 件" % (len(self.errors), len(self.warns)))
         if self.errors:
             print("不合格。未クローズの仮説を残したまま完了として報告しないこと。")
+        elif counts["open"]:
+            print("形式は合格。未検証・判断保留の仮説が %d 件ある。報告に残課題として全件挙げること。" % counts["open"])
         else:
             print("合格。未クローズの仮説はない。")
         return 1 if self.errors else 0
 
 
-def normalize_status(raw):
-    s = raw.strip().lower()
-    if s in OPEN_STATUSES:
-        return "open"
-    if s in RUNNING_STATUSES:
-        return "running"
-    if s in ("confirmed", "確定", "採用"):
-        return "confirmed"
-    if s in ("rejected", "棄却", "不採用"):
-        return "rejected"
-    if s in ("deferred", "見送り", "未実施"):
-        return "deferred"
-    return None
+def find_col(header, names):
+    return next((i for i, c in enumerate(header) if c.lower() in names), None)
 
 
-def is_empty(cell):
-    return cell.strip().lower() in EMPTY_CELLS
-
-
-def check(path, rep):
+def check(path, rep, unresolved=False):
     """ID 列と状態列の両方を持つ表だけを見る。集計表や履歴は自然に除外される。"""
-    counts = {"open": 0, "running": 0, "confirmed": 0, "rejected": 0, "deferred": 0}
+    counts = dict((s, 0) for s in ORDER)
     try:
-        with open(path, "r", encoding="utf-8") as f:
+        with open(path, "r", encoding="utf-8-sig") as f:
             lines = f.read().splitlines()
-    except OSError as e:
+    except (OSError, UnicodeError) as e:
         rep.error(path, "読み込めない (%s)" % e)
         return False, counts
 
-    cols = {}
     seen_table = False
-    width = 0
     seen_ids = set()
-    for n, line in enumerate(lines, 1):
-        s = line.strip()
-        if not s.startswith("|"):
-            cols = {}
+    for header_line, header, rows in read_tables(lines):
+        id_col, status_col = find_col(header, COL_ID), find_col(header, COL_STATUS)
+        cols = {"method": find_col(header, COL_METHOD), "result": find_col(header, COL_RESULT),
+                "order": find_col(header, COL_ORDER)}
+        if id_col is None or status_col is None:
             continue
-        cells = [c.strip() for c in s.strip("|").split("|")]
-        if all(SEP_RE.fullmatch(c) for c in cells if c):
-            continue
-        lowered = [c.lower() for c in cells]
+        seen_table = True
+        missing = [k for k in ("method", "result") if cols[k] is None]
+        if missing:
+            rep.error("%s:%d" % (path, header_line), "必須列がない: %s" % ", ".join(missing))
+        for n, cells in rows:
+            where = "%s:%d" % (path, n)
+            if len(cells) != len(header):
+                rep.error(where, "列数が見出しと一致しない（%d 列、見出しは %d 列。セルの中の | は \\| と書く）"
+                          % (len(cells), len(header)))
+                continue
+            hid = cells[id_col].strip("*`")
+            if "<" in hid or not any(cells):
+                continue  # 雛形の見本の行
+            if not hid:
+                rep.error(where, "ID が空の行がある")
+                continue
+            if hid in seen_ids:
+                rep.error(where, "仮説IDが重複している: %s" % hid)
+            seen_ids.add(hid)
+            status = STATUSES.get(cells[status_col].strip("*`").lower())
+            if status is None:
+                rep.error(where, "仮説 %s の状態が不正: '%s'（%s のいずれか）"
+                          % (hid, cells[status_col], " / ".join(ORDER)))
+                continue
+            counts[status] += 1
 
-        if "status" not in cols:
-            found = {}
-            for idx, c in enumerate(lowered):
-                if c in COL_ID and "id" not in found:
-                    found["id"] = idx
-                elif c in COL_STATUS:
-                    found["status"] = idx
-                elif c in COL_METHOD:
-                    found["method"] = idx
-                elif c in COL_RESULT:
-                    found["result"] = idx
-                elif c in COL_ORDER:
-                    found["order"] = idx
-            if "status" in found and "id" in found:
-                cols = found
-                seen_table = True
-                width = len(cells)
-                missing = {"method", "result"} - set(cols)
-                if missing:
-                    rep.error("%s:%d" % (path, n), "必須列がない: %s" % ", ".join(sorted(missing)))
-            continue
+            def empty(name):
+                return cols[name] is not None and cells[cols[name]].lower() in EMPTY
 
-        if len(cells) != width:
-            rep.error("%s:%d" % (path, n), "列数が見出しと一致しない")
-            continue
-        hid = cells[cols["id"]]
-        raw_status = cells[cols["status"]]
-        if not hid or "<" in hid:
-            continue  # テンプレートのプレースホルダ行
-
-        status = normalize_status(raw_status)
-        where = "%s:%d" % (path, n)
-        if hid in seen_ids:
-            rep.error(where, "仮説IDが重複している: %s" % hid)
-        seen_ids.add(hid)
-        if status is None:
-            rep.error(where, "仮説 %s の状態が不正: '%s'"
-                             "（open / running / confirmed / rejected / deferred のいずれか）"
-                      % (hid, raw_status))
-            continue
-
-        counts[status] += 1
-
-        if status == "open":
-            rep.error(where, "仮説 %s が未検証のまま残っている"
-                             "（検証するか、別仮説が確定したため見送るなら deferred に理由付きで落とすこと）"
-                      % hid)
-            continue
-        if status == "running":
-            rep.error(where, "仮説 %s が検証中のまま残っている"
-                             "（中断された可能性がある。open に戻して検証し直すこと）" % hid)
-            continue
-
-        # 検証結果は confirmed / rejected / deferred のすべてで必須
-        if "result" in cols and cols["result"] < len(cells):
-            if is_empty(cells[cols["result"]]):
-                if status == "deferred":
-                    rep.error(where, "仮説 %s が deferred だが検証結果が空。"
-                                     "なぜ検証しなくてよいと判断したかを書くこと" % hid)
+            if status == "open":
+                if unresolved:
+                    rep.warn(where, "仮説 %s が open のまま。未検証か、検証したが判断がつかなかったかを報告に書くこと" % hid)
                 else:
-                    rep.error(where, "仮説 %s が %s だが検証結果が空。観測した事実を書くこと"
-                              % (hid, status))
-
-        # 検証方法は実際に検証したもの（confirmed / rejected）で必須
-        if status in ("confirmed", "rejected") and "method" in cols and cols["method"] < len(cells):
-            if is_empty(cells[cols["method"]]):
-                rep.error(where, "仮説 %s が %s だが検証方法が空。"
-                                 "何をどこで観測して判断したかを書くこと" % (hid, status))
-
-        if status in ("confirmed", "rejected") and "order" in cols and cols["order"] < len(cells):
-            if is_empty(cells[cols["order"]]):
-                rep.warn(where, "仮説 %s に検証順が付いていない。"
-                                "確度とコストで並べ替えたか確認すること" % hid)
-
+                    rep.error(where, "仮説 %s が未検証のまま残っている"
+                                     "（検証するか、別仮説が確定したため見送るなら deferred に理由付きで落とすこと）" % hid)
+            elif status == "running":
+                rep.error(where, "仮説 %s が検証中のまま残っている"
+                                 "（中断された可能性がある。open に戻して検証し直すこと）" % hid)
+            else:
+                if empty("result"):
+                    what = "なぜ検証しなくてよいと判断したか" if status == "deferred" else "観測した事実"
+                    rep.error(where, "仮説 %s が %s だが検証結果が空。%sを書くこと" % (hid, status, what))
+                if status != "deferred" and empty("method"):
+                    rep.error(where, "仮説 %s が %s だが検証方法が空。"
+                                     "何をどこで観測して判断したかを書くこと" % (hid, status))
+                if status != "deferred" and empty("order"):
+                    rep.warn(where, "仮説 %s に検証順が付いていない。"
+                                    "確度とコストで並べ替えたか確認すること" % hid)
     return seen_table, counts
 
 
@@ -232,11 +230,11 @@ def main(argv):
     ap = argparse.ArgumentParser(description="仮説台帳の未クローズ検査")
     ap.add_argument("hypotheses_log", help="work/hypotheses.md")
     ap.add_argument("--unresolved", action="store_true",
-                    help="根本原因を特定できずに終える場合に付ける。confirmed 0 件を WARN に落とす")
+                    help="根本原因を特定できずに終える場合に付ける。confirmed 0 件と、残った open を WARN に落とす")
     args = ap.parse_args(argv)
 
     rep = Report()
-    seen_table, counts = check(args.hypotheses_log, rep)
+    seen_table, counts = check(args.hypotheses_log, rep, args.unresolved)
     judge(seen_table, counts, args.unresolved, rep, args.hypotheses_log)
     return rep.dump(counts)
 
