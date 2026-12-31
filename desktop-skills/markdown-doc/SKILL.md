@@ -95,20 +95,6 @@ draw.io の図（`references/figures.md` の2節）は、`drawio-diagram` スキ
 | `references/ai-knowhow.md` | 種別がAIノウハウ記録のとき。会話履歴からの素材抽出、蒸留の基準、索引への追記、検証ループ |
 | `references/defect-report.md` | 種別が不具合報告書のとき。章ごとの材料の仕分け、ヒアリングの仕方、禁止事項 |
 
-## テンプレート
-
-各参照ファイルが指示するタイミングで読む。
-
-| ファイル | 種別 |
-|---|---|
-| `templates/explanation-standard.md` | 説明資料（単発・配布用） |
-| `templates/explanation-knowledge-base.md` | 説明資料（Confluence 等へ投稿する記事） |
-| `templates/procedure.md` | 手順書 |
-| `templates/readme.md` | README 型 |
-| `templates/knowhow.md` | AIノウハウ記録の本体 |
-| `templates/knowhow-index.md` | AIノウハウ記録の索引（無いときだけ作る） |
-| `templates/defect-report.md` | 不具合報告書 |
-
 ## スクリプト
 
 ### check_mermaid.py（全種別。mermaid 図を置いたとき）
@@ -129,9 +115,8 @@ python scripts/check_mermaid.py <文書.md> [...] [--font "<読者のフォン�
 | LONGLABEL | WARN | 箱のラベルが全角30字、線のラベルが全角14字ぶんを超えている（半角は0.5字）。説明文を図の直後の文へ移す |
 | COLOR | WARN | `references/figures.md` の6節の classDef 以外の色（`style` の個別指定を含む）を使っている。決めた classDef に置き換える |
 
-- 直しては再実行する周回は図ごとに3周まで。ERROR が残ったら、残ったコードと行を添えてユーザーに渡し、完成と報告しない
-- `--sheet <dir>` は `--png <dir>` と同じく各図を撮ったうえで、全図を図の名前つきで並べた一覧画像 `<dir>/sheet-<n>.png`（幅 1600px、高さ 2400px ごとに次の1枚）を作り、最後に `一覧画像: <パス>（n 枚: 最初の図 〜 最後の図）` を出す。目視は一覧画像で行い、図の数だけ画像を開かない
-- `--png`・`--sheet` は ERROR が 0 になってから撮る（`references/figures.md` の9節の目視）。ERROR を直している途中は撮らない。目視は線の突き抜けを見落とすので、配置の崩れは機械の判定を正とする
+- 直しては再実行する周回は図ごとに3周まで。ERROR が残ったら、残ったコードと行を添えてユーザーに渡し、完成と報告しない。今ある図を直すときにラベルを短くしたら、前と後の文言を報告に並べる
+- `--sheet <dir>` は、各図の PNG と、全図を並べた一覧画像（最後の行にパスが出る）を作る。目視は一覧画像で行い、図の数だけ画像を開かない。撮るのは ERROR が 0 になってから。目視は線の突き抜けを見落とすので、配置の崩れは機械の判定を正とする
 - `--font` は閲覧先のフォント（例 `Meiryo`）が分かっていて、文字の見切れを疑うときだけ付ける。mermaid は描いた環境のフォントで枠を決めるので、閲覧先のフォントが違うと見切れる
 - 線と箱を測れるのは flowchart・stateDiagram・classDiagram など。sequenceDiagram・gantt・timeline は構文（PARSE）しか見ない（最後の行に「構文だけ」の枚数が出る）。重なりとはみ出しは画像で確かめる
 - 依存: Playwright（Node.js 版か Python 版）と Chromium。mermaid は同梱の `assets/mermaid.min.js`（v11、MIT。ライセンスは `assets/mermaid-LICENSE.txt`）を使う。Playwright 同梱の Chromium が無ければ、入っている chromium・google-chrome を探して使う。**依存は既定では入れない。** 終了コード 2 なら出力をユーザーに伝え、図は「未検査」と明記して提示し、検査済みと書かない。M365 では入れられない（通信できない）。claude.ai でパッケージ取得が許されているときだけ、`--install` を付けて1回だけ再実行してよい
@@ -140,22 +125,4 @@ python scripts/check_mermaid.py <文書.md> [...] [--font "<読者のフォン�
 
 ### check_knowhow.py（AIノウハウ記録だけ）
 
-AIノウハウ記録の検証ループで使う。他の種別では使わない。
-
-```
-python scripts/check_knowhow.py <knowhow.md> [--index <INDEX.md>]
-```
-
-必須5節の有無、概要表の4項目、テンプレートのプレースホルダ残り、「効いたポイント」の件数と理由の有無、再利用プロンプトのコードブロック、行数（101行でWARN、141行でERROR）、`--index` 指定時は索引に当該ファイルへのリンクがあるかを機械的に判定する。終了コード: 0=合格（WARN のみも 0）/ 1=ERROR あり / 2=引数の指定ミスまたはファイルが読めない。依存は標準ライブラリのみ。形式しか見ないので、参照ファイルの目視チェックリストと必ず併用する。
-
-## 出力例
-
-分量・粒度の完成形を確認したいときだけ読む。
-
-| ファイル | 種別 |
-|---|---|
-| `examples/explanation.md` | 説明資料（Agent Skills の段階的情報開示） |
-| `examples/procedure.md` | 手順書（新しい PC への ~/.agents の導入） |
-| `examples/readme.md` | README 型（nextdesign-extension スキルの紹介） |
-| `examples/knowhow.md` | AIノウハウ記録（会議の書き起こしから議事メモを作る） |
-| `examples/defect-report.md` | 不具合報告書（作業用フォルダで試したコマンドが本物のホームに対して実行された件） |
+使い方・見る項目・終了コードは `references/ai-knowhow.md` にある。形式しか見ないので、同じファイルの目視チェックリストと必ず併用する。
