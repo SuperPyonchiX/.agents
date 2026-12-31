@@ -2,6 +2,7 @@
 
 目次
 
+- [N0 で決めること](#n0-で決めること)
 - [尺と分量](#尺と分量)
 - [台本の型](#台本の型)
 - [作るファイル](#作るファイル)
@@ -15,7 +16,14 @@ N0 で種類に「3D解説」を選んだとき、N1 で台本を書く前、N2c
 
 ニュースや研究を1本の話として語り、章ごとに違う3Dの世界（ロボットのいる部屋、ネオン街、サーバー室など）をプログラムで描いて見せる型。画面は実写でも動画生成 AI でもなく、Three.js のコードで1コマずつ描く。声は合成音声、字幕は焼き込み。左上に日付と章名、右上に章の進み具合と出典のバッジを出す。
 
-章の世界のコードは自分で書く（下の「章の世界を書く」）。挿絵の画像だけは agy に1回でまとめて作らせる（`references/agy.md` の「挿絵を作る」）。Claude には画像を生成する能力が無いため。章の世界まで agy に任せるのは、ユーザーが指定したときだけ。
+## N0 で決めること
+
+| 決めること | 選択肢 | 既定 |
+|---|---|---|
+| 章の世界のコードを書くのは | 自分（Three.js。下の「章の世界を書く」）／agy（章ごとに agy の枠を大きく使い、字幕の全文が Google に送られる） | 自分。agy はユーザーが「章も agy で」と言ったときだけ |
+| 挿絵 | なし／agy（Claude には画像を生成する能力が無いため。1本の動画で1回の呼び出しにまとめる） | agy。ユーザーが要らない・agy の枠を使いたくないと言えば、なし |
+
+agy（Antigravity CLI）を使うなら、`python scripts/agy_task.py --find` が終了コード 0 か確かめる（モデルを呼ばない。`--check` は枠を使うので使わない）。見つからなければ、挿絵なし・章は自分で書く、に決め直して進めてよい。手順は `references/agy.md`。
 
 ## 尺と分量
 
@@ -68,9 +76,18 @@ N1 の承認の表には、シーンごとの字幕・画面に出すもの・�
 書いた章をその場で型チェックし、静止画で見るための準備。N3 の初回の作業を前倒しする。
 
 1. `npx remotion add @remotion/three` のあと、`npm i three @react-three/fiber` と `npm i -D @types/three` も入れる（`remotion add` は `three` と `@react-three/fiber` を package.json に書かず、型定義も入れない。入れないと `tsc` が `three` の型で落ちる）
-2. `assets/templates/NarratedVideo.tsx` と `assets/templates/ExplainerKit.tsx` を `src/` にコピーし、`Root.tsx` で `<NarratedComposition />` を登録する。章を自分で書くなら `assets/templates/ChapterParts.tsx` を `src/chapters/common.tsx` に、人が出るなら `assets/templates/ChapterPerson.tsx` を `src/chapters/person.tsx` に、`assets/templates/stills.mjs` をプロジェクト直下にコピーする
+2. 雛形をコピーし、`Root.tsx` で `<NarratedComposition />` を登録する
+
+   | `assets/templates/` のファイル | コピー先 | 入っているもの |
+   |---|---|---|
+   | `NarratedVideo.tsx` | `src/` | シーンの並べ方・音声・BGM・字幕・クレジット |
+   | `ExplainerKit.tsx` | `src/` | 章の位置（`useChapter()`）・画面上の札・`chapterVisuals()`・3D の中の日本語の看板（`TextSign`） |
+   | `ChapterParts.tsx` | `src/chapters/common.tsx`（章を自分で書くとき） | カメラ・光・ロボット・出現の動き・挿絵の札 |
+   | `ChapterPerson.tsx` | `src/chapters/person.tsx`（人が出る章があるとき） | コードだけで作る人（立つ・歩く・手を振る・指さす） |
+   | `stills.mjs` | プロジェクト直下 | 静止画をまとめて撮る |
+
 3. `NarratedVideo.tsx` の `FADE_FRAMES` を `0` に（章の中でシーンが替わるたびに暗転しないように。章の頭のフェードは ExplainerKit がやる）、`SUBTITLE_BOX` を `true` にする（光るグリッドや看板の上でも字幕が読めるように）
-4. `SCENE_VISUALS` を `{ ...chapterVisuals({}) }` にして `npx tsc --noEmit` が通ることを確かめる（この時点では章の世界が無いので、全シーンが紺の背景と札だけになる）
+4. `SCENE_VISUALS` を `{ ...chapterVisuals({}) }` にして `npx tsc --noEmit` が通ることを確かめる（この時点では章の世界が無いので、全シーンが紺の背景と札だけになる）。`<mesh>` などが JSX の型に無いと言われたら、`ExplainerKit.tsx` に `import type {} from "@react-three/fiber"` が残っているか見る
 
 N2c で章が1つ通るたびに、`import C1 from "./chapters/c1";` を足して `chapterVisuals({ c1: C1 })` に加え、tsc と静止画を確かめる。まだ無い章を import しない（tsc が落ちて、どの章の誤りか見分けがつかなくなる）。
 
