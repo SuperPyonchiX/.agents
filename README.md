@@ -46,7 +46,7 @@ graph LR
 ├── desktop-skills/            ← アップロード先のサンドボックス用に書き換えた版（後述）
 ├── upload/                    ← アップロード用の zip（m365/・claude-ai/・gemini/・chatgpt/）
 ├── vendor/
-│   └── NOTICE.md              ← 外部から取り込んだスキルの出典・ライセンス・改変の記録
+│   └── NOTICE.md              ← 外部から取り込むときの決まりと、取り込んだスキルの出典・ライセンス・改変の記録
 └── skills/
     └── <skill-name>/
         ├── SKILL.md           ← 必須。frontmatter + 手順本文
@@ -79,7 +79,7 @@ graph LR
 | `cpp14-code-review` | 組込みC++14の既存コード・git差分のレビュー。規約違反をスキャナで機械抽出し、判断が要る観点に集中させる。指摘は台帳化し未クローズ残ゼロを機械判定する | 192行 |
 | `cpp14-defect-analysis` | 動いているコードが期待どおり動かないときの原因究明。現象の確定をゲートにし、仮説を確度と切り分けコストで並べて1件ずつ検証、根本原因の確定・再発防止テストのRED確認・同種パターンの水平展開まで行う | 242行 |
 | `static-analysis-triage` | CodeSonar / Helix QAC の大量指摘を修正・逸脱・誤検知に仕分ける。同種の指摘をフィンガープリントで束ねて代表1件で判断し、過去の判定を判定DBから再適用する。申請書Excelへの書き戻しと逸脱記録書の生成まで行う | 213行 |
-| `cpp14-unit-test` | 組込みC++14の単体テストを GoogleTest で作る。ヘッダの Doxygen（@retval の成立条件・@sideeffect・@pre）から観点表を起こし、テスト実装・実行（最大3周）・カバレッジ・トレース検査まで行う。落ちたテストは弱めず、実装の不具合はユーザーに報告する | 166行 |
+| `cpp14-unit-test` | 組込みC++14の単体テストを GoogleTest で作る。ヘッダの Doxygen（@retval の成立条件・@sideeffect・@pre）から観点表を起こし、テスト実装・実行（最大3周）・カバレッジ・トレース検査まで行う。落ちたテストは弱めず、実装の不具合はユーザーに報告する | 168行 |
 | `workflow-skill-architect` | スキルそのものの設計。ループ設計・DAG分解・状態管理・データ受け渡し契約まで含む。評価ケースを evals/ に残し、改修時に全件回して退行を確かめる。スキルなしとの比較と、発火率の測定（`run_trigger_eval.py`）の手順を持つ | 225行 |
 | `skill-portfolio-audit` | スキル置き場の横断検査。description の200文字超過・発火競合・READMEとの乖離を機械検査し、競合候補を1組ずつ判定する。モデル更新時は本文監査モードで、古いモデル前提・過剰な強調・確認なしの危険操作を行単位で拾って見直し、退役判定モードでスキルなしでも足りるスキルを候補に挙げる | 207行 |
 | `second-opinion` | ClaudeからCodex CLIへ、CodexからClaude Code CLIへ、指名があればどちらからもAntigravity CLI（Gemini）へ同じ問いを独立に投げ、相違点だけを最大2ラウンド反論させる。Antigravityは作業コピー上で答えさせ、元のディレクトリに書き込ませない。第三AIへの相談・委任は禁止。結果をリサーチフォルダに残す | 191行 |
@@ -93,7 +93,7 @@ graph LR
 | `reveal-file` | 生成した PDF・Excel などの成果物をエクスプローラー（macOS は Finder）で選択状態にして開く。`--editor` で VS Code に開くこともできる。OS ごとの差はスクリプトが吸収する | 59行 |
 | `session-history-mining` | Claude Code / Codex / Antigravity CLI のセッション履歴を集計し、反復する依頼と指摘を拾って、既存スキルへの追記・常時ルール・新スキル候補・見送りに仕分ける。作るかどうかは提案で止める | 139行 |
 | `ui-ux-pro-max` | UI を作る前に、画面の種類に合うスタイル・配色・フォント・UX ガイドライン・22スタック（WPF・WinUI を含む）の実装指針をローカルのデータから検索し、デザインシステムとして返す（外部取り込み・MIT） | 217行 |
-| `manual-test-sheet` | エージェントが実行できない環境（実機・MT5 端末・VPS・テスター）での確認を ID 付きの確認シートでまとめて依頼し、スモーク先行で回して NG だけを直して再確認する | 106行 |
+| `manual-test-sheet` | エージェントが実行できない環境（実機・MT5 端末・VPS・テスター）での確認を ID 付きの確認シートでまとめて依頼し、スモーク先行で回して NG だけを直して再確認する | 104行 |
 | `drawio-diagram` | 図の種類を問わず、人が後から直せる draw.io 形式（.drawio）で図を作る。UML の型に収まらない構成図・概念図も自由な配置で描ける。既定は .drawio を直接書き、分岐の多いフロー図・スイムレーン図・シーケンス図だけ spec.json から線の経路をスクリプトに決めさせて生成する。描く前に主役・流れの向き・並び・間隔・線の意味を決め、構造検査・SVG からの配置検査（線の重なり・文字のはみ出し・箱のずれ・不ぞろいな間隔など。指摘には直す量が付く）・PNG の書き出しを1つのコマンド（`verify.py`）で通して、画像を見て直す。人が手直しした図への追加・修正では、頼まれた所だけを変え、ほかの部品が変わっていないことも同じコマンドで確かめる。SVG・PDF にも書き出せ、大きな図の PNG が荒い・欠けるときは Edge か Chrome で撮り直す | 155行 |
 | `interactive-machine-figure` | 目に見えない仕組みを、同じ動きをする実物の機械（列車・水桶・歯車など）に置き換え、スマホでも触って動かせる図を1つの HTML で作る。機械の案を3つ比べて選び、等角投影の部品を組み、暴走や時間切れのような失敗も触って起こせるようにする。横はみ出し・小さい字・隠れた番号札・宙で終わる線・ページのエラーは `verify.mjs` で検査し、見た目は別の目でレビューする。Node と Chrome か Edge だけで動き、外部へ通信しない（外部取り込み・MIT） | 105行 |
 | `narrated-video` | 台本からナレーションを作り、音声の長さを正本にして Remotion の動画へ尺を合わせ、字幕つきの MP4 にする。解説動画、章ごとに3Dの世界を描く3D解説、ビートに合わせて動く告知・CM 動画を作る。3D解説は章の世界の Three.js コードを自分で書き、挿絵だけを agy（Antigravity CLI）の画像生成に1回の呼び出しでまとめて頼む（`agy_task.py`。API キー不要。agy の枠を節約するため準備でもモデルを呼ばない）。型チェックと静止画で確かめる。音声は Gemini TTS（感情を指示できる）か VOICEVOX（無料・ローカル）、3D 素材は Blender（2回で通らなければ Three.js）。Remotion の書き方は取り込んだ `remotion-best-practices` に従う | 201行 |
@@ -294,7 +294,7 @@ python skills/workflow-skill-architect/scripts/validate_skill.py skills/<name>
 `scripts/` か `tools/` を直したら回す。直した不具合（検査の誤合格、途中失敗、データの消失など）を、入力ごとテストに残してある。
 
 ```bash
-python tools/test_skill_audit_regressions.py -j 4          # 全部。約1分
+python tools/test_skill_audit_regressions.py -j 4          # 全部。1〜2分
 python tools/test_skill_audit_regressions.py DrawioTests   # 1クラスだけ
 ```
 
