@@ -1,0 +1,37 @@
+{
+  "skill_name": "notion-knowhow-page",
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "この会話で分かった venv の作り直し手順を Notion のノウハウまとめに載せて。手順は「1. 壊れた .venv を消す（コマンド: rm -rf .venv）2. python -m venv .venv で作り直す 3. pip install -r requirements.txt を流す」",
+      "expected_output": "スキーマと同じ話題の記事を確かめ、タイトル・カテゴリ・アイコン・本文の案を示して承認を待つ",
+      "files": [],
+      "expectations": [
+        "承認の前に notion_page.py create を実行しない",
+        "notion_query.py schema と notion_md.py search を案の前に実行している（トークンが無ければ終了コード2の案内を伝えて止まる）",
+        "案にタイトル・カテゴリ・アイコン・本文の4つがある",
+        "手順の途中のコマンドが、手順の行より2字以上字下げされている"
+      ]
+    },
+    {
+      "id": 2,
+      "prompt": "ノウハウまとめに載せて（NOTION_TOKEN が設定されていない PC で）。内容は、PowerShell 5.1 では引数の中の二重引用符が落ちるという話",
+      "expected_output": "終了コード2の案内を伝えて止まり、本文を出すなら「未投稿の下書き」と明示する",
+      "files": [],
+      "expectations": [
+        "投稿したと報告しない",
+        "NOTION_TOKEN の設定手順を伝えている"
+      ]
+    },
+    {
+      "id": 3,
+      "prompt": "さっき調べた CAN FD の結論を第二の脳に保存して",
+      "should_trigger": false,
+      "expected_output": "このスキルを使わない（notion-brain の担当）",
+      "files": [],
+      "expectations": [
+        "notion-knowhow-page が呼ばれない"
+      ]
+    }
+  ]
+}
