@@ -61,7 +61,8 @@ python scripts/verify_citations.py research.md <資料のファイルかフォ�
 ```
 
 - ERROR が 0 になるまで手順3に戻って直す。直し方は、資料を開き直して原文を写し直すこと。**引用を資料に合わせて言い換えて ERROR を消さない**（主張ごと見直す）
-- QUOTE_PARTIAL・SECTION_NOT_FOUND は `--dump <dir>` で抜き出した本文を見て判断し、報告の「突き合わせ結果」に理由を書く
+- QUOTE_PARTIAL・QUOTE_JOINED・SECTION_NOT_FOUND は `--dump <dir>` で抜き出した本文を見て判断し、報告の「突き合わせ結果」に理由を書く
+- 同じ名前の資料を版ごとに渡すときは、出典にフォルダ名も書く（`R22-11/AUTOSAR_SWS_Dcm.pdf`）
 - UNREADABLE（スキャン画像の PDF など）の資料の引用は未検査になる。報告にその旨を書く
 - PDF を読む手段が無い（終了コード2）、またはスクリプトを実行できない環境では、資料を開いて各引用を目で照合し、「手で照合した」と照合した C 番号を書く。照合できなかった引用の主張は未確認に下げる
 
@@ -105,10 +106,10 @@ research.md の後半（結論・根拠・矛盾と懸念点・推奨案・未�
 
 | スクリプト | 使い方 | 終了コード |
 |---|---|---|
-| `scripts/verify_citations.py` | `python scripts/verify_citations.py <research.md> <資料>... [--json <出力.json>] [--dump <dir>]` | 0 ERROR なし（WARN のみも 0）/ 1 ERROR あり / 2 台帳が読めない・PDF を読む手段が無い |
+| `scripts/verify_citations.py` | `python scripts/verify_citations.py <research.md> <資料>... [--json <出力.json>] [--dump <dir>]` | 0 ERROR なし（WARN のみも 0）/ 1 ERROR あり / 2 台帳が読めない・資料のパスが無い・PDF を読む手段が無い |
 | 同（本文の書き出しだけ） | `python scripts/verify_citations.py --extract <dir> <資料>...` | 0 全部読めた / 1 読めない資料がある / 2 PDF を読む手段が無い |
 
-見るのは、引用が資料の本文にあるか（空白・改行・全半角・ハイフン・⌈⌋ の違いは無視）、引用の数値の写し間違い、版・要求 ID・章番号が資料にあるか、区分ごとの必須項目。検査項目の一覧はスクリプト冒頭のコメントにある。対応する資料は .pdf .docx .xlsx .txt .md .html .xml .csv。引用が正しくても主張がその引用から言えるかは見ない。それは手順3と5の仕事。
+見るのは、引用が資料の本文にあるか（空白・改行・全半角・大文字小文字・ハイフン・⌈⌋ の違いは無視）、引用の数値の写し間違い、版・要求 ID・章番号が資料にあるか、区分ごとの必須項目。版は資料のどこかに書いてあるかだけを見るので、改版履歴にある古い版でも通る。検査項目の一覧はスクリプト冒頭のコメントにある。対応する資料は .pdf .docx .xlsx .txt .md .html .xml .csv。引用が正しくても主張がその引用から言えるかは見ない。それは手順3と5の仕事。
 
 ## 参照ファイル
 
